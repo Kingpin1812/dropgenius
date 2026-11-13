@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> parents[3] is the repository root.
@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     langfuse_host: str = "http://127.0.0.1:3000"
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
+
+    # Auth
+    session_ttl_hours: int = Field(8, ge=1, le=168)
+    login_max_attempts: int = Field(5, ge=1)
+    login_window_seconds: int = Field(900, ge=60)
+    rate_limit_backend: Literal["redis", "memory"] = "redis"
 
     # Safety switches
     dry_run: bool = True
