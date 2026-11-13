@@ -57,7 +57,11 @@ def test_database_url() -> str:
     except psycopg.OperationalError:
         services_unavailable("postgres not reachable (docker compose services not running)")
     url = _with_database(base_url, test_name)
-    command.upgrade(alembic_config(url), "head")
+    # Rebuild the schema every run: tests must never depend on leftovers from an
+    # earlier run or a manual session against the test database.
+    cfg = alembic_config(url)
+    command.downgrade(cfg, "base")
+    command.upgrade(cfg, "head")
     return url
 
 

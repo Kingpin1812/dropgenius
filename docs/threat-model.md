@@ -40,6 +40,10 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T12 | Deceptive marketing (fake reviews, unsupported health claims) | Claim checks against product evidence; policy rules; human approval before publishing | 7 |
 | T13 | Stale cached prices/inventory used for a decision | Redis never authoritative; freshness checks; re-read Postgres before consequential actions | 10 |
 | T14 | Vulnerable or drifting dependencies | `backend/requirements-lock.txt` applied as pip constraints (`-c`) in CI and in README setup; dependency scanning before production | 0 (lock), 11 |
+| T15 | User enumeration via login responses or timing | Identical 401 body for unknown email / wrong password / inactive user; one argon2 verify always runs (dummy hash for unknown emails) | 1 |
+| T16 | Session theft or reuse | Tokens are random 256-bit strings; only SHA-256 is stored; 8 h expiry; logout and deactivation revoke immediately (checked server-side every request) | 1 |
+| T17 | Brute-force password guessing | 5 failures per email per 15 min → 429 even for the right password; limiter outage fails closed (503); passwords 12–128 chars, argon2id | 1 |
+| T18 | Privilege escalation through request payloads | `extra="forbid"` on every request model; role only settable by an admin; `status` / `verification_status` never accepted from clients | 1 |
 
 ## Already enforced in Phase 0
 
@@ -50,7 +54,23 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 - `/ready` never echoes exception messages (T5), covered by a test.
 - Request IDs are validated (T8), covered by a test.
 
+## Enforced in Phase 1
+
+- Authentication on every `/api/v1` endpoint except login (T9). The backend checks roles with `require_roles` (T9, T18).
+- Login brute-force limit, failing closed (T17). Other endpoints are not yet rate-limited (the rest of T10).
+- Equal login failure responses with a dummy-hash timing guard (T15).
+- Hashed, expiring, revocable session tokens (T16).
+- An audit log for logins, failed logins, rate-limit hits, logouts, user creation and record creation. It stores no passwords or tokens.
+- Suppliers cannot be marked verified through the API (T11, the API half).
+
+All of these are covered by integration tests in `backend/tests/integration/`.
+
 ## Not yet addressed (by design: later phases)
 
-Authentication, RBAC, rate limiting, CORS, HTTPS, audit logging, LLM guardrails, approval workflow,
-Langfuse redaction, backups. Do not expose this server beyond your own machine until Phase 1+ lands.
+- A general API rate limit (non-login).
+- CORS and HTTPS.
+- Password reset/change and account deactivation endpoints.
+- LLM guardrails and the approval workflow.
+- Langfuse redaction and backups.
+
+Don't expose this server beyond your own machine until HTTPS and the deployment review are done.
