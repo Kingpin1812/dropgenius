@@ -15,6 +15,7 @@ from typing import Any
 
 from langfuse import Langfuse, propagate_attributes
 from langfuse.types import MaskOtelSpansParams, MaskOtelSpansResult, OtelSpanPatch
+from opentelemetry import context as otel_context
 from opentelemetry.sdk.trace.export import SpanExporter
 
 from app.core.config import Settings
@@ -161,14 +162,23 @@ def traced_workflow(
     if not tracing.enabled or client is None:
         yield WorkflowHandle()
         return
-    with propagate_attributes(user_id=user_id, metadata=metadata, trace_name=name):
-        with client.start_as_current_observation(as_type="span", name=name, input=input) as span:
-            handle = WorkflowHandle(trace_id=client.get_current_trace_id(), _span=span)
-            try:
-                yield handle
-            except Exception as exc:
-                span.update(level="ERROR", status_message=type(exc).__name__)
-                raise
+    # Start from an empty context so the workflow is its own trace root. Otherwise it is
+    # parented to FastAPI's `fastapi.endpoint` span, which Langfuse filters out as
+    # framework noise, leaving an orphan. The HTTP request stays linked via request_id.
+    token = otel_context.attach(otel_context.Context())
+    try:
+        with propagate_attributes(user_id=user_id, metadata=metadata, trace_name=name):
+            with client.start_as_current_observation(
+                as_type="span", name=name, input=input
+            ) as span:
+                handle = WorkflowHandle(trace_id=client.get_current_trace_id(), _span=span)
+                try:
+                    yield handle
+                except Exception as exc:
+                    span.update(level="ERROR", status_message=type(exc).__name__)
+                    raise
+    finally:
+        otel_context.detach(token)
 
 
 def trace_url(tracing: TracingState, trace_id: str | None) -> str | None:

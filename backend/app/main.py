@@ -12,6 +12,7 @@ from app.api.health import router as health_router
 from app.api.v1 import api_v1
 from app.core.config import Settings, get_settings
 from app.core.request_id import RequestIDMiddleware
+from app.core.tls import use_system_trust_store
 from app.db.session import make_engine, make_session_factory
 from app.llm.errors import ProviderNotSupported
 from app.llm.factory import make_provider
@@ -48,6 +49,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="DropGenius AI", version=settings.app_version, lifespan=lifespan)
     app.state.settings = settings
+    if settings.tls_use_system_trust_store:
+        use_system_trust_store()  # before any HTTPS client (Langfuse exporter) is created
     # Tracing starts before any model client is built (Langfuse instruments OpenAI).
     app.state.tracing = init_tracing(settings)
     # Creating the engine opens no connection; the first query does.

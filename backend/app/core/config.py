@@ -69,6 +69,9 @@ class Settings(BaseSettings):
     login_window_seconds: int = Field(900, ge=60)
     rate_limit_backend: Literal["redis", "memory"] = "redis"
 
+    # Verify HTTPS against the OS trust store (needed behind antivirus HTTPS scanning).
+    tls_use_system_trust_store: bool = True
+
     # Safety switches
     dry_run: bool = True
     agents_enabled: bool = True  # kill switch for agent execution

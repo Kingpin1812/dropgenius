@@ -180,3 +180,23 @@ def test_app_starts_tracing_and_flushes_on_shutdown(monkeypatch: pytest.MonkeyPa
     with TestClient(app):  # runs startup and shutdown
         pass
     assert calls == ["shutdown"]
+
+
+def test_workflow_is_a_root_even_inside_a_framework_span() -> None:
+    # FastAPI >=0.16x opens a `fastapi.endpoint` span per request. Langfuse filters such
+    # framework spans, so a workflow parented to one would show as an orphan in Langfuse.
+    from opentelemetry.sdk.trace import TracerProvider
+
+    exporter = InMemorySpanExporter()
+    t = init_tracing(enabled_settings(), span_exporter=exporter)
+    assert t.client is not None
+    framework_tracer = TracerProvider().get_tracer("fastapi")
+    try:
+        with framework_tracer.start_as_current_span("fastapi.endpoint"):
+            with traced_workflow(t, name="root-check", input={}, user_id=None, metadata={}):
+                pass
+        t.client.flush()
+    finally:
+        t.client.shutdown()
+    [span] = [s for s in exporter.get_finished_spans() if s.name == "root-check"]
+    assert span.parent is None
