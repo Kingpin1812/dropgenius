@@ -10,12 +10,12 @@ from app.llm.provider import OpenAICompatibleProvider
 def make_provider(
     settings: Settings,
     *,
-    openai_client_class: type[openai.OpenAI],
+    tracing_enabled: bool = False,
 ) -> OpenAICompatibleProvider:
     """Create the provider for LLM_PROVIDER.
 
-    `openai_client_class` is either `openai.OpenAI` or Langfuse's traced drop-in
-    replacement; the provider passes Langfuse-only kwargs only to the latter.
+    With tracing on, Langfuse has instrumented the OpenAI SDK in place, so the client
+    accepts Langfuse's `name`/`metadata` kwargs; the provider sends them only then.
     """
     if settings.llm_provider == "ollama":
         base_url = settings.ollama_base_url.rstrip("/") + "/v1"
@@ -27,7 +27,7 @@ def make_provider(
         raise ProviderNotSupported(
             f"LLM_PROVIDER={settings.llm_provider} is not implemented yet; use LLM_PROVIDER=ollama"
         )
-    client = openai_client_class(
+    client = openai.OpenAI(
         base_url=base_url,
         api_key=api_key,
         timeout=settings.llm_timeout_seconds,
@@ -38,5 +38,5 @@ def make_provider(
         client=client,
         model=settings.active_model,
         settings=settings,
-        langfuse_kwargs=openai_client_class.__module__.startswith("langfuse"),
+        langfuse_kwargs=tracing_enabled,
     )

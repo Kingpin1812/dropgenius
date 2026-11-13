@@ -223,11 +223,11 @@ def test_semaphore_released_after_error() -> None:
 def test_factory_gemini_not_supported() -> None:
     s = make_settings(llm_provider="gemini")
     with pytest.raises(ProviderNotSupported):
-        make_provider(s, openai_client_class=openai.OpenAI)
+        make_provider(s)
 
 
 def test_factory_ollama_base_url_has_v1() -> None:
-    p = make_provider(make_settings(), openai_client_class=openai.OpenAI)
+    p = make_provider(make_settings())
     assert isinstance(p, OpenAICompatibleProvider)
     assert str(p.client.base_url) == "http://127.0.0.1:11434/v1/"
     assert p.model == "llama3.2:latest"
@@ -238,7 +238,7 @@ def test_factory_vllm_uses_configured_url_and_model() -> None:
     s = make_settings(
         llm_provider="vllm", vllm_base_url="http://gpu:8000/v1", vllm_model="llama3.1:latest"
     )
-    p = make_provider(s, openai_client_class=openai.OpenAI)
+    p = make_provider(s)
     assert isinstance(p, OpenAICompatibleProvider)
     assert str(p.client.base_url) == "http://gpu:8000/v1/"
     assert p.model == "llama3.1:latest"
@@ -247,3 +247,40 @@ def test_factory_vllm_uses_configured_url_and_model() -> None:
 def test_semaphore_is_module_level() -> None:
     # Two providers built from the same settings share one concurrency cap.
     assert provider_module.get_semaphore(1) is provider_module.get_semaphore(1)
+
+
+def test_factory_passes_langfuse_kwargs_only_when_tracing() -> None:
+    assert make_provider(make_settings())._langfuse_kwargs is False
+    assert make_provider(make_settings(), tracing_enabled=True)._langfuse_kwargs is True
+
+
+def test_langfuse_kwargs_sent_when_tracing() -> None:
+    seen: dict[str, object] = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        seen.update(json.loads(req.content))
+        return chat_response('{"product":"Fan","confidence":"high"}')
+
+    p = provider(handler)
+    p._langfuse_kwargs = True
+    # With tracing on, langfuse's wrapper strips name/metadata before the HTTP call;
+    # without the wrapper installed they would be rejected by the OpenAI client, so
+    # here we only check the provider forwards them to `create`.
+    calls: list[dict[str, object]] = []
+    real_create = p.client.chat.completions.create
+
+    def spy(**kwargs: object) -> object:
+        calls.append(dict(kwargs))
+        kwargs.pop("name", None)
+        kwargs.pop("metadata", None)
+        return real_create(**kwargs)  # type: ignore[call-overload]
+
+    p.client.chat.completions.create = spy  # type: ignore[method-assign]
+    p.generate_structured(
+        messages=[ChatMessage(role="user", content="hi")],
+        output_model=Answer,
+        generation_name="extract-product",
+        metadata={"prompt_version": "1"},
+    )
+    assert calls[0]["name"] == "extract-product"
+    assert calls[0]["metadata"] == {"prompt_version": "1"}

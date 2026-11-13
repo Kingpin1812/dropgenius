@@ -1,5 +1,8 @@
 """FastAPI application factory."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -10,6 +13,7 @@ from app.api.v1 import api_v1
 from app.core.config import Settings, get_settings
 from app.core.request_id import RequestIDMiddleware
 from app.db.session import make_engine, make_session_factory
+from app.observability.tracing import init_tracing, shutdown_tracing
 from app.services.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
 
 
@@ -34,8 +38,16 @@ async def _validation_error_handler(request: Request, exc: Exception) -> JSONRes
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app. Tests pass their own settings; production uses the environment."""
     settings = settings or get_settings()
-    app = FastAPI(title="DropGenius AI", version=settings.app_version)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        yield
+        shutdown_tracing(app.state.tracing)  # send buffered traces before exit
+
+    app = FastAPI(title="DropGenius AI", version=settings.app_version, lifespan=lifespan)
     app.state.settings = settings
+    # Tracing starts before any model client is built (Langfuse instruments OpenAI).
+    app.state.tracing = init_tracing(settings)
     # Creating the engine opens no connection; the first query does.
     app.state.engine = make_engine(settings.database_url.get_secret_value())
     app.state.session_factory = make_session_factory(app.state.engine)
