@@ -86,7 +86,7 @@ No external accounts are needed.
 - No password reset or change, and no deactivating, editing or deleting users or records yet.
 - Only login is rate-limited.
 - There's no CORS or HTTPS yet: local use only.
-- FastAPI's 422 validation errors echo the submitted input back to the client, including a password field that failed validation. It goes only to the same client, but it would appear in any proxy or response logging. Flagged for the final review.
+- Fixed in the final review: 422 validation errors no longer echo submitted input (passwords included).
 
 ## Security and cost notes
 
@@ -104,3 +104,12 @@ No external accounts are needed.
 - **Langfuse tracing** from the first model call.
 
 **Not started; waiting for your approval.**
+
+## Final review fixes
+
+A fresh reviewer checked the whole branch. It found nothing critical: no way to get data without a valid session, no way to probe which accounts exist, and no way to escalate privileges. The migration matches the models.
+
+These were fixed, each with a test that failed first:
+- **The README put real passwords in PowerShell's history file.** Windows PowerShell 5.1 saves every typed command in plain text. Login and user creation now use `Get-Credential`, which opens a password box. This was verified live with an equivalent credential object, since the box itself can't be opened here.
+- **422 errors echoed submitted input, passwords included.** A custom handler now returns only `type`, `loc` and `msg`. Test: `test_validation_errors_do_not_echo_input`.
+- **Every blocked login wrote an audit row,** so the table could grow without limit. Only the first blocked attempt in each window is audited now. Test: `test_rate_limited_attempts_audited_once_per_window`. The lockout trade-off is documented in threat model T17.

@@ -164,3 +164,24 @@ def test_login_audit_events_recorded(
 def test_login_rejects_oversized_password(api_client: TestClient) -> None:
     r = api_client.post(LOGIN, json={"email": "a@example.com", "password": "x" * 129})
     assert r.status_code == 422
+
+
+def test_validation_errors_do_not_echo_input(api_client: TestClient) -> None:
+    # A password typed into the email field must not come back in the 422 body.
+    r = api_client.post(LOGIN, json={"email": "MySecretPass123", "password": "x" * 129})
+    assert r.status_code == 422
+    assert "MySecretPass123" not in r.text
+    assert "x" * 129 not in r.text
+    errors = r.json()["detail"]
+    assert {tuple(e["loc"]) for e in errors} == {("body", "email"), ("body", "password")}
+    assert all(set(e) <= {"type", "loc", "msg"} for e in errors)
+
+
+def test_rate_limited_attempts_audited_once_per_window(
+    api_client: TestClient, make_user: MakeUser, db_session: Session
+) -> None:
+    make_user(email="a@example.com")
+    for _ in range(9):  # 5 failures, then 4 blocked attempts
+        api_client.post(LOGIN, json={"email": "a@example.com", "password": BAD})
+    actions = db_session.scalars(select(AuditEvent.action)).all()
+    assert actions.count("auth.login_rate_limited") == 1

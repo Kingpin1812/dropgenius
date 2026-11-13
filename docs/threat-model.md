@@ -42,7 +42,7 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T14 | Vulnerable or drifting dependencies | `backend/requirements-lock.txt` applied as pip constraints (`-c`) in CI and in README setup; dependency scanning before production | 0 (lock), 11 |
 | T15 | User enumeration via login responses or timing | Identical 401 body for unknown email / wrong password / inactive user; one argon2 verify always runs (dummy hash for unknown emails) | 1 |
 | T16 | Session theft or reuse | Tokens are random 256-bit strings; only SHA-256 is stored; 8 h expiry; logout and deactivation revoke immediately (checked server-side every request) | 1 |
-| T17 | Brute-force password guessing | 5 failures per email per 15 min → 429 even for the right password; limiter outage fails closed (503); passwords 12–128 chars, argon2id | 1 |
+| T17 | Brute-force password guessing | 5 failures per email per 15 min → 429 even for the right password; limiter outage fails closed (503); passwords 12–128 chars, argon2id; only the first blocked attempt per window is audited (no unbounded audit growth). **Trade-off:** anyone who knows an email can keep that account locked out by sending 6 bad logins every 15 min; a per-IP limit is planned for a later phase | 1 |
 | T18 | Privilege escalation through request payloads | `extra="forbid"` on every request model; role only settable by an admin; `status` / `verification_status` never accepted from clients | 1 |
 
 ## Already enforced in Phase 0

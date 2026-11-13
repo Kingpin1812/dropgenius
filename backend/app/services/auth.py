@@ -40,15 +40,19 @@ def authenticate(
     """
     normalized = normalize_email(email)
     key = f"login:{normalized}"
-    if limiter.hit(key) > max_attempts:  # RateLimiterUnavailable propagates: fail closed
-        record_audit(
-            db,
-            action="auth.login_rate_limited",
-            actor_user_id=None,
-            request_id=request_id,
-            details={"email": normalized},
-        )
-        db.commit()
+    attempts = limiter.hit(key)  # RateLimiterUnavailable propagates: fail closed
+    if attempts > max_attempts:
+        # Audit only the first blocked attempt per window: unauthenticated callers must not
+        # be able to grow the audit table without bound by hammering a locked account.
+        if attempts == max_attempts + 1:
+            record_audit(
+                db,
+                action="auth.login_rate_limited",
+                actor_user_id=None,
+                request_id=request_id,
+                details={"email": normalized},
+            )
+            db.commit()
         raise TooManyAttempts
 
     user = db.scalars(select(User).where(User.email == normalized)).one_or_none()

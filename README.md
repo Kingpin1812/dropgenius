@@ -153,12 +153,16 @@ There is no public sign-up. After this, the admin creates everyone else through 
 Start the server (section 3), then in a **second** PowerShell window:
 
 ```powershell
-$body = @{ email = "you@example.com"; password = "your-password-here" } | ConvertTo-Json
+$cred = Get-Credential -UserName you@example.com -Message "DropGenius login"
+$body = @{ email = $cred.UserName; password = $cred.GetNetworkCredential().Password } | ConvertTo-Json
 $r = Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/auth/login -ContentType "application/json" -Body $body
 $h = @{ Authorization = "Bearer $($r.access_token)" }
 
 Invoke-RestMethod http://127.0.0.1:8000/api/v1/auth/me -Headers $h
 ```
+
+`Get-Credential` opens a small password box. **Never type a password directly into a command:** PowerShell saves
+every command you type, in plain text, to a history file on disk.
 
 Expected:
 
@@ -196,7 +200,9 @@ the API: that needs real evidence, and arrives in a later phase.
 **Create another user** (admin only):
 
 ```powershell
-Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/users -Headers $h -ContentType "application/json" -Body '{"email":"analyst@example.com","password":"another-long-password","role":"operator"}'
+$new = Get-Credential -UserName analyst@example.com -Message "Password for the new user (12-128 characters)"
+$userBody = @{ email = $new.UserName; password = $new.GetNetworkCredential().Password; role = "operator" } | ConvertTo-Json
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/users -Headers $h -ContentType "application/json" -Body $userBody
 ```
 
 **Log out** (the key stops working immediately):

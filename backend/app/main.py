@@ -1,6 +1,9 @@
 """FastAPI application factory."""
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 
 from app.api.health import router as health_router
 from app.api.v1 import api_v1
@@ -16,6 +19,18 @@ def _make_rate_limiter(settings: Settings) -> RateLimiter:
     return RedisRateLimiter(settings.redis_url, window_seconds=settings.login_window_seconds)
 
 
+async def _validation_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    """422 without echoing what was sent: rejected input may be a password or other secret."""
+    assert isinstance(exc, RequestValidationError)  # noqa: S101 - registered for this type only
+    errors = [
+        {"type": e.get("type"), "loc": e.get("loc"), "msg": e.get("msg")} for e in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={"detail": jsonable_encoder(errors)},
+    )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app. Tests pass their own settings; production uses the environment."""
     settings = settings or get_settings()
@@ -25,6 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = make_engine(settings.database_url.get_secret_value())
     app.state.session_factory = make_session_factory(app.state.engine)
     app.state.rate_limiter = _make_rate_limiter(settings)
+    app.add_exception_handler(RequestValidationError, _validation_error_handler)
     app.add_middleware(RequestIDMiddleware)
     app.include_router(health_router)
     app.include_router(api_v1, prefix="/api/v1")
