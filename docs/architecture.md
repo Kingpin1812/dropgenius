@@ -9,7 +9,7 @@ This page records what **exists now** versus what each later phase adds, and the
 Next.js Admin Dashboard ..................................... Phase 3 (first UI)
         |
 FastAPI API Layer ........................................... Phase 0: app factory, /health, /ready, request IDs
-(Auth / RBAC / Validation / Rate Limits) .................... Phase 1
+(Auth / RBAC / Validation / Rate Limits) .................... Phase 1 ✅ session tokens, RBAC, validation, login rate limit
         |
 LangGraph Workflow Orchestrator ............................. Phase 6
         +-- Product Research Agent .......................... Phase 3
@@ -27,8 +27,8 @@ LangGraph Workflow Orchestrator ............................. Phase 6
         |      +-- Optional cloud provider (Gemini) ......... Phase 2+ optional
         |
         +-- Data Layer
-        |      +-- PostgreSQL (pgvector image) .............. Phase 0: running in Docker; tables in Phase 1
-        |      +-- Redis .................................... Phase 0: running in Docker; caching in Phase 10
+        |      +-- PostgreSQL (pgvector image) .............. Phase 1 ✅ users, sessions, audit, products, suppliers (Alembic)
+        |      +-- Redis .................................... Phase 1 ✅ login attempt counters; caching in Phase 10
         |      +-- pgvector ................................. Phase 10, only if justified
         |      +-- LangGraph checkpointer ................... Phase 6
         |
@@ -72,3 +72,32 @@ LangGraph Workflow Orchestrator ............................. Phase 6
 7. **Frontend deferred to Phase 3**, when there is the first data worth showing.
 8. **Langfuse arrives in Phase 2**, with the first LLM call, rather than at Phase 8. This follows CLAUDE.md §13: observability must not be an afterthought.
 9. **Docker Compose profiles** (`core` now; `observability`, `llm` later) so a low-resource laptop only runs what the current phase needs.
+
+## What Phase 1 added
+
+| Piece | Where | Purpose |
+|---|---|---|
+| Database plumbing | `app/db/`, `migrations/`, `alembic.ini` | SQLAlchemy engine/session; Alembic owns every schema change |
+| Models | `app/models/` | `users`, `auth_sessions`, `audit_events`, `products`, `suppliers` (UUID keys, UTC `timestamptz`) |
+| Security primitives | `app/core/security.py` | argon2id password hashing, random session tokens, SHA-256 token hashing |
+| Login limiter | `app/services/rate_limit.py` | Fixed-window counter in Redis (in-memory for tests) |
+| Services | `app/services/{auth,users,catalog,audit}.py` | Business logic. Routes stay thin |
+| Dependencies | `app/api/deps.py` | `get_db`, `get_current_user`, `require_roles(...)` |
+| Routes | `app/api/v1/` | `/api/v1/auth`, `/users`, `/products`, `/suppliers` |
+| Admin bootstrap | `app/cli.py` | `python -m app.cli create-admin` |
+| Test DB | `tests/db_fixtures.py` | Creates and migrates `<db>_test`. Each test runs in a transaction that is rolled back |
+
+## Phase 1 decisions
+
+10. **Sync SQLAlchemy with plain `def` routes.** psycopg's async mode refuses Windows' default event loop. FastAPI runs `def` routes in a worker thread pool, so requests still don't block each other. This is simpler to read for a beginner, too.
+11. **Opaque session tokens, not JWTs.**
+    - The client gets a random 256-bit token, and Postgres stores only its SHA-256.
+    - Logout and deactivation take effect immediately.
+    - A database leak exposes no usable tokens.
+    - No JWT library or signing key to manage.
+    - The cost is one indexed lookup per request.
+12. **Login rate limit counts before checking the password, and fails closed.** Once an email reaches 5 failures in 15 minutes, even the right password gets 429. If Redis is down, login returns 503 rather than running unprotected (CLAUDE.md §9 "fail closed").
+13. **Equal responses for unknown email and wrong password.** Both return the same 401 body, and both run one argon2 verification, using a dummy hash when the user doesn't exist. Response timing therefore doesn't reveal which accounts exist.
+14. **Audit in the same transaction.** `record_audit` only adds the event to the caller's transaction. An action and its audit record are committed together or not at all.
+15. **Clients cannot set workflow or trust fields.** Request models use `extra="forbid"`. `Product.status` starts as `candidate`, and `Supplier.verification_status` starts as `unverified`. Neither is accepted from API input (FR-03).
+16. **Isolated test database.** Tests run against `<POSTGRES_DB>_test`, never the dev DB. Each test's writes are rolled back. The migration round-trip test rebuilds the schema, so nothing persistent may live there.

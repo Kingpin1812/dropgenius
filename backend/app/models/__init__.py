@@ -1,0 +1,9 @@
+"""All ORM models. Importing this package registers every table on Base.metadata."""
+
+from app.models.audit_event import AuditEvent
+from app.models.auth_session import AuthSession
+from app.models.product import PRODUCT_STATUSES, Product
+from app.models.supplier import Supplier
+from app.models.user import User
+
+__all__ = ["PRODUCT_STATUSES", "AuditEvent", "AuthSession", "Product", "Supplier", "User"]

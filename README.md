@@ -5,10 +5,15 @@ products, compare suppliers, calculate margins with plain (non-AI) code, draft
 store listings and marketing, and **always wait for your approval** before
 anything spends money or publishes.
 
-> **Current status: Phase 0 — foundation only.** There are no AI agents yet.
-> What works today: the backend server starts, reports its health, and checks
-> that its database (Postgres) and cache (Redis) are reachable.
-> See `PRD.md` for the full roadmap and `docs/phase-reports/phase-0.md` for what was built.
+> **Current status: Phase 1 — backend, database, login.** There are no AI agents yet.
+> What works today:
+> - The server reports its health.
+> - Users log in with roles (admin / operator / viewer).
+> - Admins create users.
+> - Products and suppliers can be created and looked up.
+> - Every sensitive action is written to an audit log.
+>
+> See `PRD.md` for the roadmap, and `docs/phase-reports/` for what each phase built.
 
 ---
 
@@ -118,9 +123,119 @@ Your data is kept in Docker volumes and is still there next time you start.
 Every response also carries an `X-Request-ID` header. Later phases use it to follow
 one request through logs and traces.
 
-## 5. Running the checks
+## 5. Logging in and using the API (Phase 1)
 
-**All quality checks** (lint, formatting, type check, unit tests) — in the project folder:
+### a) Create the database tables (once, and after every update that adds a migration)
+
+A **migration** is a versioned script that creates or changes database tables. In the `backend` folder, with Docker running:
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+Expected: `Running upgrade  -> 0001, core` the first time. Nothing new afterwards.
+
+### b) Create your admin account (once)
+
+In the `backend` folder:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.cli create-admin --email you@example.com
+```
+
+It asks for the password twice. Nothing appears while you type; that's normal. Use 12–128 characters.
+Expected: `Admin created: you@example.com`.
+
+There is no public sign-up. After this, the admin creates everyone else through the API.
+
+### c) Log in and call the API
+
+Start the server (section 3), then in a **second** PowerShell window:
+
+```powershell
+$cred = Get-Credential -UserName you@example.com -Message "DropGenius login"
+$body = @{ email = $cred.UserName; password = $cred.GetNetworkCredential().Password } | ConvertTo-Json
+$r = Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/auth/login -ContentType "application/json" -Body $body
+$h = @{ Authorization = "Bearer $($r.access_token)" }
+
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/auth/me -Headers $h
+```
+
+`Get-Credential` opens a small password box. **Never type a password directly into a command:** PowerShell saves
+every command you type, in plain text, to a history file on disk.
+
+Expected:
+
+```text
+id        : 0a250372-...
+email     : you@example.com
+role      : admin
+is_active : True
+```
+
+`$h` holds your login key (a "bearer token"). Send it with every request. It expires after 8 hours (`SESSION_TTL_HOURS`).
+
+**Create and list products and suppliers:**
+
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/products -Headers $h -ContentType "application/json" -Body '{"name":"Portable Neck Fan","category":"Gadgets"}'
+(Invoke-RestMethod http://127.0.0.1:8000/api/v1/products -Headers $h) | Format-Table name, category, status
+
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/suppliers -Headers $h -ContentType "application/json" -Body '{"name":"Acme Trading","website":"https://acme.example","country":"in"}'
+```
+
+Expected product list:
+
+```text
+name              category status
+----              -------- ------
+Portable Neck Fan Gadgets  candidate
+```
+
+The new supplier shows `country : IN` and `verification_status : unverified`. A supplier can't be marked verified through
+the API: that needs real evidence, and arrives in a later phase.
+
+> Keep the parentheses around `(Invoke-RestMethod ...)` when piping a list. Old Windows PowerShell otherwise shows blank columns.
+
+**Create another user** (admin only):
+
+```powershell
+$new = Get-Credential -UserName analyst@example.com -Message "Password for the new user (12-128 characters)"
+$userBody = @{ email = $new.UserName; password = $new.GetNetworkCredential().Password; role = "operator" } | ConvertTo-Json
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/users -Headers $h -ContentType "application/json" -Body $userBody
+```
+
+**Log out** (the key stops working immediately):
+
+```powershell
+Invoke-WebRequest -Method Post http://127.0.0.1:8000/api/v1/auth/logout -Headers $h -UseBasicParsing | Select-Object StatusCode
+```
+
+**Easier: the browser.** Open http://127.0.0.1:8000/docs, call `POST /api/v1/auth/login`, copy the `access_token`,
+click **Authorize** (top right), and paste it in. Every endpoint then has a **Try it out** button.
+
+### d) Who can do what
+
+| Action | admin | operator | viewer |
+|---|---|---|---|
+| Log in, see own profile (`/auth/me`) | ✅ | ✅ | ✅ |
+| List / view products and suppliers | ✅ | ✅ | ✅ |
+| Create products and suppliers | ✅ | ✅ | ❌ (403) |
+| Create and list users | ✅ | ❌ (403) | ❌ (403) |
+
+These rules are checked by the server on every request, not only in a user interface.
+
+### e) Login safety
+
+- A wrong password and an unknown email get the **same** answer: `401 Invalid email or password`.
+- After **5** failed attempts for one email within **15 minutes**, logins for that email are blocked (`429`) until the window
+  ends. This applies even with the right password.
+- If Redis is down, login is refused (`503`) rather than running without brute-force protection.
+- Every login (failed or successful), logout, and record creation is written to the `audit_events` table.
+
+## 6. Running the checks
+
+**All quality checks** (lint, formatting, type check, all tests) — in the project folder:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\check.ps1
@@ -128,17 +243,15 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 
 It ends with `All checks passed.` or names the step that failed.
 
-**Integration tests** (need the Docker services running) — in the `backend` folder:
+Most tests are **integration tests**: they need the Docker services running. Without Docker they are
+**skipped** (listed as `SKIPPED` with a reason), not passed. Start Docker first for a real result.
 
-```powershell
-.\.venv\Scripts\python.exe -m pytest -m integration -rs
-```
+The tests use a separate database, `dropgenius_test`, which they create and reset automatically.
+They never touch your real data. Don't keep anything in `dropgenius_test`: the test run wipes it.
 
-If the services are not running this test is **skipped** (shown as `SKIPPED`), not passed.
+**Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-**Everything at once** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -rs`
-
-## 6. Configuration
+## 7. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -150,13 +263,21 @@ All settings live in `.env` (copied from `.env.example`). The important ones rig
 | `DRY_RUN` | `true` | Integrations only *simulate* writes |
 | `EXTERNAL_WRITES_ENABLED` | `false` | Master switch for real external changes |
 | `AGENTS_ENABLED` | `true` | Kill switch for agent execution |
+| `SESSION_TTL_HOURS` | `8` | How long a login lasts (1–168) |
+| `LOGIN_MAX_ATTEMPTS` | `5` | Failed logins allowed per email per window |
+| `LOGIN_WINDOW_SECONDS` | `900` | Length of that window (15 min) |
+| `RATE_LIMIT_BACKEND` | `redis` | Where attempts are counted; `memory` is for tests only |
+
+If your `.env` was copied before Phase 1, the new variables are simply missing and the defaults above apply.
 
 API keys for YouTube, WooCommerce, Telegram, etc. stay empty until the phase that uses them.
 
-## 7. Project layout
+## 8. Project layout
 
 ```text
-backend/            FastAPI app (app/) and tests (tests/unit, tests/integration)
+backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
+backend/migrations/ database migrations (Alembic)
+backend/tests/      unit/ (no Docker needed) and integration/ (needs Docker)
 docs/               architecture, threat model, phase reports, plans
 scripts/check.ps1   run all quality checks
 docker-compose.yml  local Postgres (pgvector) + Redis
@@ -164,9 +285,12 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 8. Known limitations
+## 9. Known limitations
 
-- No agents, database tables, login, or dashboard yet. These arrive in Phases 1–3.
+- No AI agents or dashboard yet. These arrive in Phases 2–3.
+- No password reset or change, and no editing or deleting of users, products, or suppliers yet.
+- Only login is rate-limited. Other endpoints have no request limit yet.
+- No HTTPS or CORS setup yet. Don't expose the server beyond your own machine.
 - No NVIDIA GPU was detected on the development machine, so vLLM is not planned locally; Ollama will be used.
 - The GitHub Actions CI workflow is committed but has not run yet: it runs on the first push to GitHub.
 - The default database password `change-me` is for local development only.

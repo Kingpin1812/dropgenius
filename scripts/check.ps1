@@ -1,7 +1,8 @@
 # Run all local quality gates: lint, format check, type check, unit tests.
 # Usage (from the repository root, PowerShell):
 #   powershell -ExecutionPolicy Bypass -File scripts\check.ps1
-# Integration tests (need `docker compose --profile core up -d`) are run separately:
+# Integration tests need `docker compose --profile core up -d`; without it they are SKIPPED.
+# Run only integration tests:
 #   cd backend; .\.venv\Scripts\python.exe -m pytest -m integration
 
 $ErrorActionPreference = "Stop"
@@ -13,7 +14,8 @@ $steps = @(
     @{ Name = "ruff lint";    Args = @("-m", "ruff", "check", ".") },
     @{ Name = "ruff format";  Args = @("-m", "ruff", "format", "--check", ".") },
     @{ Name = "mypy";         Args = @("-m", "mypy", "app") },
-    @{ Name = "pytest (unit)"; Args = @("-m", "pytest", "-m", "not integration", "-q") }
+    # All tests. Integration tests skip (shown as SKIPPED) when Docker services are down.
+    @{ Name = "pytest";       Args = @("-m", "pytest", "-q", "-rs") }
 )
 
 foreach ($step in $steps) {

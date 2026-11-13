@@ -1,0 +1,11 @@
+"""Version 1 of the public API, mounted at /api/v1."""
+
+from fastapi import APIRouter
+
+from app.api.v1 import auth, products, suppliers, users
+
+api_v1 = APIRouter()
+api_v1.include_router(auth.router)
+api_v1.include_router(users.router)
+api_v1.include_router(products.router)
+api_v1.include_router(suppliers.router)
