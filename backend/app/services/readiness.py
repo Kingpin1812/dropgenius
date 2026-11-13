@@ -27,7 +27,9 @@ def to_libpq_url(url: str) -> str:
 
 def make_postgres_check(database_url: str, timeout_s: float = DEFAULT_TIMEOUT_S) -> DependencyCheck:
     def _check_sync() -> None:
-        with psycopg.connect(to_libpq_url(database_url), connect_timeout=max(1, int(timeout_s))) as conn:
+        with psycopg.connect(
+            to_libpq_url(database_url), connect_timeout=max(1, int(timeout_s))
+        ) as conn:
             conn.execute("SELECT 1")
 
     async def check() -> None:

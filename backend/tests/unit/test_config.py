@@ -31,7 +31,7 @@ def test_invalid_app_env_rejected() -> None:
 
 
 def test_secrets_hidden_in_repr() -> None:
-    s = Settings(_env_file=None, langfuse_secret_key="sk-real-secret")
+    s = Settings(_env_file=None, langfuse_secret_key="sk-real-secret")  # noqa: S106 - fake value
     assert "sk-real-secret" not in repr(s)
     assert "change-me" not in repr(s)
 
