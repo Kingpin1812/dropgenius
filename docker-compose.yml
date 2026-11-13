@@ -1,0 +1,50 @@
+# DropGenius AI — local development services.
+#
+# Start:  docker compose --profile core up -d
+# Stop:   docker compose --profile core stop
+#
+# Profiles let you start only what the current phase needs:
+#   core           Postgres (with pgvector) + Redis          <- Phase 0
+#   observability  Langfuse, Prometheus, Grafana             <- added in later phases
+#   llm            optional model servers (e.g. vLLM)        <- only with a suitable GPU
+#
+# Ollama runs natively on the host and is not managed here.
+# Ports bind to 127.0.0.1 so the databases are never exposed to your network.
+# Values come from the repo-root .env file (copy .env.example to .env).
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    profiles: ["core"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dropgenius}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-dropgenius}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    profiles: ["core"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:
+  redis_data:

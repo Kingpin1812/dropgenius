@@ -28,21 +28,21 @@ class Settings(BaseSettings):
     # App
     app_env: Literal["development", "test", "production"] = "development"
     app_version: str = "0.1.0"
-    app_base_url: str = "http://localhost:8000"
+    app_base_url: str = "http://127.0.0.1:8000"
 
     # Data
     database_url: SecretStr = SecretStr(
-        f"postgresql+psycopg://dropgenius:{PLACEHOLDER_DB_PASSWORD}@localhost:5432/dropgenius"
+        f"postgresql+psycopg://dropgenius:{PLACEHOLDER_DB_PASSWORD}@127.0.0.1:5432/dropgenius"
     )
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = "redis://127.0.0.1:6379/0"
 
     # LLM
     llm_provider: Literal["ollama", "vllm", "gemini"] = "ollama"
-    ollama_base_url: str = "http://localhost:11434"
+    ollama_base_url: str = "http://127.0.0.1:11434"
     ollama_model: str = "qwen2.5:7b"
 
     # Observability
-    langfuse_host: str = "http://localhost:3000"
+    langfuse_host: str = "http://127.0.0.1:3000"
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
 
