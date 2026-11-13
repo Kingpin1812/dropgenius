@@ -13,6 +13,8 @@ from app.api.v1 import api_v1
 from app.core.config import Settings, get_settings
 from app.core.request_id import RequestIDMiddleware
 from app.db.session import make_engine, make_session_factory
+from app.llm.errors import ProviderNotSupported
+from app.llm.factory import make_provider
 from app.observability.tracing import init_tracing, shutdown_tracing
 from app.services.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
 
@@ -52,6 +54,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = make_engine(settings.database_url.get_secret_value())
     app.state.session_factory = make_session_factory(app.state.engine)
     app.state.rate_limiter = _make_rate_limiter(settings)
+    app.state.llm_provider, app.state.llm_provider_error = None, ""
+    try:
+        app.state.llm_provider = make_provider(settings, tracing_enabled=app.state.tracing.enabled)
+    except ProviderNotSupported as exc:
+        app.state.llm_provider_error = str(exc)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
     app.add_middleware(RequestIDMiddleware)
     app.include_router(health_router)

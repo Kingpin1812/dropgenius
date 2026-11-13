@@ -58,6 +58,8 @@ class LLMProvider(Protocol):
         metadata: dict[str, str] | None = None,
     ) -> StructuredResult[T]: ...
 
+    def is_model_available(self) -> bool: ...
+
 
 class OpenAICompatibleProvider:
     def __init__(
@@ -75,6 +77,14 @@ class OpenAICompatibleProvider:
         self._settings = settings
         # The Langfuse OpenAI wrapper accepts `name`/`metadata`; the plain client rejects them.
         self._langfuse_kwargs = langfuse_kwargs
+
+    def is_model_available(self) -> bool:
+        """True when the server lists this model (`GET /v1/models`, 3 s timeout)."""
+        try:
+            models = self.client.with_options(timeout=3.0, max_retries=0).models.list()
+            return any(m.id == self.model for m in models)
+        except Exception:  # noqa: BLE001 - any failure means "not available"
+            return False
 
     def generate_structured(
         self,

@@ -37,7 +37,10 @@ include = ["app*"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-markers = ["integration: needs docker compose services running"]
+markers = [
+    "integration: needs docker compose services running",
+    "llm_live: needs a running Ollama with the configured model (slow)",
+]
 # Starlette suggests the newer `httpx2` for TestClient; we stay on httpx for now.
 filterwarnings = ["ignore:Using `httpx` with `starlette.testclient` is deprecated"]
 

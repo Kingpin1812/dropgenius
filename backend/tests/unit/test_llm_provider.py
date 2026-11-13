@@ -284,3 +284,27 @@ def test_langfuse_kwargs_sent_when_tracing() -> None:
     )
     assert calls[0]["name"] == "extract-product"
     assert calls[0]["metadata"] == {"prompt_version": "1"}
+
+
+def test_is_model_available_reads_model_list() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert req.url.path.endswith("/models")
+        return httpx.Response(
+            200,
+            json={
+                "object": "list",
+                "data": [
+                    {"id": "llama3.2:latest", "object": "model", "created": 0, "owned_by": "x"}
+                ],
+            },
+        )
+
+    assert provider(handler).is_model_available() is True
+    assert provider(handler, model="qwen3:latest").is_model_available() is False
+
+
+def test_is_model_available_false_when_unreachable() -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused")
+
+    assert provider(handler).is_model_available() is False
