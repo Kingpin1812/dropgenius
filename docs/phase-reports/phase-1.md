@@ -64,7 +64,7 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 
 | Suite | Result |
 |---|---|
-| `scripts\check.ps1`: ruff lint, ruff format, mypy strict (35 files), pytest | **68 passed**, 0 failed, 0 skipped. `All checks passed.` |
+| `scripts\check.ps1`: ruff lint, ruff format, mypy strict (35 files), pytest | **70 passed**, 0 failed, 0 skipped. `All checks passed.` |
 | Manual end-to-end (live server on the test DB, account created via the CLI) | ✅ login → `/me` (admin) → create product (`candidate`) → list → create supplier (`IN`, `unverified`) → create operator user → logout 204 → old token 401 |
 | `create-admin` CLI | Exit code 0 on create, 1 on a duplicate. The interactive password prompt was not exercised (no terminal available); the prompt was answered by a script |
 | GitHub Actions CI | Not run, because there's no remote yet |
