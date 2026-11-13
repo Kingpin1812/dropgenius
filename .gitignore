@@ -1,0 +1,20 @@
+# Secrets — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+
+# Node (frontend, later phases)
+node_modules/
+
+# Agent workflow scratch
+.superpowers/
