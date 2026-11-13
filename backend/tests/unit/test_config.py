@@ -50,3 +50,44 @@ def test_validation_error_hides_secret_inputs() -> None:
         )
     assert "sk-SUPERSECRET" not in str(exc_info.value)
     assert "change-me" not in str(exc_info.value)
+
+
+def test_default_model_is_installed_small_model() -> None:
+    s = Settings(_env_file=None)
+    assert s.active_model == "llama3.2:latest"
+
+
+def test_model_must_be_allowlisted() -> None:
+    with pytest.raises(ValidationError, match="not in LLM_ALLOWED_MODELS"):
+        Settings(_env_file=None, ollama_model="some-huge-model:70b")
+
+
+def test_vllm_requires_base_url() -> None:
+    with pytest.raises(ValidationError, match="VLLM_BASE_URL is required"):
+        Settings(_env_file=None, llm_provider="vllm", vllm_model="llama3.2:latest")
+
+
+def test_langfuse_enabled_needs_both_keys() -> None:
+    assert Settings(_env_file=None).langfuse_enabled is False
+    assert Settings(_env_file=None, langfuse_public_key="pk-lf-x").langfuse_enabled is False
+    both = Settings(_env_file=None, langfuse_public_key="pk-lf-x", langfuse_secret_key="sk-lf-y")
+    assert both.langfuse_enabled is True
+
+
+def test_langfuse_defaults_to_eu_cloud() -> None:
+    assert Settings(_env_file=None).langfuse_base_url == "https://cloud.langfuse.com"
+
+
+def test_legacy_langfuse_host_env_still_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LANGFUSE_HOST", "https://us.cloud.langfuse.com")
+    assert Settings(_env_file=None).langfuse_base_url == "https://us.cloud.langfuse.com"
+
+
+def test_allowed_models_from_json_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LLM_ALLOWED_MODELS", '["llama3.2:latest","phi4:latest"]')
+    assert Settings(_env_file=None).llm_allowed_models == ["llama3.2:latest", "phi4:latest"]
+
+
+def test_tests_run_with_langfuse_disabled() -> None:
+    # conftest blanks the keys so the real .env can never make tests export traces.
+    assert Settings().langfuse_enabled is False
