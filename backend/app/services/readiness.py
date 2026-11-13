@@ -26,9 +26,15 @@ def to_libpq_url(url: str) -> str:
 
 
 def make_postgres_check(database_url: str, timeout_s: float = DEFAULT_TIMEOUT_S) -> DependencyCheck:
+    timeout_ms = int(timeout_s * 1000)
+
     def _check_sync() -> None:
+        # connect_timeout bounds connection setup; statement_timeout makes the server abort
+        # a hung query, so the worker thread is freed even after our await has given up.
         with psycopg.connect(
-            to_libpq_url(database_url), connect_timeout=max(1, int(timeout_s))
+            to_libpq_url(database_url),
+            connect_timeout=max(1, int(timeout_s)),
+            options=f"-c statement_timeout={timeout_ms}",
         ) as conn:
             conn.execute("SELECT 1")
 

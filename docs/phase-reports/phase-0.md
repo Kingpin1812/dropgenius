@@ -58,8 +58,8 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 
 | Suite | Result |
 |---|---|
-| `scripts\check.ps1`: ruff lint, ruff format, mypy (9 files), unit tests | All passed; 15 unit tests passed, 1 integration deselected |
-| Full `pytest` with Docker services running | **16 passed**, 0 failed, 0 skipped |
+| `scripts\check.ps1`: ruff lint, ruff format, mypy (9 files), unit tests | All passed; 17 unit tests passed, 1 integration deselected |
+| Full `pytest` with Docker services running | **18 passed**, 0 failed, 0 skipped |
 | Integration test with services stopped | 1 **skipped** ("docker compose services not running"). This is the intended behaviour, not a pass |
 | Manual: `/ready` with services stopped | HTTP 503 in 2.1 s (bounded, no hang) |
 | GitHub Actions CI | **Not run**: no remote repository yet |
@@ -96,3 +96,13 @@ No external accounts are needed for Phase 0. Variables in use: `APP_ENV`, `DATAB
 
 **Phase 1: backend, database, authentication** (PRD §15). It covers versioned API routes, Postgres migrations, users with RBAC (`admin`/`operator`/`viewer`), audit events, core entities, request validation, and rate limiting.
 Exit: an authenticated admin can create and retrieve core records. **Not started; waiting for your approval.**
+
+## Final review fixes
+
+A fresh reviewer checked the whole phase. It found no critical issues. These were fixed, each with a test that failed first:
+
+- **Startup validation errors could print secrets** (e.g. `LANGFUSE_SECRET_KEY`) into logs. Fixed with `hide_input_in_errors=True`. Test: `test_validation_error_hides_secret_inputs`.
+- **A hung Postgres could pin worker threads** after `/ready` gave up. The server now aborts the query itself (`statement_timeout`). Test: `test_postgres_check_bounds_connect_and_query_time`.
+- **CI could go green while skipping the integration test.** CI now sets `REQUIRE_SERVICES=1`, which turns "services unreachable" into a failure. This was verified locally both ways.
+- **The lock file was committed but never used.** CI and the README install now use `-c requirements-lock.txt`. A stray BOM was removed so pip can read the file.
+- **README:** explains the red PowerShell error on a 503 and shows `curl.exe` as a plain alternative.

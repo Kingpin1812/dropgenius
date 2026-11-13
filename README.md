@@ -45,7 +45,7 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
+python -m pip install -c requirements-lock.txt -e ".[dev]"
 ```
 
 > If `Activate.ps1` is blocked with a "running scripts is disabled" error, run this once and try again:
@@ -109,6 +109,11 @@ Your data is kept in Docker volumes and is still there next time you start.
   - All good → HTTP **200**, `"status": "ready"`.
   - Anything down → HTTP **503**, `"status": "not_ready"`, and each check says `ok`, `timeout`, or `error: <type>`.
     Error details are deliberately short so passwords in connection strings never leak.
+
+> **When something is down, PowerShell shows red error text.** That's expected, not a broken command.
+> `Invoke-RestMethod` treats any 503 as an error and prints the JSON inside a red `WebException`.
+> To see the status code and body plainly, use:
+> `curl.exe -s -i http://127.0.0.1:8000/ready`
 
 Every response also carries an `X-Request-ID` header. Later phases use it to follow
 one request through logs and traces.

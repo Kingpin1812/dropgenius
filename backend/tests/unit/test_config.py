@@ -39,3 +39,14 @@ def test_secrets_hidden_in_repr() -> None:
 def test_production_rejects_placeholder_db_password() -> None:
     with pytest.raises(ValidationError, match="placeholder password"):
         Settings(_env_file=None, app_env="production")
+
+
+def test_validation_error_hides_secret_inputs() -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(
+            _env_file=None,
+            app_env="production",
+            langfuse_secret_key="sk-SUPERSECRET",  # noqa: S106 - fake value
+        )
+    assert "sk-SUPERSECRET" not in str(exc_info.value)
+    assert "change-me" not in str(exc_info.value)

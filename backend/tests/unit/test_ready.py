@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app.services.readiness import (
     DependencyCheck,
     get_readiness_checks,
+    make_postgres_check,
     run_checks,
     to_libpq_url,
 )
@@ -65,3 +66,21 @@ async def test_ready_times_out_slow_check() -> None:
     result = await run_checks({"redis": slow}, timeout_s=0.1)
     assert result == {"redis": "timeout"}
     assert time.monotonic() - start < 1.0
+
+
+async def test_postgres_check_bounds_connect_and_query_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A hung-but-connected Postgres must not pin a worker thread forever:
+    # the server itself has to abort the query, not just our await.
+    seen: dict[str, object] = {}
+
+    def fake_connect(conninfo: str, **kwargs: object) -> None:
+        seen.update(kwargs)
+        raise ConnectionError("stop here")
+
+    monkeypatch.setattr("app.services.readiness.psycopg.connect", fake_connect)
+    result = await run_checks({"postgres": make_postgres_check("postgresql://u:p@h/d")})
+    assert result == {"postgres": "error: ConnectionError"}
+    assert seen["connect_timeout"] == 2
+    assert "statement_timeout=2000" in str(seen["options"])

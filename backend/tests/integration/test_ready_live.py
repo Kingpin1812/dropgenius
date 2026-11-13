@@ -1,9 +1,11 @@
 """Live readiness check against the docker compose services.
 
 Run with: python -m pytest -m integration
-Skipped (not failed) when the services are not running.
+Skipped (not failed) when the services are not running, unless REQUIRE_SERVICES=1
+is set (CI sets it), in which case unreachable services are a test failure.
 """
 
+import os
 import socket
 from urllib.parse import urlsplit
 
@@ -35,7 +37,10 @@ async def test_ready_against_live_services() -> None:
     settings = Settings()  # reads the real repo-root .env
     db_url = settings.database_url.get_secret_value()
     if not (_port_open(to_libpq_url(db_url), 5432) and _port_open(settings.redis_url, 6379)):
-        pytest.skip("docker compose services not running")
+        reason = "docker compose services not running"
+        if os.environ.get("REQUIRE_SERVICES") == "1":
+            pytest.fail(f"{reason} (REQUIRE_SERVICES=1)")
+        pytest.skip(reason)
 
     result = await run_checks(
         {"postgres": make_postgres_check(db_url), "redis": make_redis_check(settings.redis_url)}

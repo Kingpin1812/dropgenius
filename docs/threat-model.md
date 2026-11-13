@@ -39,7 +39,7 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T11 | Supplier marked "verified" from an LLM statement | Verification requires defined evidence or admin action; LLM cannot set it | 4 |
 | T12 | Deceptive marketing (fake reviews, unsupported health claims) | Claim checks against product evidence; policy rules; human approval before publishing | 7 |
 | T13 | Stale cached prices/inventory used for a decision | Redis never authoritative; freshness checks; re-read Postgres before consequential actions | 10 |
-| T14 | Vulnerable dependencies | Pinned lock file (`backend/requirements-lock.txt`); dependency scanning before production | 0 (lock), 11 |
+| T14 | Vulnerable or drifting dependencies | `backend/requirements-lock.txt` applied as pip constraints (`-c`) in CI and in README setup; dependency scanning before production | 0 (lock), 11 |
 
 ## Already enforced in Phase 0
 

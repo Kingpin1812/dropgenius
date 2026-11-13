@@ -22,7 +22,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - name: Install
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install -c requirements-lock.txt -e ".[dev]"
       - name: Ruff lint
         run: python -m ruff check .
       - name: Ruff format
@@ -63,6 +63,7 @@ jobs:
           --health-retries 10
     env:
       APP_ENV: test
+      REQUIRE_SERVICES: "1"  # unreachable services fail the job instead of skipping
       DATABASE_URL: postgresql+psycopg://dropgenius:ci-only-password@127.0.0.1:5432/dropgenius
       REDIS_URL: redis://127.0.0.1:6379/0
     steps:
@@ -73,7 +74,7 @@ jobs:
           cache: pip
           cache-dependency-path: backend/pyproject.toml
       - name: Install
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install -c requirements-lock.txt -e ".[dev]"
       - name: Integration tests
-        # -rs prints skip reasons; a skip here means the services did not start.
+        # REQUIRE_SERVICES=1 turns "services unreachable" into a failure, never a silent skip.
         run: python -m pytest -m integration -q -rs
