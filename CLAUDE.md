@@ -2,6 +2,8 @@
 
 > Master engineering instructions for Claude Code.  
 > Read this file together with `PRD.md` and `FREE_APIS_AND_AGENT_TOOLS.md` before making implementation changes.
+>
+> **First, read `memory.md`** (repo root). It is the project's memory: phases done, pending tasks, process, and solved environment issues. Update it whenever a task or phase finishes.
 
 ---
 
