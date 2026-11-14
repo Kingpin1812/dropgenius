@@ -26,8 +26,8 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 
 | # | Threat | Mitigation | Phase |
 |---|---|---|---|
-| T1 | Prompt injection in retrieved web/supplier content makes an agent call a tool or change policy | Retrieved content is treated as data, never as instructions; tool allowlists per agent; content separated from instructions | 2, 3 |
-| T2 | LLM hallucinates prices, supplier facts, or demand numbers | Evidence + source URL + timestamp required; deterministic calculators; "unknown" for missing fields | 3–5 |
+| T1 | Prompt injection in retrieved web/supplier content makes an agent call a tool or change policy | Retrieved content is treated as data, never as instructions; tool allowlists per agent; content separated from instructions | 2 (partial), 3 |
+| T2 | LLM hallucinates prices, supplier facts, or demand numbers | Evidence + source URL + timestamp required; deterministic calculators; "unknown" for missing fields | 2 (partial), 3–5 |
 | T3 | Approval bypass: an agent or a retried job executes a write without approval | Approval is a real LangGraph state bound to the exact payload; backend re-checks at execution; idempotency keys; approval-gate tests must be 100% | 6, 7 |
 | T4 | Accidental ad spend / purchase | `DRY_RUN=true` and `EXTERNAL_WRITES_ENABLED=false` by default; separate read/write credentials; budget caps; kill switch `AGENTS_ENABLED` | 0 (flags), 7 |
 | T5 | Secrets leak via logs, traces, errors, or git | `.env` git-ignored; `SecretStr`; `/ready` returns error class only; Langfuse redaction | 0, 2, 8 |
@@ -44,6 +44,9 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T16 | Session theft or reuse | Tokens are random 256-bit strings; only SHA-256 is stored; 8 h expiry; logout and deactivation revoke immediately (checked server-side every request) | 1 |
 | T17 | Brute-force password guessing | 5 failures per email per 15 min → 429 even for the right password; limiter outage fails closed (503); passwords 12–128 chars, argon2id; only the first blocked attempt per window is audited (no unbounded audit growth). **Trade-off:** anyone who knows an email can keep that account locked out by sending 6 bad logins every 15 min; a per-IP limit is planned for a later phase | 1 |
 | T18 | Privilege escalation through request payloads | `extra="forbid"` on every request model; role only settable by an admin; `status` / `verification_status` never accepted from clients | 1 |
+| T19 | Trace data leaves the machine (Langfuse Cloud) | Export-time masking (emails, keys, bearer tokens, secret-named JSON fields); root span input is a summary, not the pasted text; `user_id` is a UUID; tracing is off unless both keys are set; tests never export | 2 |
+| T20 | TLS interception by antivirus / proxy breaks or weakens HTTPS | Verify against the OS trust store (`truststore`); verification is never disabled; `TLS_USE_SYSTEM_TRUST_STORE` switch | 2 |
+| T21 | Runaway or abusive model use (slow CPU, long prompts) | Concurrency cap 1 (429 when busy), 120 s timeout, input cap (15,000 chars pasted / 20,000 prompt), 1,024 output tokens, model allowlist, `AGENTS_ENABLED` kill switch; only admin/operator can call AI | 2 |
 
 ## Already enforced in Phase 0
 
@@ -64,6 +67,18 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 - Suppliers cannot be marked verified through the API (T11, the API half).
 
 All of these are covered by integration tests in `backend/tests/integration/`.
+
+## Enforced in Phase 2
+
+- **T1 (partial):**
+  - Untrusted text is fenced in a random-boundary block in the user message, never the system prompt.
+  - Injection signals are reported as warnings.
+  - Features whose only evidence is instruction-like text are dropped. This was verified live against llama3.2.
+  - There are no tools that write: write tools are refused unless `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`.
+- **T2 (partial):** model output is schema-constrained and Pydantic-validated, and every feature must quote the source verbatim. The heuristics can be fooled by cleverly phrased text, so a human reviews AI output before it is used.
+- **T19, T20, T21:** as listed in the table above.
+
+Tests cover each item: `tests/unit/test_guardrails.py`, `test_llm_provider.py`, `test_tracing.py`, `test_tool_registry.py`, `test_tls.py`, and `tests/integration/test_ai_api.py`.
 
 ## Not yet addressed (by design: later phases)
 
