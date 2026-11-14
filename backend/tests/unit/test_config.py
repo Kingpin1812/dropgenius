@@ -91,3 +91,17 @@ def test_allowed_models_from_json_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_tests_run_with_langfuse_disabled() -> None:
     # conftest blanks the keys so the real .env can never make tests export traces.
     assert Settings().langfuse_enabled is False
+
+
+def test_research_defaults() -> None:
+    s = Settings(_env_file=None)
+    assert s.research_default_geo == "IN"
+    assert s.research_http_timeout_seconds == 10
+    assert s.research_run_timeout_minutes == 30
+    assert s.youtube_api_key.get_secret_value() == ""
+    assert s.searxng_base_url == "http://127.0.0.1:8080"
+
+
+def test_invalid_geo_rejected() -> None:
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, research_default_geo="india")
