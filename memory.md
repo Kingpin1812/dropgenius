@@ -5,20 +5,20 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-13_
+_Last updated: 2026-11-14_
 
 ---
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **2 are done, 1 is nearly done, and 9 haven't started.**
+The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2) and 9 are pending.** Phase 3 is next.
 
 | Phase | What it builds | Status |
 |---|---|---|
 | 0 | Repo foundation: FastAPI skeleton, `/health` + `/ready`, Docker Postgres/Redis, ruff/mypy/pytest, CI, docs | ✅ **Done**, merged to `main` |
 | 1 | Database (SQLAlchemy + Alembic), login/logout (opaque session tokens), RBAC admin/operator/viewer, audit log, products + suppliers API, create-admin CLI | ✅ **Done**, merged to `main` (`cdf0585`) |
-| 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | 🟡 **~95%**: on branch `phase-2-llm-guardrails-langfuse`. Code done and live-verified; docs + final review + merge pending (see §2) |
-| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ⏳ Not started |
+| 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
+| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ▶️ **Next**: plan being written |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ⏳ |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ⏳ |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
@@ -28,42 +28,24 @@ The PRD has **12 phases (0–11)**. **2 are done, 1 is nearly done, and 9 haven'
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
 | 11 | Sales analytics, backups, security hardening, deployment | ⏳ |
 
-**Tests at the last full run:** 154 passed, plus 1 tracing test added afterwards (155 expected). They need Docker up; the live Ollama test needs Ollama running.
+**Tests at the last full run (merged `main`, 2026-11-14):** 166 passed, 0 skipped. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
 ---
 
 ## 2. Pending tasks (do these next, in order)
 
-### Finish Phase 2 (branch `phase-2-llm-guardrails-langfuse`, plan `docs/superpowers/plans/2026-11-13-phase-2-llm-guardrails-langfuse.md`)
+### Phase 3: Product research + first dashboard (next)
 
-The plan's Tasks 1–6 are complete and committed. **Task 7 is in progress.** Its code fixes and the live Langfuse check are done (commit `3adb1df`). Still to do:
+1. [ ] Write the Phase 3 plan (`docs/superpowers/plans/2026-11-14-phase-3-product-research.md`) with writing-plans.
+   The owner pre-approved continuing (2026-11-14), so build after the plan is written.
+2. [ ] Build it on branch `phase-3-product-research` (inline TDD), then the final review, fix pass, merge, and update this file.
+3. [ ] At the end of the phase, **list the API keys the owner must add to `.env`** (e.g. `YOUTUBE_API_KEY`). The owner provides keys at the end of every phase.
 
-1. [ ] **README:**
-   - Add "6. AI features (Phase 2)" after section 5 and renumber the later sections. Cover: `ollama list` showing `llama3.2:latest`, the model allowlist, the Langfuse Cloud keys in `.env`, `TLS_USE_SYSTEM_TRUST_STORE`, `GET /api/v1/ai/status`, a `POST /api/v1/ai/extract-product` PowerShell example (about 35–50 s), the expected envelope, how to find the trace, and the error table (503/504/502/429).
-   - Update the "Current status" block to Phase 2.
-   - Every command must be one actually run.
-2. [ ] **`docs/architecture.md`:**
-   - Mark Phase 2 done.
-   - Decisions to record:
-     - One OpenAI-compatible adapter.
-     - JSON-schema output, Pydantic-validated, with 1 repair retry.
-     - Grounding by verbatim quote, and dropping quotes that are themselves instructions.
-     - Random-boundary data blocks.
-     - Concurrency 1.
-     - Langfuse Cloud (hardware).
-     - truststore for AVG.
-     - Workflows as trace roots (FastAPI span).
-     - Prompts versioned in code.
-3. [ ] **`docs/threat-model.md`:** T1 (prompt injection) and T2 (hallucination) become "partially enforced". Add **T19: trace data leaves the machine** (mitigated by masking, summary-only root input, UUID user ids, and tracing off without keys) and **T20: TLS interception by antivirus** (OS trust store; verification stays on).
-4. [ ] **`docs/phase-reports/phase-2.md`** (CLAUDE.md §19 format): real test counts, live timings (42 s test, 35–47 s via API), the trace audit result, the findings list (§4 below), and the next phase (3).
-5. [ ] Commit, then run `task-done` for Task 7 (ledger: `.superpowers/sdd/2026-11-13-phase-2-llm-guardrails-langfuse/progress.md`).
-6. [ ] **Final whole-branch review:** a fresh reviewer subagent on the most capable model, using the plan's Review Focus. Then ONE fix pass (each fix test-first), with minor items deferred.
-7. [ ] Merge into `main` locally (`git merge --no-ff`), run the full suite on `main`, delete the branch and the `.superpowers/sdd/...` workspace.
-8. [ ] Update this file (Phase 2 ✅).
-
-### Then
-
-- Phase 3 plan (writing-plans) → owner approval → build. Use the installed design skills (`.claude/skills/`, emilkowalski) for the dashboard.
+Research already done for Phase 3 (2026-11-14):
+- Google Trends RSS `https://trends.google.com/trending/rss?geo=IN` works with no key: 10 items with `title`, `ht:approx_traffic`, `pubDate`, `ht:news_item` (title, url, source). The topics are mostly news and people, not products, so the agent must classify them and must never call a trend proof of sales.
+- SearXNG JSON API: `GET /search?q=...&format=json` needs `search: formats: [html, json]` in `settings.yml`; otherwise it returns 403. Self-hosted in Docker, no key.
+- YouTube Data API v3 needs `YOUTUBE_API_KEY` (owner to provide). Build keyless first, so it reports "not configured".
+- npm/Node behind AVG needs `$env:NODE_OPTIONS="--use-system-ca"`.
 
 ### Deferred minor items (known, accepted for now)
 
@@ -82,6 +64,13 @@ The plan's Tasks 1–6 are complete and committed. **Task 7 is in progress.** It
 - Phase 2:
   - Small models (llama3.2 3B) often leave `name` null even when it's obvious; consider a larger model when hardware allows.
   - Trace tags aren't set (optional per Langfuse best practices).
+  - `trace_url` retries the Langfuse project lookup on every request while Langfuse is down (up to about 5 s plus retries). Cache failures.
+  - The masking key-name check misses flattened attribute keys, `cookie`/`private_key`, and span events. There's no test for emails in the generation span input.
+  - An `OLLAMA_BASE_URL` ending in `/v1` gets `/v1` appended, which causes a 404 and a misleading "ollama pull" hint.
+  - The test that enables tracing instruments OpenAI for the rest of the test process (an order dependency).
+  - `.env.example` should note that `TLS_USE_SYSTEM_TRUST_STORE` exists because of Windows/antivirus.
+  - The extract-product minimum length (20) is checked before cleaning, so zero-width-only text reaches the model.
+  - **Known limit (documented):** the quote check proves a quote exists, not that it supports the feature. Injection detection is heuristic.
 
 ---
 
@@ -119,6 +108,8 @@ The plan's Tasks 1–6 are complete and committed. **Task 7 is in progress.** It
 | Langfuse keeps one client per public key per process | Tests use unique fake public keys. `tests/conftest.py` blanks the Langfuse keys so tests never export |
 | Langfuse project | Cloud, **HIPAA region** `https://hipaa.cloud.langfuse.com`, keys in `.env` (never in chat or git). Fetch traces with `npx langfuse-cli api observations list --trace-id <id> --fields core,basic,io,metadata,model,usage,trace_context,metrics` (keys loaded from `.env` into that process only) |
 | Test database | `dropgenius_test`, created and **rebuilt every test run** (Alembic downgrade/upgrade). Never keep data there. The dev DB is `dropgenius` (migrated to `0001`). The owner hasn't yet created an admin in the dev DB |
+| PS 5.1 sends and reads JSON as ISO-8859-1 unless a charset is given | Always `-ContentType "application/json; charset=utf-8"`; the server adds `charset=utf-8` to replies |
+| Docker Desktop **and** Ollama may be stopped after a reboot | Start Docker Desktop; `ollama serve` (hidden window). Poll `/health` when starting uvicorn (a cold start can take more than 8 s) |
 | Starlette prefers `httpx2` for TestClient | The deprecation warning is filtered in `pyproject.toml`; switching TestClient to httpx2 is possible later |
 
 ---
@@ -142,6 +133,10 @@ The plan's Tasks 1–6 are complete and committed. **Task 7 is in progress.** It
 - **Kill switch** `AGENTS_ENABLED`. Write tools need `EXTERNAL_WRITES_ENABLED=true` **and** `DRY_RUN=false` (Phase 2 has no write tools).
 - **Langfuse Cloud** (owner's choice; laptop too small to self-host). Masking on export: emails → `[EMAIL]`, keys/bearer → redacted, sensitive JSON keys → `[REDACTED]`, token counts kept. The root input is a summary, not the pasted text. `user_id` is a UUID.
 - **Live trace audit passed** (2026-11-13, trace `738449c66581844211029633fad676fb`): root span → generation nesting, model and usage present, 0 emails, 0 secret keys, 0 bearer tokens.
+- **Review fixes (2026-11-14):**
+  - Malformed model replies now give a 503, never a 500.
+  - Sentences containing instruction-like text are removed from the evidence pool, and the name and category must be stated in the text.
+  - JSON replies declare `charset=utf-8`, and README commands send it (otherwise PowerShell 5.1 breaks `é`, `°`, `™`).
 
 ---
 
