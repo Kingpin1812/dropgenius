@@ -78,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 
 | Suite | Result |
 |---|---|
-| `scripts\check.ps1` (ruff, format, mypy strict on 52 files, pytest) | **155 passed**, 0 failed, 0 skipped, `All checks passed.` (103 s) |
+| `scripts\check.ps1` (ruff, format, mypy strict, pytest) | **166 passed**, 0 failed, 0 skipped, `All checks passed.` (68 s, after review fixes) |
 | Live model test `test_live_extraction_is_valid_and_grounded` | Passed in about 42 s (llama3.2:latest on CPU) |
 | Same suite with Ollama stopped | 154 passed, **1 skipped**: "Ollama not running or model llama3.2:latest not installed" |
 | Manual end-to-end via the API (README commands, run as written) | `/ai/status` returned `tracing: langfuse`, `model_available: True`. Extraction returned 4 quoted features in 35–50 s, plus a working trace link |
