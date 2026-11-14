@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # backend/app/core/config.py -> parents[3] is the repository root.
@@ -41,10 +41,25 @@ class Settings(BaseSettings):
     # LLM
     llm_provider: Literal["ollama", "vllm", "gemini"] = "ollama"
     ollama_base_url: str = "http://127.0.0.1:11434"
-    ollama_model: str = "qwen2.5:7b"
+    # Small model that is installed and fits a 7.6 GB / CPU-only laptop.
+    ollama_model: str = "llama3.2:latest"
+    vllm_base_url: str = ""
+    vllm_model: str = ""
+    vllm_api_key: SecretStr = SecretStr("")
+    llm_allowed_models: list[str] = ["llama3.2:latest", "qwen3:latest", "llama3.1:latest"]
+    llm_timeout_seconds: float = Field(120, ge=5, le=600)
+    llm_max_output_tokens: int = Field(1024, ge=16, le=8192)
+    llm_max_input_chars: int = Field(20000, ge=500, le=200000)
+    llm_max_validation_retries: int = Field(1, ge=0, le=3)
+    llm_temperature: float = Field(0.0, ge=0, le=2)
+    llm_max_concurrency: int = Field(1, ge=1, le=16)
+    tool_max_calls_per_run: int = Field(10, ge=1, le=100)
 
-    # Observability
-    langfuse_host: str = "http://127.0.0.1:3000"
+    # Observability (Langfuse Cloud EU by default; US: https://us.cloud.langfuse.com)
+    langfuse_base_url: str = Field(
+        "https://cloud.langfuse.com",
+        validation_alias=AliasChoices("LANGFUSE_BASE_URL", "LANGFUSE_HOST", "langfuse_base_url"),
+    )
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
 
@@ -53,6 +68,9 @@ class Settings(BaseSettings):
     login_max_attempts: int = Field(5, ge=1)
     login_window_seconds: int = Field(900, ge=60)
     rate_limit_backend: Literal["redis", "memory"] = "redis"
+
+    # Verify HTTPS against the OS trust store (needed behind antivirus HTTPS scanning).
+    tls_use_system_trust_store: bool = True
 
     # Safety switches
     dry_run: bool = True
@@ -67,6 +85,29 @@ class Settings(BaseSettings):
         ):
             raise ValueError("DATABASE_URL still uses the placeholder password")
         return self
+
+    @model_validator(mode="after")
+    def _check_llm_configuration(self) -> "Settings":
+        if self.llm_provider == "vllm" and not self.vllm_base_url:
+            raise ValueError("VLLM_BASE_URL is required when LLM_PROVIDER=vllm")
+        model = self.active_model
+        if self.llm_provider in ("ollama", "vllm") and model not in self.llm_allowed_models:
+            raise ValueError(f"Model '{model}' is not in LLM_ALLOWED_MODELS")
+        return self
+
+    @property
+    def active_model(self) -> str:
+        """The model name the configured provider will be asked for."""
+        if self.llm_provider == "ollama":
+            return self.ollama_model
+        if self.llm_provider == "vllm":
+            return self.vllm_model
+        return ""
+
+    @property
+    def langfuse_enabled(self) -> bool:
+        """Tracing is on only when both Langfuse keys are configured."""
+        return bool(self.langfuse_public_key and self.langfuse_secret_key.get_secret_value())
 
 
 @lru_cache

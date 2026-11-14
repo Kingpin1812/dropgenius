@@ -1,0 +1,202 @@
+import json
+import uuid
+from typing import Any
+
+import pytest
+from langfuse.types import MaskOtelSpansParams, OtelSpanData, OtelSpanIdentifier
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+
+from app.core.config import Settings
+from app.observability import tracing as tracing_module
+from app.observability.tracing import (
+    TracingState,
+    init_tracing,
+    mask_otel_spans,
+    trace_url,
+    traced_workflow,
+)
+
+
+def params(attributes: dict[str, Any]) -> tuple[OtelSpanIdentifier, MaskOtelSpansParams]:
+    ident = OtelSpanIdentifier(trace_id="0" * 32, span_id="1" * 16)
+    span = OtelSpanData(
+        trace_id="0" * 32,
+        span_id="1" * 16,
+        parent_span_id=None,
+        name="extract-product",
+        instrumentation_scope_name="test",
+        instrumentation_scope_version=None,
+        attributes=attributes,
+        resource_attributes={},
+    )
+    return ident, MaskOtelSpansParams(spans={ident: span})
+
+
+def test_tracing_disabled_without_keys() -> None:
+    t = init_tracing(Settings(_env_file=None))
+    assert t.enabled is False
+    assert t.client is None
+    with traced_workflow(t, name="x", input={}, user_id=None, metadata={}) as h:
+        h.set_output({"ok": True})
+    assert h.trace_id is None
+    assert trace_url(t, None) is None
+
+
+def test_disabled_workflow_reraises_errors() -> None:
+    t = init_tracing(Settings(_env_file=None))
+    with pytest.raises(RuntimeError):
+        with traced_workflow(t, name="x", input={}, user_id=None, metadata={}):
+            raise RuntimeError("boom")
+
+
+def enabled_settings() -> Settings:
+    # Langfuse keeps one client per public key per process: a unique key per test
+    # keeps each test's exporter separate.
+    return Settings(
+        _env_file=None,
+        langfuse_public_key=f"pk-lf-test-{uuid.uuid4().hex}",
+        langfuse_secret_key="sk-lf-test",
+        langfuse_base_url="http://127.0.0.1:9",
+    )
+
+
+def test_tracing_enabled_instruments_openai() -> None:
+    t = init_tracing(enabled_settings(), span_exporter=InMemorySpanExporter())
+    try:
+        assert t.enabled is True
+        assert t.client is not None
+        # langfuse.openai instruments the OpenAI SDK in place (it does not subclass it)
+        from openai.resources.chat.completions import Completions
+
+        assert type(Completions.create).__name__ == "BoundFunctionWrapper"
+        with traced_workflow(
+            t, name="unit-test", input={"n": 1}, user_id="u-1", metadata={"k": "v"}
+        ) as h:
+            h.set_output({"ok": True})
+        assert h.trace_id is not None and len(h.trace_id) == 32
+    finally:
+        assert t.client is not None
+        t.client.shutdown()
+
+
+def test_tracing_init_failure_falls_back_to_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(**kwargs: Any) -> None:
+        raise RuntimeError("cannot start")
+
+    monkeypatch.setattr(tracing_module, "Langfuse", boom)
+    t = init_tracing(
+        Settings(_env_file=None, langfuse_public_key="pk-lf-x", langfuse_secret_key="sk-lf-y")
+    )
+    assert t.enabled is False
+    assert t.client is None
+
+
+def test_mask_redacts_secrets() -> None:
+    ident, p = params(
+        {
+            "langfuse.observation.input": json.dumps(
+                {
+                    "messages": [{"role": "user", "content": "mail a.b@example.com now"}],
+                    "password": "hunter2",
+                    "api_key": "abc",
+                }
+            ),
+            "http.header": "Bearer abc.def.ghi",
+            "note": "key sk-lf-1234567890abcdef1234 and sk-proj-ABCDEFGHIJKLMNOPQRSTUVWX",
+            "langfuse.observation.model.name": "llama3.2:latest",
+        }
+    )
+    result = mask_otel_spans(params=p)
+    assert result is not None
+    patch = result.span_patches[ident]
+    dumped = json.dumps(dict(patch.set_attributes))
+    for secret in (
+        "a.b@example.com",
+        "hunter2",
+        "abc.def.ghi",
+        "sk-lf-1234567890abcdef1234",
+        "sk-proj-ABCDEFGHIJKLMNOPQRSTUVWX",
+    ):
+        assert secret not in dumped
+    assert "[EMAIL]" in dumped
+    assert "[REDACTED]" in dumped
+    assert "[REDACTED_KEY]" in dumped
+    assert (
+        "langfuse.observation.model.name" not in patch.set_attributes
+    )  # unchanged attrs untouched
+    masked_input = json.loads(patch.set_attributes["langfuse.observation.input"])
+    assert masked_input["password"] == "[REDACTED]"
+    assert masked_input["messages"][0]["role"] == "user"
+
+
+def test_mask_keeps_token_counts() -> None:
+    usage = json.dumps({"prompt_tokens": 37, "completion_tokens": 45, "total_tokens": 82})
+    _, p = params({"langfuse.observation.usage_details": usage, "max_tokens": "1024"})
+    assert mask_otel_spans(params=p) is None
+
+
+def test_mask_returns_none_when_clean() -> None:
+    _, p = params({"langfuse.observation.output": json.dumps({"name": "Neck fan"}), "n": 3})
+    assert mask_otel_spans(params=p) is None
+
+
+def test_trace_url_none_when_disabled() -> None:
+    assert trace_url(TracingState(False, None), "abc") is None
+
+
+def test_exported_workflow_span_is_masked_and_attributed() -> None:
+    exporter = InMemorySpanExporter()
+    t = init_tracing(enabled_settings(), span_exporter=exporter)
+    assert t.client is not None
+    try:
+        with traced_workflow(
+            t,
+            name="masking-check",
+            input={"note": "contact me at owner@example.com", "password": "hunter2"},
+            user_id="3f2b0c1e-uuid",
+            metadata={"prompt_version": "1"},
+        ) as h:
+            h.set_output({"ok": True})
+        t.client.flush()
+    finally:
+        t.client.shutdown()
+    spans = [s for s in exporter.get_finished_spans() if s.name == "masking-check"]
+    assert len(spans) == 1
+    exported = json.dumps({k: v for k, v in (spans[0].attributes or {}).items()}, default=str)
+    assert "owner@example.com" not in exported and "hunter2" not in exported
+    assert "[EMAIL]" in exported and "[REDACTED]" in exported
+    assert "3f2b0c1e-uuid" in exported  # user id propagated to the trace
+
+
+def test_app_starts_tracing_and_flushes_on_shutdown(monkeypatch: pytest.MonkeyPatch) -> None:
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    calls: list[str] = []
+    monkeypatch.setattr("app.main.shutdown_tracing", lambda t: calls.append("shutdown"))
+    app = create_app(Settings(_env_file=None, app_env="test"))
+    assert app.state.tracing.enabled is False
+    with TestClient(app):  # runs startup and shutdown
+        pass
+    assert calls == ["shutdown"]
+
+
+def test_workflow_is_a_root_even_inside_a_framework_span() -> None:
+    # FastAPI >=0.16x opens a `fastapi.endpoint` span per request. Langfuse filters such
+    # framework spans, so a workflow parented to one would show as an orphan in Langfuse.
+    from opentelemetry.sdk.trace import TracerProvider
+
+    exporter = InMemorySpanExporter()
+    t = init_tracing(enabled_settings(), span_exporter=exporter)
+    assert t.client is not None
+    framework_tracer = TracerProvider().get_tracer("fastapi")
+    try:
+        with framework_tracer.start_as_current_span("fastapi.endpoint"):
+            with traced_workflow(t, name="root-check", input={}, user_id=None, metadata={}):
+                pass
+        t.client.flush()
+    finally:
+        t.client.shutdown()
+    [span] = [s for s in exporter.get_finished_spans() if s.name == "root-check"]
+    assert span.parent is None

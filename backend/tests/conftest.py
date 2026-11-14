@@ -1,15 +1,23 @@
-import uuid
-from collections.abc import Callable
+import os
 
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+# Tests never send traces: real environment variables override `.env`, so blank keys
+# here switch Langfuse off even when the developer's `.env` holds real keys.
+# This must run before any `app` import (app.main builds an app at import time).
+os.environ["LANGFUSE_PUBLIC_KEY"] = ""
+os.environ["LANGFUSE_SECRET_KEY"] = ""
 
-from app.api.deps import get_db
-from app.core.config import Settings
-from app.core.security import Role, hash_password
-from app.main import create_app
-from app.models import User
+import uuid  # noqa: E402
+from collections.abc import Callable  # noqa: E402
+
+import pytest  # noqa: E402
+from fastapi.testclient import TestClient  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+
+from app.api.deps import get_db  # noqa: E402
+from app.core.config import Settings  # noqa: E402
+from app.core.security import Role, hash_password  # noqa: E402
+from app.main import create_app  # noqa: E402
+from app.models import User  # noqa: E402
 
 pytest_plugins = ["tests.db_fixtures"]
 

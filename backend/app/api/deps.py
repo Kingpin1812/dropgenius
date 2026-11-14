@@ -8,6 +8,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.security import Role
+from app.llm.provider import LLMProvider
 from app.models import User
 from app.services.auth import resolve_session
 from app.services.rate_limit import RateLimiter
@@ -68,6 +69,17 @@ def require_roles(*roles: Role) -> Callable[..., User]:
         return user
 
     return _check
+
+
+def get_llm_provider(request: Request) -> LLMProvider:
+    """The configured model provider, or 503 when LLM_PROVIDER has no adapter."""
+    provider: LLMProvider | None = request.app.state.llm_provider
+    if provider is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=request.app.state.llm_provider_error,
+        )
+    return provider
 
 
 DbSession = Annotated[Session, Depends(get_db)]
