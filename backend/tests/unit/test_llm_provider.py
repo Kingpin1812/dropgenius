@@ -308,3 +308,29 @@ def test_is_model_available_false_when_unreachable() -> None:
         raise httpx.ConnectError("refused")
 
     assert provider(handler).is_model_available() is False
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(
+            200, text="<html>not an AI server</html>", headers={"content-type": "text/html"}
+        ),
+        httpx.Response(200, text="{not json", headers={"content-type": "application/json"}),
+        httpx.Response(
+            200,
+            json={
+                "id": "x",
+                "object": "chat.completion",
+                "created": 0,
+                "model": "m",
+                "choices": [{"index": 0, "message": None, "finish_reason": "stop"}],
+            },
+        ),
+    ],
+    ids=["html-page", "broken-json", "null-message"],
+)
+def test_malformed_200_maps_to_provider_unavailable(response: httpx.Response) -> None:
+    # e.g. OLLAMA_BASE_URL pointing at some other local web server: never a raw 500.
+    with pytest.raises(ProviderUnavailable):
+        ask(provider(lambda r: response))

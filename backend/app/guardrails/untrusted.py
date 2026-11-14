@@ -86,3 +86,16 @@ def wrap_untrusted(text: str, *, source: str) -> str:
 def detect_injection_signals(text: str) -> list[str]:
     """Codes of instruction-like patterns found in `text` (each at most once, stable order)."""
     return [code for code, pattern in _SIGNALS if pattern.search(text)]
+
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+
+
+def strip_injected_sentences(text: str) -> str:
+    """The text without any sentence or line that contains an injection signal.
+
+    Used as the evidence pool: a model that obeys injected text may quote only a harmless-
+    looking fragment of it ("it is waterproof"), so the whole sentence must be off-limits.
+    """
+    parts = (p.strip() for p in _SENTENCE_SPLIT.split(text))
+    return " ".join(p for p in parts if p and not detect_injection_signals(p))

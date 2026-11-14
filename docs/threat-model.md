@@ -75,7 +75,9 @@ All of these are covered by integration tests in `backend/tests/integration/`.
   - Injection signals are reported as warnings.
   - Features whose only evidence is instruction-like text are dropped. This was verified live against llama3.2.
   - There are no tools that write: write tools are refused unless `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`.
-- **T2 (partial):** model output is schema-constrained and Pydantic-validated, and every feature must quote the source verbatim. The heuristics can be fooled by cleverly phrased text, so a human reviews AI output before it is used.
+- **T2 (partial):** model output is schema-constrained and Pydantic-validated. Every feature must quote the source verbatim, from sentences with no injection signal, and the name and category must appear in that text.
+  - **Known limit:** the check proves a quote exists, not that it supports the feature. A model could pair "FDA approved" with the quote "3 speeds".
+  - Signal detection is heuristic, so a human reviews AI output before it is used. Phase 9 evaluations will measure this.
 - **T19, T20, T21:** as listed in the table above.
 
 Tests cover each item: `tests/unit/test_guardrails.py`, `test_llm_provider.py`, `test_tracing.py`, `test_tool_registry.py`, `test_tls.py`, and `tests/integration/test_ai_api.py`.

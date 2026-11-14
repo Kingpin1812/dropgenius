@@ -10,6 +10,8 @@ import time
 from typing import Any, Protocol, TypeVar
 
 import openai
+from openai.types import CompletionUsage
+from openai.types.chat import ChatCompletion
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
@@ -133,15 +135,13 @@ class OpenAICompatibleProvider:
         max_attempts = 1 + s.llm_max_validation_retries
         started = time.monotonic()
         for attempt in range(1, max_attempts + 1):
-            completion = self._call(conversation, response_format, extra)
-            content = completion.choices[0].message.content if completion.choices else None
+            content, usage = self._call(conversation, response_format, extra)
             if content:
                 try:
                     data = output_model.model_validate_json(content)
                 except ValidationError:
                     pass
                 else:
-                    usage = completion.usage
                     return StructuredResult[T](
                         data=data,
                         model=self.model,
@@ -164,12 +164,13 @@ class OpenAICompatibleProvider:
         conversation: list[dict[str, str]],
         response_format: dict[str, Any],
         extra: dict[str, Any],
-    ) -> Any:
+    ) -> tuple[str | None, CompletionUsage | None]:
+        """One model call. Returns (content, usage); every failure becomes an LLMError."""
         s = self._settings
         # Typed as Any: the Langfuse wrapper adds kwargs the OpenAI overloads don't declare.
         create: Any = self.client.chat.completions.create
         try:
-            return create(
+            completion = create(
                 model=self.model,
                 messages=conversation,
                 temperature=s.llm_temperature,
@@ -186,3 +187,13 @@ class OpenAICompatibleProvider:
             raise ModelNotFound(f"Model '{self.model}' is not available on the server") from None
         except openai.APIStatusError as exc:
             raise ProviderUnavailable(f"Model server error (HTTP {exc.status_code})") from None
+        except (openai.APIError, ValueError):
+            # e.g. a 200 with a body that isn't JSON (wrong server behind the base URL)
+            raise ProviderUnavailable("The model server sent an unexpected response") from None
+        if not isinstance(completion, ChatCompletion):
+            raise ProviderUnavailable("The model server sent an unexpected response")
+        try:
+            content = completion.choices[0].message.content if completion.choices else None
+        except (AttributeError, IndexError, TypeError):
+            raise ProviderUnavailable("The model server sent an unexpected response") from None
+        return content, completion.usage

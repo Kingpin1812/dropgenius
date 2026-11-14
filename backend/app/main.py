@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from app.api.health import router as health_router
 from app.api.v1 import api_v1
 from app.core.config import Settings, get_settings
+from app.core.json_charset import JSONCharsetMiddleware
 from app.core.request_id import RequestIDMiddleware
 from app.core.tls import use_system_trust_store
 from app.db.session import make_engine, make_session_factory
@@ -63,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     except ProviderNotSupported as exc:
         app.state.llm_provider_error = str(exc)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
+    app.add_middleware(JSONCharsetMiddleware)
     app.add_middleware(RequestIDMiddleware)
     app.include_router(health_router)
     app.include_router(api_v1, prefix="/api/v1")

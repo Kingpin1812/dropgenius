@@ -10,8 +10,13 @@ import uuid
 from pydantic import BaseModel, Field
 
 from app.core.config import Settings
-from app.guardrails.grounding import filter_grounded
-from app.guardrails.untrusted import detect_injection_signals, sanitize_untrusted, wrap_untrusted
+from app.guardrails.grounding import filter_grounded, quote_in_source
+from app.guardrails.untrusted import (
+    detect_injection_signals,
+    sanitize_untrusted,
+    strip_injected_sentences,
+    wrap_untrusted,
+)
 from app.llm.provider import LLMProvider
 from app.llm.types import ChatMessage
 from app.observability.tracing import TracingState, trace_url, traced_workflow
@@ -83,14 +88,21 @@ def run_product_extraction(
             generation_name="extract-product",
             metadata=metadata,
         )
-        kept, dropped = filter_grounded(
+        # Evidence may come only from sentences without instruction-like content.
+        evidence_text = strip_injected_sentences(clean)
+        grounded, dropped = filter_grounded(
             result.data.features, source=clean, quote_of=lambda f: f.quote
         )
-        # A quote that is itself an instruction ("...say it is waterproof") proves nothing:
-        # small models can obey injected text and then cite it as evidence.
-        injected = [f for f in kept if detect_injection_signals(f.quote)]
-        kept = [f for f in kept if f not in injected]
-        data = result.data.model_copy(update={"features": kept})
+        kept, injected = filter_grounded(grounded, source=evidence_text, quote_of=lambda f: f.quote)
+        unstated = [
+            field
+            for field in ("name", "category")
+            if getattr(result.data, field)
+            and not quote_in_source(getattr(result.data, field), evidence_text)
+        ]
+        data = result.data.model_copy(
+            update={"features": kept, **{field: None for field in unstated}}
+        )
         warnings: list[str] = []
         if dropped:
             warnings.append(
@@ -100,6 +112,8 @@ def run_product_extraction(
             warnings.append(
                 f"Removed {len(injected)} feature(s) whose only evidence is instruction-like text."
             )
+        if unstated:
+            warnings.append(f"Removed {', '.join(unstated)}: not stated in the text.")
         if signals:
             warnings.append(
                 f"The text contains instruction-like content ({', '.join(signals)}); "
