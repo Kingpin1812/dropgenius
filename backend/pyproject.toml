@@ -60,3 +60,8 @@ select = ["E", "F", "I", "B", "UP", "S"]
 python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# defusedxml ships no type stubs; it is only used to parse untrusted XML safely.
+module = ["defusedxml", "defusedxml.*"]
+ignore_missing_imports = true
