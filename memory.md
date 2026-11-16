@@ -11,14 +11,14 @@ _Last updated: 2026-11-14 (Phase 3a in progress)_
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in progress** (3a backend: 5 of 8 tasks done; 3b dashboard not started). Phases 4–11 are pending.
+The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in progress** (3a backend: 6 of 8 tasks done; 3b dashboard not started). Phases 4–11 are pending.
 
 | Phase | What it builds | Status |
 |---|---|---|
 | 0 | Repo foundation: FastAPI skeleton, `/health` + `/ready`, Docker Postgres/Redis, ruff/mypy/pytest, CI, docs | ✅ **Done**, merged to `main` |
 | 1 | Database (SQLAlchemy + Alembic), login/logout (opaque session tokens), RBAC admin/operator/viewer, audit log, products + suppliers API, create-admin CLI | ✅ **Done**, merged to `main` (`cdf0585`) |
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
-| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | 🟡 **In progress.** 3a backend on branch `phase-3a-product-research`: Tasks 1–5 ✅, Tasks 6–8 pending. 3b dashboard: plan not written yet |
+| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | 🟡 **In progress.** 3a backend on branch `phase-3a-product-research`: Tasks 1–6 ✅, Tasks 7–8 pending. 3b dashboard: plan not written yet |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ⏳ |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ⏳ |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
@@ -28,7 +28,7 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in pr
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
 | 11 | Sales analytics, backups, security hardening, deployment | ⏳ |
 
-**Tests at the last full run (branch `phase-3a-product-research`, 2026-11-14):** 215 passed, 0 skipped (`main`: 166). They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
+**Tests at the last full run (branch `phase-3a-product-research`, 2026-11-14):** 224 passed, 0 skipped (`main`: 166). They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
 ---
 
@@ -48,8 +48,8 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in pr
 | 3 | SearXNG connector, plus the SearXNG Docker service (profile `research`), pinned `searxng/searxng:2026.11.13-219b63b20@sha256:048e613c…` | ✅ `fe4a68c` |
 | 4 | YouTube connector (keyless-first: `not_configured` without a key; the key never appears in errors) | ✅ `fff6135` |
 | 5 | Deterministic `normalize_name`, `parse_approx_traffic`, `dedupe_candidates`, `score_candidate` (`research-score-v1`) | ✅ `5ad73ad` |
-| 6 | Trend → product-candidate LLM agent (`app/agents/trend_candidates.py`, grounded names only) | ⏳ **next** |
-| 7 | Research service (background runs, single-flight, stale-run timeout, injectable session scope) and research API (`/api/v1/research/...`, shortlist/dismiss) | ⏳ |
+| 6 | Trend → product-candidate LLM agent (`app/agents/trend_candidates.py`, grounded names only); shared `tests/fakes.py` FakeProvider | ✅ `6eb1b47` |
+| 7 | Research service (background runs, single-flight, stale-run timeout, injectable session scope) and research API (`/api/v1/research/...`, shortlist/dismiss) | ⏳ **next** |
 | 8 | Live run (Trends + SearXNG + llama3.2), Langfuse trace check, README/architecture/threat model, `docs/phase-reports/phase-3a.md` with the **"Keys to add"** list, update this file | ⏳ |
 
 After Task 8:
