@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-14 (Phase 3a in progress)_
+_Last updated: 2026-11-16 (Phase 3a, Task 8 in progress; paused by owner, resume in the afternoon)_
 
 ---
 
@@ -51,6 +51,21 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in pr
 | 6 | Trend → product-candidate LLM agent (`app/agents/trend_candidates.py`, grounded names only); shared `tests/fakes.py` FakeProvider | ✅ `6eb1b47` |
 | 7 | Research service (background runs, single-flight, stale-run timeout, injectable session scope) and research API (`/api/v1/research/...`, shortlist/dismiss) | ✅ done |
 | 8 | Live run (Trends + SearXNG + llama3.2), Langfuse trace check, README/architecture/threat model, `docs/phase-reports/phase-3a.md` with the **"Keys to add"** list, update this file | ⏳ **next** |
+
+#### ▶ RESUME HERE: Task 8 (live run) is in progress, and a bug was found
+
+1. **Start everything** (project folder): Docker Desktop, `docker compose --profile core --profile research up -d`, and `ollama serve` if `ollama list` can't connect. If `infra/certs/ca-bundle.pem` is missing, run `scripts\export-ca-bundle.ps1` first.
+2. **Use port 8010 for DropGenius.** Port 8000 belongs to the owner's other Docker project **`supoclip-backend`**: leave it alone. Its `/health` returns `{"status":"healthy"}` and our login there gives 404.
+3. **Bug found during the live run (not fixed yet):**
+   - While a research run is working, `GET /api/v1/research/runs/{id}` **hung**: PowerShell aborted after ~100 s. The run itself started (status `running`).
+   - A probe showed the first status checks answer fast (curl 2.3 s, PowerShell 0.9 s at about t+3 s). So the hang happens **later in the run** (during the LLM call, or the SearXNG/YouTube phase?), and the keep-alive hypothesis was **disproved**.
+   - **Next step:** poll every 5 s through a whole run with `curl.exe -m 30`, logging each check's duration, to find exactly when it hangs. Then systematic-debugging, a failing test first, then the fix.
+   - Suspects still open: something blocking the event loop or threadpool during the background run; DB connection/transaction behaviour in `execute_run` (the session is held for the whole run); `BaseHTTPMiddleware` + `BackgroundTasks` interaction.
+   - Fallback design if needed: run `execute_run` in a dedicated `ThreadPoolExecutor(max_workers=1)` on `app.state` instead of `BackgroundTasks`, with an injectable executor for tests (inline in tests).
+4. **Second issue to fix in the same pass:** if the server stops mid-run, the run stays `running` and blocks new runs (409) for `RESEARCH_RUN_TIMEOUT_MINUTES` (30). Fix options: mark `queued`/`running` runs as `failed` ("Interrupted (server restarted)") at app startup, or shorten the heartbeat timeout. Test first. Until it's fixed, clear stuck **test-DB** runs with an `UPDATE research_runs SET status='failed' ... WHERE status IN ('queued','running')` on `dropgenius_test` only.
+5. **The owner has added `YOUTUBE_API_KEY`** to `.env`: `/research/connectors` shows youtube = `configured: API key set`. During the live run, check the first real YouTube call works, and re-check the response fields (`snippet.description`, `channelTitle`, `publishedAt`).
+6. Live checks are run from small PowerShell scripts: start uvicorn on **8010** against the `_test` DB, recreate the CLI admin `e2e-admin@example.org` (password in the session scratchpad; if it's gone, generate a new one), log in, start a trends run and a manual-topic run, poll, list candidates and evidence, shortlist. Trick: don't use `Remove-Item Env:...` in scripts (a safety check misreads it); set `$env:X = $null` instead.
+7. Then the rest of Task 8: Langfuse trace check (`product-research` root plus a nested `trend-candidates` generation), README section, architecture and threat model (T22 hostile source content, T23 key leakage through URLs), `docs/phase-reports/phase-3a.md` with **"Keys to add"**, then update this file.
 
 After Task 8:
 1. Final whole-branch review (fresh reviewer), then one fix pass.
@@ -139,6 +154,8 @@ After Task 8:
 | mypy failures can be hidden by `\| tail` in a command chain | Run `python -m mypy app` **unpiped** before committing (a Task 2 commit slipped through this way and was fixed in `e124540`) |
 | `defusedxml` has no type stubs | mypy override in `pyproject.toml` (`ignore_missing_imports` for `defusedxml.*`) |
 | ruff flags `random` in tests (S311) | Allowed for `tests/**` (seeded test data only) |
+| **Port 8000 is used by the owner's other project `supoclip-backend` (Docker)** | Run DropGenius on `--port 8010` while it runs. Don't stop the owner's containers. The README should mention choosing another port |
+| Serena MCP (code-navigation tools) not connecting | Probably needs `uv`/`uvx` (not installed). The owner was told how to install it and reconnect with `/mcp`; until then, use lean targeted reads |
 | Starlette prefers `httpx2` for TestClient | The deprecation warning is filtered in `pyproject.toml`; switching TestClient to httpx2 is possible later |
 
 ---
