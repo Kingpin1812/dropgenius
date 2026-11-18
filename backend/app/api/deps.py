@@ -84,9 +84,10 @@ def get_llm_provider(request: Request) -> LLMProvider:
     return provider
 
 
-def get_optional_llm_provider(request: Request) -> LLMProvider | None:
-    """The model provider, or None when LLM_PROVIDER has no adapter (callers degrade)."""
-    provider: LLMProvider | None = request.app.state.llm_provider
+def get_research_llm_provider(request: Request) -> LLMProvider | None:
+    """Provider for background research (longer timeout), or None when LLM_PROVIDER
+    has no adapter (typed-in-topic runs still work without it)."""
+    provider: LLMProvider | None = request.app.state.research_llm_provider
     return provider
 
 

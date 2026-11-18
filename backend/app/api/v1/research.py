@@ -8,8 +8,8 @@ from sqlalchemy import select
 
 from app.api.deps import (
     DbSession,
-    get_optional_llm_provider,
     get_research_connectors,
+    get_research_llm_provider,
     get_session_scope,
     require_roles,
 )
@@ -80,7 +80,7 @@ def create_run(
     user: Operator,
     connectors: Connectors,
     session_scope: Annotated[SessionScope, Depends(get_session_scope)],
-    provider: Annotated[LLMProvider | None, Depends(get_optional_llm_provider)],
+    provider: Annotated[LLMProvider | None, Depends(get_research_llm_provider)],
 ) -> RunOut:
     """Start a research run. It runs in the background: poll GET /runs/{id}."""
     settings = request.app.state.settings

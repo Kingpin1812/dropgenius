@@ -72,8 +72,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         youtube=YouTubeConnector(app.state.research_http, api_key=settings.youtube_api_key),
     )
     app.state.llm_provider, app.state.llm_provider_error = None, ""
+    app.state.research_llm_provider = None
     try:
         app.state.llm_provider = make_provider(settings, tracing_enabled=app.state.tracing.enabled)
+        # Same model, longer timeout: research runs in the background, nobody is waiting.
+        research_settings = settings.model_copy(
+            update={"llm_timeout_seconds": settings.research_llm_timeout_seconds}
+        )
+        app.state.research_llm_provider = make_provider(
+            research_settings, tracing_enabled=app.state.tracing.enabled
+        )
     except ProviderNotSupported as exc:
         app.state.llm_provider_error = str(exc)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)

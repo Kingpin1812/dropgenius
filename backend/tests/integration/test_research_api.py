@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_optional_llm_provider, get_research_connectors, get_session_scope
+from app.api.deps import get_research_connectors, get_research_llm_provider, get_session_scope
 from app.llm.errors import ProviderUnavailable
 from app.models import AuditEvent, Product, ProductCandidate, ResearchRun
 from app.research.service import ResearchConnectors
@@ -110,7 +110,7 @@ def research(api_client: TestClient, db_session: Session) -> Setup:
         overrides = api_client.app.dependency_overrides  # type: ignore[attr-defined]
         overrides[get_session_scope] = lambda: lambda: nullcontext(db_session)
         overrides[get_research_connectors] = lambda: conns
-        overrides[get_optional_llm_provider] = lambda: provider
+        overrides[get_research_llm_provider] = lambda: provider
         return api_client
 
     return _setup
