@@ -49,6 +49,9 @@ _SEVERITY: dict[str, int] = {
 }
 
 
+INTERRUPTED = "Interrupted (server restarted)"
+
+
 class RunConflict(Exception):
     pass
 
@@ -78,6 +81,26 @@ class ResearchConnectors:
 # --- starting a run ----------------------------------------------------------------
 
 
+def recover_interrupted_runs(db: Session, *, boot_id: str) -> int:
+    """Fail queued/running runs owned by an earlier server process (caller commits).
+
+    Runs execute inside the server process, so after a restart nothing will finish
+    them. Assumes a single server process (uvicorn's default).
+    """
+    stale = db.scalars(
+        select(ResearchRun).where(
+            ResearchRun.status.in_(ACTIVE_STATUSES),
+            ResearchRun.executor_id.is_not(None),
+            ResearchRun.executor_id != boot_id,
+        )
+    ).all()
+    now = datetime.now(UTC)
+    for run in stale:
+        run.status, run.error, run.finished_at = "failed", INTERRUPTED, now
+    db.flush()
+    return len(stale)
+
+
 def start_run(
     db: Session,
     *,
@@ -85,8 +108,10 @@ def start_run(
     actor: User,
     settings: Settings,
     request_id: str | None,
+    boot_id: str,
 ) -> ResearchRun:
     """Create a queued run (caller commits). Raises RunConflict while another is active."""
+    recover_interrupted_runs(db, boot_id=boot_id)
     fresh_after = datetime.now(UTC) - timedelta(minutes=settings.research_run_timeout_minutes)
     active = db.scalars(
         select(ResearchRun.id).where(
@@ -96,7 +121,9 @@ def start_run(
     if active is not None:
         raise RunConflict
     stored = params.model_copy(update={"geo": params.geo or settings.research_default_geo})
-    run = ResearchRun(status="queued", params=stored.model_dump(), created_by_id=actor.id)
+    run = ResearchRun(
+        status="queued", params=stored.model_dump(), created_by_id=actor.id, executor_id=boot_id
+    )
     db.add(run)
     db.flush()
     record_audit(

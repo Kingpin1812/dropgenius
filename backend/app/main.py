@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -56,6 +57,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="DropGenius AI", version=settings.app_version, lifespan=lifespan)
     app.state.settings = settings
+    # Identifies this server process; research runs record it (restart detection).
+    app.state.boot_id = uuid.uuid4().hex
     if settings.tls_use_system_trust_store:
         use_system_trust_store()  # before any HTTPS client (Langfuse exporter) is created
     # Tracing starts before any model client is built (Langfuse instruments OpenAI).

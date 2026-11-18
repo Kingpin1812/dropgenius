@@ -24,6 +24,7 @@ from app.research.service import (
     dismiss_candidate,
     evidence_counts,
     execute_run,
+    recover_interrupted_runs,
     shortlist_candidate,
     start_run,
 )
@@ -86,7 +87,12 @@ def create_run(
     settings = request.app.state.settings
     try:
         run = start_run(
-            db, params=body, actor=user, settings=settings, request_id=_request_id(request)
+            db,
+            params=body,
+            actor=user,
+            settings=settings,
+            request_id=_request_id(request),
+            boot_id=request.app.state.boot_id,
         )
     except RunConflict:
         raise HTTPException(
@@ -107,13 +113,20 @@ def create_run(
     return _run_out(run, 0)
 
 
+def _recover(db: DbSession, request: Request) -> None:
+    if recover_interrupted_runs(db, boot_id=request.app.state.boot_id):
+        db.commit()
+
+
 @router.get("/runs")
 def list_runs(
+    request: Request,
     db: DbSession,
     user: Reader,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[RunOut]:
+    _recover(db, request)
     runs = list(
         db.scalars(
             select(ResearchRun).order_by(ResearchRun.created_at.desc()).limit(limit).offset(offset)
@@ -124,7 +137,8 @@ def list_runs(
 
 
 @router.get("/runs/{run_id}")
-def get_run(run_id: uuid.UUID, db: DbSession, user: Reader) -> RunOut:
+def get_run(run_id: uuid.UUID, request: Request, db: DbSession, user: Reader) -> RunOut:
+    _recover(db, request)
     run = _get_run(db, run_id)
     db.refresh(run)  # background work may have changed it
     return _run_out(run, candidate_counts(db, [run.id]).get(run.id, 0))

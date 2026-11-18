@@ -32,6 +32,9 @@ class ResearchRun(TimestampMixin, Base):
     )
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     trace_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Boot id of the server process that owns this run. A queued/running run owned by an
+    # earlier process was interrupted by a restart (see research.service).
+    executor_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

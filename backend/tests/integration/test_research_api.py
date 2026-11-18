@@ -362,3 +362,54 @@ def test_unknown_ids_404(research: Setup, op: dict[str, str]) -> None:
         client.post(f"/api/v1/research/candidates/{missing}/shortlist", headers=op).status_code
         == 404
     )
+
+
+INTERRUPTED = "Interrupted (server restarted)"
+
+
+def test_run_from_previous_server_process_does_not_block(
+    research: Setup, op: dict[str, str], db_session: Session
+) -> None:
+    old = ResearchRun(status="running", params={}, executor_id="previous-boot")
+    db_session.add(old)
+    db_session.flush()
+    client = research()
+    r = client.post(RUNS, headers=op, json={"use_trends": False, "manual_topics": ["Yoga Mat"]})
+    assert r.status_code == 202
+    db_session.refresh(old)
+    assert (old.status, old.error) == ("failed", INTERRUPTED)
+    assert old.finished_at is not None
+
+
+def test_interrupted_run_shows_failed_when_read(
+    research: Setup, op: dict[str, str], db_session: Session
+) -> None:
+    old = ResearchRun(status="queued", params={}, executor_id="previous-boot")
+    db_session.add(old)
+    db_session.flush()
+    client = research()
+    body = client.get(f"{RUNS}/{old.id}", headers=op).json()
+    assert (body["status"], body["error"]) == ("failed", INTERRUPTED)
+    listed = {r["id"]: r["status"] for r in client.get(RUNS, headers=op).json()}
+    assert listed[str(old.id)] == "failed"
+
+
+def test_run_records_this_process_boot_id(
+    research: Setup, op: dict[str, str], db_session: Session
+) -> None:
+    client = research()
+    run = start(client, op, use_trends=False, manual_topics=["Yoga Mat"])
+    stored = db_session.get(ResearchRun, __import__("uuid").UUID(run["id"]))
+    assert stored is not None
+    assert stored.executor_id == client.app.state.boot_id  # type: ignore[attr-defined]
+
+
+def test_active_run_of_this_process_still_conflicts(
+    research: Setup, op: dict[str, str], db_session: Session
+) -> None:
+    client = research()
+    boot = client.app.state.boot_id  # type: ignore[attr-defined]
+    db_session.add(ResearchRun(status="running", params={}, executor_id=boot))
+    db_session.flush()
+    r = client.post(RUNS, headers=op, json={"use_trends": True})
+    assert r.status_code == 409
