@@ -65,7 +65,8 @@ class Settings(BaseSettings):
 
     # Auth
     session_ttl_hours: int = Field(8, ge=1, le=168)
-    login_max_attempts: int = Field(5, ge=1)
+    login_max_attempts: int = Field(5, ge=1)  # per account, per window
+    login_max_attempts_per_ip: int = Field(20, ge=1)  # per client address, per window
     login_window_seconds: int = Field(900, ge=60)
     rate_limit_backend: Literal["redis", "memory"] = "redis"
 

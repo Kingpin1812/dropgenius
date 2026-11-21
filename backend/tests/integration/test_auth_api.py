@@ -185,3 +185,44 @@ def test_rate_limited_attempts_audited_once_per_window(
         api_client.post(LOGIN, json={"email": "a@example.com", "password": BAD})
     actions = db_session.scalars(select(AuditEvent.action)).all()
     assert actions.count("auth.login_rate_limited") == 1
+
+
+# --- security hardening S2/S3 -------------------------------------------------------
+
+
+def test_login_per_ip_limit_across_emails(api_client: TestClient, make_user: MakeUser) -> None:
+    # Rotating made-up emails must not get unlimited password checks from one address.
+    make_user(email="real@example.com")
+    for i in range(20):
+        r = api_client.post(LOGIN, json={"email": f"ghost{i}@example.com", "password": BAD})
+        assert r.status_code == 401
+    r = api_client.post(LOGIN, json={"email": "real@example.com", "password": GOOD})
+    assert r.status_code == 429
+
+
+def test_failed_login_for_unknown_email_does_not_store_email(
+    api_client: TestClient, make_user: MakeUser, db_session: Session
+) -> None:
+    make_user(email="real@example.com")
+    api_client.post(LOGIN, json={"email": "attacker-text@example.com", "password": BAD})
+    api_client.post(LOGIN, json={"email": "real@example.com", "password": BAD})
+    events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "auth.login_failed")
+    ).all()
+    dumped = json.dumps([e.details for e in events])
+    assert "attacker-text" not in dumped
+    assert {"account": "unknown"} in [e.details for e in events]
+    assert "real@example.com" in dumped  # a real account's failures stay traceable
+
+
+def test_login_busy_returns_503(
+    api_client: TestClient, make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def busy(password: str, password_hash: str) -> bool:
+        raise auth_service.LoginBusy
+
+    monkeypatch.setattr(auth_service, "check_password", busy)
+    make_user(email="a@example.com")
+    r = api_client.post(LOGIN, json={"email": "a@example.com", "password": GOOD})
+    assert r.status_code == 503
+    assert r.json() == {"detail": "Login temporarily busy. Try again shortly."}

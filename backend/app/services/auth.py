@@ -4,6 +4,7 @@ Bearer tokens are opaque random strings; only their SHA-256 is stored, so a
 database leak does not leak usable sessions, and logout is a real revocation.
 """
 
+import threading
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -21,7 +22,30 @@ class InvalidCredentials(Exception):
 
 
 class TooManyAttempts(Exception):
-    """Login attempts for this account exceeded the window limit."""
+    """Login attempts for this account or client address exceeded the window limit."""
+
+
+class LoginBusy(Exception):
+    """Every password-check slot stayed taken for the whole wait."""
+
+
+# One argon2 check costs ~64 MB and ~0.1 s of CPU. Capping how many run at once stops a
+# flood of logins (with made-up emails) from exhausting memory or CPU.
+PASSWORD_CHECK_SLOTS = 2
+PASSWORD_CHECK_WAIT_SECONDS = 10.0
+_password_slots = threading.BoundedSemaphore(PASSWORD_CHECK_SLOTS)
+
+
+def check_password(
+    password: str, password_hash: str, *, wait_seconds: float = PASSWORD_CHECK_WAIT_SECONDS
+) -> bool:
+    """verify_password, but at most PASSWORD_CHECK_SLOTS at once. Raises LoginBusy."""
+    if not _password_slots.acquire(timeout=wait_seconds):
+        raise LoginBusy
+    try:
+        return verify_password(password, password_hash)
+    finally:
+        _password_slots.release()
 
 
 def authenticate(
@@ -32,12 +56,21 @@ def authenticate(
     limiter: RateLimiter,
     max_attempts: int,
     request_id: str | None,
+    client_ip: str | None = None,
+    max_ip_attempts: int | None = None,
 ) -> User:
-    """Check credentials. Raises InvalidCredentials, TooManyAttempts, or RateLimiterUnavailable.
+    """Check credentials.
 
-    The attempt is counted *before* the password is checked, so once the limit is hit
-    even the correct password is refused until the window ends.
+    Raises InvalidCredentials, TooManyAttempts, LoginBusy, or RateLimiterUnavailable.
+
+    Attempts are counted *before* the password is checked, so once a limit is hit even
+    the correct password is refused until the window ends. Two counters: per account
+    (stops guessing one password) and per client address (stops rotating emails).
     """
+    if client_ip is not None and max_ip_attempts is not None:
+        # Never reset on success: one valid account must not clear the address's budget.
+        if limiter.hit(f"login-ip:{client_ip}") > max_ip_attempts:
+            raise TooManyAttempts
     normalized = normalize_email(email)
     key = f"login:{normalized}"
     attempts = limiter.hit(key)  # RateLimiterUnavailable propagates: fail closed
@@ -57,16 +90,18 @@ def authenticate(
 
     user = db.scalars(select(User).where(User.email == normalized)).one_or_none()
     # Always run one argon2 verification so timing does not reveal whether the account exists.
-    password_ok = verify_password(
+    password_ok = check_password(
         password, user.password_hash if user is not None else DUMMY_PASSWORD_HASH
     )
     if user is None or not password_ok or not user.is_active:
+        # Unknown emails are attacker-chosen text: record that it happened, not the text.
+        details = {"email": normalized} if user is not None else {"account": "unknown"}
         record_audit(
             db,
             action="auth.login_failed",
             actor_user_id=None,
             request_id=request_id,
-            details={"email": normalized},
+            details=details,
         )
         db.commit()
         raise InvalidCredentials
