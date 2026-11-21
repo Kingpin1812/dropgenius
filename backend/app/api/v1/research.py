@@ -16,6 +16,8 @@ from app.api.deps import (
 from app.llm.provider import LLMProvider
 from app.models import CandidateEvidence, ProductCandidate, ResearchRun, User
 from app.research.service import (
+    AGENTS_DISABLED,
+    AgentsDisabled,
     CandidateAlreadyShortlisted,
     ResearchConnectors,
     RunConflict,
@@ -94,6 +96,8 @@ def create_run(
             request_id=_request_id(request),
             boot_id=request.app.state.boot_id,
         )
+    except AgentsDisabled:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, AGENTS_DISABLED) from None
     except RunConflict:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "A research run is already in progress."
