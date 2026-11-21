@@ -41,13 +41,31 @@ The owner wrote `docs/safety.md` (untracked, theirs) and asked for:
 2. A security audit of the application.
 3. A plan and fixes for what's found. A subagent may be used for this task only.
 
-- Branch `security-hardening`. A read-only security-audit subagent was launched.
-- Suspected `safety.md` inaccuracies:
-  - The `AGENTS_ENABLED` kill switch doesn't stop manual-topic research runs.
-  - LangGraph "cryptographic approval" and idempotency keys aren't built yet.
-  - The incident command `Get-Process python, ollama | Stop-Process -Force` kills every Python process.
-  - The production guard only checks `DATABASE_URL`.
-- After the fixes: review, merge, then resume Phase 3b below.
+- Branch `security-hardening`. Audit done: no Critical/High findings.
+- **The plan:** `docs/superpowers/plans/2026-11-21-security-hardening.md` (fix table S1–S9, H1–H5, D1, plus deferred items).
+- **Ledger:** `.superpowers/sdd/2026-11-21-security-hardening/progress.md`.
+- **Done and committed:**
+  - S1 `8ed387c`: the kill switch now blocks research. Start gives 503, and the run is guarded when it executes.
+  - S2+S3 `94ffe2c`:
+    - At most 2 password checks run at once; after a 10 s wait the answer is 503.
+    - Per-IP login limit of 20, set by `LOGIN_MAX_ATTEMPTS_PER_IP`.
+    - Failed logins for unknown accounts are audited as `{"account":"unknown"}`.
+- **Written but NOT committed yet:** S4 + S9 + H1 + H2.
+  - Files: `app/core/body_limit.py` (256 KiB cap, 413), `app/core/security_headers.py`, `main.py` (middleware order and docs hidden in production), `db/session.py` (`hide_parameters=True`), and `tests/unit/test_http_hardening.py` (7 tests).
+  - The 7 new tests pass, and ruff and mypy are clean.
+  - The full suite was started and then **stopped by the owner**, so it hasn't been run yet.
+  - Resume: start Docker and run the full pytest suite. If it's green, commit "S4, S9, H1, H2".
+- **Remaining:**
+  - S5/S6: masking patterns and a bounded email regex in `observability/tracing.py`.
+  - S7: GET routes must not write; `_recover` in `api/v1/research.py`.
+  - S8: send the YouTube key in the `X-Goog-Api-Key` header, and set the httpx/httpcore loggers to WARNING.
+  - H3: pin the redis and pgvector image digests.
+  - H4: `.gitignore` gets `*.pem`, `*.key`, `*.log`, `*.sql`, `*.dump`.
+  - H5: the CA export skips certificates in the Disallowed store.
+  - D1: correct the 12 claims in `docs/safety.md` (the owner's file; correcting it was requested).
+- **Then:** full checks, a fresh review subagent, one fix pass, `--no-ff` merge, update the threat model and memory, and report. The report includes the owner action: install the latest Python 3.11.x.
+- Ruling: settings are fixed per process, so one kill-switch guard at the start of a run is enough; flipping the switch needs a restart.
+- After the security work: resume Phase 3b below.
 
 ### ▶ NEXT: Phase 3b, the dashboard (Next.js)
 
