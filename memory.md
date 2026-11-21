@@ -5,20 +5,20 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-21 (Phase 3a: all 8 tasks done; final review next)_
+_Last updated: 2026-11-21 (Phase 3a merged; Phase 3b dashboard next)_
 
 ---
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in progress** (3a backend: all 8 tasks done, final review + merge pending; 3b dashboard not started). Phases 4–11 are pending.
+The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is half done:** 3a (research backend) was merged on 2026-11-21, and 3b (dashboard) is next. Phases 4–11 are pending.
 
 | Phase | What it builds | Status |
 |---|---|---|
 | 0 | Repo foundation: FastAPI skeleton, `/health` + `/ready`, Docker Postgres/Redis, ruff/mypy/pytest, CI, docs | ✅ **Done**, merged to `main` |
 | 1 | Database (SQLAlchemy + Alembic), login/logout (opaque session tokens), RBAC admin/operator/viewer, audit log, products + suppliers API, create-admin CLI | ✅ **Done**, merged to `main` (`cdf0585`) |
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
-| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | 🟡 **In progress.** 3a backend on branch `phase-3a-product-research`: Tasks 1–8 ✅; final review + merge pending. 3b dashboard: plan not written yet |
+| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | 🟡 **3a ✅ merged to `main` (`b0e05c3`)** · 3b dashboard ▶️ next |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ⏳ |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ⏳ |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
@@ -28,61 +28,29 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in pr
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
 | 11 | Sales analytics, backups, security hardening, deployment | ⏳ |
 
-**Tests at the last full run (branch `phase-3a-product-research`, 2026-11-14):** 248 passed, 0 skipped (`main`: 166). They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
+**Tests at the last full run (merged `main`, 2026-11-21):** 252 passed, 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
 ---
 
 ## 2. Pending tasks (do these next, in order)
 
-### Phase 3a: Product research backend (IN PROGRESS, resume here)
+### ▶ NEXT: Phase 3b, the dashboard (Next.js)
 
-- **Branch:** `phase-3a-product-research` (not merged yet).
-- **Plan:** `docs/superpowers/plans/2026-11-14-phase-3a-product-research-backend.md`. Read the exact task text there.
-- **Ledger:** `.superpowers/sdd/2026-11-14-phase-3a-product-research-backend/progress.md` (git-ignored). It has every `Ruling:` and a "Task N: complete" line.
-- The owner pre-approved continuing phase to phase (2026-11-14) and will give API keys at the **end** of each phase.
+Phase 3a is merged. Details are in `docs/phase-reports/phase-3a.md`. Next:
+1. Write the Phase 3b plan (`docs/superpowers/plans/<date>-phase-3b-dashboard.md`):
+   - Next.js app in `frontend/`.
+   - Login through a server-side route that keeps the bearer token in an **httpOnly cookie** (never in browser JS).
+   - Research runs list, start, and polling (status, connector statuses, warnings).
+   - Candidates with score breakdown, warnings, and evidence links with timestamps.
+   - Shortlist / dismiss with confirmation.
+   - Products list.
+   - Loading, empty, error, and retry states (CLAUDE.md §15).
+   - Use the installed design skills (`.claude/skills/`, emilkowalski) and frontend testing.
+   - npm behind AVG needs `$env:NODE_OPTIONS="--use-system-ca"`.
+2. **Carried into 3b from the 3a review:** a double-click race. Two simultaneous POST /research/runs can both pass the 409 check, and a double shortlist can create two products. Fix with `pg_advisory_xact_lock` in `start_run` and a conditional `UPDATE ... WHERE status <> 'shortlisted'` in shortlist, plus a real two-session concurrency test. Also disable buttons while requests are in flight.
+3. The owner pre-approved continuing (no per-phase approval). Keys get listed at the end of each phase.
 
-| Task | What | Status / commit |
-|---|---|---|
-| 1 | Settings, `defusedxml` and `httpx` as runtime deps, models `ResearchRun`/`ProductCandidate`/`CandidateEvidence`, migration `0002_research` (dev DB already upgraded) | ✅ `1b8fa03` |
-| 2 | Connector contract (`app/research/types.py`), safe HTTP helpers (`app/research/http.py`), Google Trends RSS connector | ✅ `853e2c4`, plus the mypy fix `e124540` |
-| 3 | SearXNG connector, plus the SearXNG Docker service (profile `research`), pinned `searxng/searxng:2026.11.13-219b63b20@sha256:048e613c…` | ✅ `fe4a68c` |
-| 4 | YouTube connector (keyless-first: `not_configured` without a key; the key never appears in errors) | ✅ `fff6135` |
-| 5 | Deterministic `normalize_name`, `parse_approx_traffic`, `dedupe_candidates`, `score_candidate` (`research-score-v1`) | ✅ `5ad73ad` |
-| 6 | Trend → product-candidate LLM agent (`app/agents/trend_candidates.py`, grounded names only); shared `tests/fakes.py` FakeProvider | ✅ `6eb1b47` |
-| 7 | Research service (background runs, single-flight, stale-run timeout, injectable session scope) and research API (`/api/v1/research/...`, shortlist/dismiss) | ✅ done |
-| 8 | Live run, Langfuse trace check, docs, `docs/phase-reports/phase-3a.md` (with Keys to add) | ✅ `3437194` (plus fixes `0ccbd5d` research LLM timeout, `e5b1c1a` restart recovery) |
-
-#### ▶ RESUME HERE: Phase 3a final review
-
-All 8 tasks are done (2026-11-21). Next:
-1. Run a fresh-reviewer final review of `phase-3a-product-research`.
-2. Do one fix pass (each fix test-first).
-3. Merge into `main`.
-
-The full findings are in `docs/phase-reports/phase-3a.md`. Key results:
-- **Live research works.** Trends + SearXNG + YouTube (the owner's key works) + llama3.2, with shortlisting.
-- **Poll failures root-caused:** a keep-alive race. The fix is `uvicorn ... --timeout-keep-alive 30` (README §3).
-- **Port 8000** is taken by the owner's `supoclip-backend` (Docker), so test on **8010**.
-- The scratchpad `e2e_pw.txt` was cleaned away. Live scripts now create a fresh `e2e-<timestamp>@example.org` admin with a random password each time.
-
-After Task 8:
-1. Final whole-branch review (fresh reviewer), then one fix pass.
-2. Merge to `main`, delete the branch and workspace.
-3. Write the **Phase 3b plan** (Next.js dashboard: login through an httpOnly-cookie proxy, research runs, candidates with evidence, shortlist), build it, review it, merge it.
-4. Mark Phase 3 ✅ here.
-
-**Keys the owner will be asked for at the end of Phase 3:** `YOUTUBE_API_KEY`. Google Cloud console → enable "YouTube Data API v3" → Credentials → API key. Free quota; 1 unit per search. Everything else in Phase 3 needs no key.
-
-**Phase 3 research findings (already verified, 2026-11-14):**
-- **Google Trends RSS:** `https://trends.google.com/trending/rss?geo=IN`, no key.
-  - Namespace `https://trends.google.com/trending/rss`; `ht:approx_traffic` looks like `2000+`.
-  - Each `ht:news_item` has `_title`, `_snippet`, `_url`, `_picture` and `_source`.
-  - Topics are mostly news, sports and people, so the agent must classify them. A trend is never proof of sales.
-- **SearXNG JSON:**
-  - Returns `results[]` with `{url, title, content, engine, engines[], publishedDate|None}`, plus `unresponsive_engines`.
-  - Needs `search.formats: [html, json]` in `infra/searxng/settings.yml`; otherwise it returns 403.
-  - 28 real results for "portable neck fan" (Flipkart, Amazon.in…). Brave is often rate-limited.
-- **YouTube search.list:** costs **1 quota unit** per call (current docs). Use `regionCode`; `id.videoId` and `snippet.title` are confirmed. Re-check the other fields on the first live call with the owner's key.
+**Keys so far:** `YOUTUBE_API_KEY` ✅ added and working. `SEARXNG_SECRET` ✅ generated. Langfuse ✅. Phase 3b needs no new keys.
 
 ### Deferred minor items (known, accepted for now)
 
@@ -108,6 +76,17 @@ After Task 8:
   - `.env.example` should note that `TLS_USE_SYSTEM_TRUST_STORE` exists because of Windows/antivirus.
   - The extract-product minimum length (20) is checked before cleaning, so zero-width-only text reaches the model.
   - **Known limit (documented):** the quote check proves a quote exists, not that it supports the feature. Injection detection is heuristic.
+- Phase 3a (from the final review):
+  - Interactive AI and research share one model slot without waiting.
+  - `RESEARCH_LLM_TIMEOUT_SECONDS` isn't cross-checked against the run timeout.
+  - SearXNG reports `success` even when its engines failed (should read `unresponsive_engines`).
+  - Trend candidates over `max_candidates` are dropped silently.
+  - YouTube id check accepts Unicode; future dates get full freshness; naive trend dates are parsed as local time.
+  - The YouTube key travels as a query parameter (should be the `X-Goog-Api-Key` header).
+  - The 0.9 fuzzy dedupe merges "iphone 15 pro" and "iphone 16 pro".
+  - A stale but alive run shows `running` forever, and recovery writes on viewer GETs.
+  - API tests share one session.
+  - Connector calls aren't separate Langfuse tool spans.
 
 ---
 

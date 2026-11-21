@@ -16,7 +16,7 @@
 
   <rect width="1640" height="1120" fill="#ffffff"/>
   <text x="24" y="38" class="tt">DropGenius AI — code base architecture</text>
-  <text x="24" y="60" class="ts">State after Phases 0, 1, 2 (merged) and 3a (research backend, in final review) · 2026-11-21 · solid = built, dashed = planned</text>
+  <text x="24" y="60" class="ts">State after Phases 0, 1, 2 and 3a (all merged to main) · 2026-11-21 · solid = built, dashed = planned</text>
 
   <!-- ================= CLIENTS ================= -->
   <rect x="24" y="78" width="1160" height="74" rx="10" fill="#f1f5f9" stroke="#cbd5e1"/>
