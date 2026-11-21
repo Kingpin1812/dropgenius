@@ -154,6 +154,7 @@ After Task 8:
 | ruff flags `random` in tests (S311) | Allowed for `tests/**` (seeded test data only) |
 | **Port 8000 is used by the owner's other project `supoclip-backend` (Docker)** | Run DropGenius on `--port 8010` while it runs. Don't stop the owner's containers. The README should mention choosing another port |
 | Serena MCP (code-navigation tools) not connecting | Probably needs `uv`/`uvx` (not installed). The owner was told how to install it and reconnect with `/mcp`; until then, use lean targeted reads |
+| Architecture diagram `docs/architecture.svg` (hand-written SVG) + `docs/architecture.png` | Update the SVG at the end of each phase, then re-export: `"C:Program Files (x86)MicrosoftdgeApplicationmsedge.exe" --headless=new --disable-gpu --hide-scrollbars --window-size=1640,1120 --screenshot="<repo>docsrchitecture.png" "file:///<repo path, spaces as %20>/docs/architecture.svg"` |
 | Starlette prefers `httpx2` for TestClient | The deprecation warning is filtered in `pyproject.toml`; switching TestClient to httpx2 is possible later |
 
 ---
