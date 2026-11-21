@@ -5,20 +5,20 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-16 (Phase 3a, Task 8 in progress; paused by owner, resume in the afternoon)_
+_Last updated: 2026-11-21 (Phase 3a: all 8 tasks done; final review next)_
 
 ---
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in progress** (3a backend: 7 of 8 tasks done; 3b dashboard not started). Phases 4–11 are pending.
+The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in progress** (3a backend: all 8 tasks done, final review + merge pending; 3b dashboard not started). Phases 4–11 are pending.
 
 | Phase | What it builds | Status |
 |---|---|---|
 | 0 | Repo foundation: FastAPI skeleton, `/health` + `/ready`, Docker Postgres/Redis, ruff/mypy/pytest, CI, docs | ✅ **Done**, merged to `main` |
 | 1 | Database (SQLAlchemy + Alembic), login/logout (opaque session tokens), RBAC admin/operator/viewer, audit log, products + suppliers API, create-admin CLI | ✅ **Done**, merged to `main` (`cdf0585`) |
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
-| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | 🟡 **In progress.** 3a backend on branch `phase-3a-product-research`: Tasks 1–7 ✅, Task 8 pending. 3b dashboard: plan not written yet |
+| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | 🟡 **In progress.** 3a backend on branch `phase-3a-product-research`: Tasks 1–8 ✅; final review + merge pending. 3b dashboard: plan not written yet |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ⏳ |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ⏳ |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
@@ -28,7 +28,7 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in pr
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
 | 11 | Sales analytics, backups, security hardening, deployment | ⏳ |
 
-**Tests at the last full run (branch `phase-3a-product-research`, 2026-11-14):** 241 passed, 0 skipped (`main`: 166). They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
+**Tests at the last full run (branch `phase-3a-product-research`, 2026-11-14):** 248 passed, 0 skipped (`main`: 166). They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
 ---
 
@@ -50,25 +50,20 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in pr
 | 5 | Deterministic `normalize_name`, `parse_approx_traffic`, `dedupe_candidates`, `score_candidate` (`research-score-v1`) | ✅ `5ad73ad` |
 | 6 | Trend → product-candidate LLM agent (`app/agents/trend_candidates.py`, grounded names only); shared `tests/fakes.py` FakeProvider | ✅ `6eb1b47` |
 | 7 | Research service (background runs, single-flight, stale-run timeout, injectable session scope) and research API (`/api/v1/research/...`, shortlist/dismiss) | ✅ done |
-| 8 | Live run (Trends + SearXNG + llama3.2), Langfuse trace check, README/architecture/threat model, `docs/phase-reports/phase-3a.md` with the **"Keys to add"** list, update this file | ⏳ **next** |
+| 8 | Live run, Langfuse trace check, docs, `docs/phase-reports/phase-3a.md` (with Keys to add) | ✅ `3437194` (plus fixes `0ccbd5d` research LLM timeout, `e5b1c1a` restart recovery) |
 
-#### ▶ RESUME HERE: Task 8 (live run) is in progress, and a bug was found
+#### ▶ RESUME HERE: Phase 3a final review
 
-1. **Start everything** (project folder): Docker Desktop, `docker compose --profile core --profile research up -d`, and `ollama serve` if `ollama list` can't connect. If `infra/certs/ca-bundle.pem` is missing, run `scripts\export-ca-bundle.ps1` first.
-2. **Use port 8010 for DropGenius.** Port 8000 belongs to the owner's other Docker project **`supoclip-backend`**: leave it alone. Its `/health` returns `{"status":"healthy"}` and our login there gives 404.
-3. **Live-run findings (2026-11-18):**
-   - ✅ **FIXED `0ccbd5d`:** every trends run failed with `AI model unavailable (ProviderTimeout)`. Measured: classifying 5 topics took 121.7 s and 10 topics 151.7 s, which is over the 120 s limit. Background research now has its own provider with `RESEARCH_LLM_TIMEOUT_SECONDS=300`. Interactive extract stays at 120 s.
-   - ✅ **FIXED `e5b1c1a`:** a run interrupted by a server restart blocked new runs for 30 min. Now each process has a `boot_id`, stored as `research_runs.executor_id` (migration **0003**, dev DB upgraded). Earlier-process runs are marked `failed` with "Interrupted (server restarted)" on start, list and get.
-   - ❗ **Status-poll problem REPRODUCED (2026-11-18), with a corrected description.** It isn't a hang. After a PowerShell `Invoke-RestMethod` POST to `/research/runs` (202), the following PowerShell GET polls **fail immediately (0–0.1 s)** with "The request was aborted: The request was canceled". curl polls work fine (fresh connection each time).
-     - **Leading hypothesis:** the server doesn't finish the POST response or release its connection until the **background task** completes (Starlette `BackgroundTasks` behind our two `BaseHTTPMiddleware` layers: `RequestIDMiddleware` and `JSONCharsetMiddleware`). .NET's keep-alive connection pool then cancels the reused connection.
-     - **Next evidence to gather:** uvicorn **access** logs go to stdout, not stderr. Start uvicorn with `-RedirectStandardOutput` as well to see whether the GETs reach the server. Also try the POST with `-DisableKeepAlive`, or the GETs with `-DisableKeepAlive`.
-     - **Likely fix (once confirmed):** run `execute_run` in our own `ThreadPoolExecutor(max_workers=1)` on `app.state`, so the POST response completes immediately, instead of FastAPI `BackgroundTasks`. Make the executor injectable, with an inline executor in tests. Write a failing test first if possible. Otherwise document the investigation and verify live.
-     - A full live run (`live_3a.ps1` in the session scratchpad) was still running in the background when paused. Its output is in `live_3a_out.txt`. Kill any leftover python/uvicorn on **port 8010** before resuming.
-   - (older note) Earlier status-poll observations: curl through a full run gave 21 polls, max 6.6 s. Idle PowerShell polling gave max 0.3 s. The full live script (PowerShell polling, timed) was re-run on 2026-11-18. Check its result in the ledger. If it still can't be reproduced, document a client-side `-TimeoutSec`/retry and move on.
-   - Today's Trends topics for IN contained no products (sport and news): "No product candidates found." is a valid result.
-5. **The owner has added `YOUTUBE_API_KEY`** to `.env`: `/research/connectors` shows youtube = `configured: API key set`. During the live run, check the first real YouTube call works, and re-check the response fields (`snippet.description`, `channelTitle`, `publishedAt`).
-6. Live checks are run from small PowerShell scripts: start uvicorn on **8010** against the `_test` DB, recreate the CLI admin `e2e-admin@example.org` (password in the session scratchpad; if it's gone, generate a new one), log in, start a trends run and a manual-topic run, poll, list candidates and evidence, shortlist. Trick: don't use `Remove-Item Env:...` in scripts (a safety check misreads it); set `$env:X = $null` instead.
-7. Then the rest of Task 8: Langfuse trace check (`product-research` root plus a nested `trend-candidates` generation), README section, architecture and threat model (T22 hostile source content, T23 key leakage through URLs), `docs/phase-reports/phase-3a.md` with **"Keys to add"**, then update this file.
+All 8 tasks are done (2026-11-21). Next:
+1. Run a fresh-reviewer final review of `phase-3a-product-research`.
+2. Do one fix pass (each fix test-first).
+3. Merge into `main`.
+
+The full findings are in `docs/phase-reports/phase-3a.md`. Key results:
+- **Live research works.** Trends + SearXNG + YouTube (the owner's key works) + llama3.2, with shortlisting.
+- **Poll failures root-caused:** a keep-alive race. The fix is `uvicorn ... --timeout-keep-alive 30` (README §3).
+- **Port 8000** is taken by the owner's `supoclip-backend` (Docker), so test on **8010**.
+- The scratchpad `e2e_pw.txt` was cleaned away. Live scripts now create a fresh `e2e-<timestamp>@example.org` admin with a random password each time.
 
 After Task 8:
 1. Final whole-branch review (fresh reviewer), then one fix pass.
