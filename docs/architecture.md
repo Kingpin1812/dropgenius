@@ -12,7 +12,7 @@ FastAPI API Layer ........................................... Phase 0: app facto
 (Auth / RBAC / Validation / Rate Limits) .................... Phase 1 ✅ session tokens, RBAC, validation, login rate limit
         |
 LangGraph Workflow Orchestrator ............................. Phase 6
-        +-- Product Research Agent .......................... Phase 3
+        +-- Product Research Agent .......................... Phase 3a ✅ Trends + SearXNG + YouTube, scored candidates
         +-- Supplier Discovery Agent ........................ Phase 4
         +-- Product Validation Agent (deterministic math) ... Phase 5
         +-- Store Management Agent (WooCommerce) ............ Phase 7
@@ -126,3 +126,34 @@ LangGraph Workflow Orchestrator ............................. Phase 6
 24. **AI workflows are trace roots.** FastAPI 0.162 opens a `fastapi.endpoint` span per request, which Langfuse filters as framework noise, so a workflow parented to it would show as an orphan. `traced_workflow` starts from an empty OpenTelemetry context. The HTTP request and the trace are linked by `request_id` in metadata, and Phase 8 can correlate on that.
 25. **Windows trust store for HTTPS.** AVG Antivirus re-signs HTTPS with a root only Windows trusts. `truststore` makes Python verify against the OS store (owner decision). Verification is **on** either way. Switch: `TLS_USE_SYSTEM_TRUST_STORE`.
 26. **Prompts are versioned in code** (`PROMPT_NAME`/`PROMPT_VERSION`) and recorded in trace metadata. Langfuse prompt management can come later, once prompts change often enough to justify it.
+
+## What Phase 3a added
+
+| Piece | Where | Purpose |
+|---|---|---|
+| Research data | `app/models/research.py`, migrations `0002`, `0003` | `research_runs`, `product_candidates`, `candidate_evidence` (URL + `retrieved_at` + `published_at`) |
+| Connector contract | `app/research/types.py`, `app/research/http.py` | `ConnectorResult` with explicit statuses, `EvidenceItem`, safe URL/text helpers, shared HTTP client |
+| Connectors | `app/research/connectors/` | Google Trends RSS (no key), SearXNG (self-hosted), YouTube Data API v3 (optional key) |
+| Scoring | `app/research/scoring.py` | Pure normalise / de-duplicate / score functions, versioned `research-score-v1` |
+| Trend agent | `app/agents/trend_candidates.py` | One LLM call per run: trend topics → product names that appear in the topic text |
+| Orchestration | `app/research/service.py` | Start (single-flight), background execution, persistence, shortlist/dismiss, restart recovery |
+| API | `app/api/v1/research.py` | `/api/v1/research/connectors`, `/runs`, `/runs/{id}`, `/runs/{id}/candidates`, `/candidates/{id}`, `/shortlist`, `/dismiss` |
+| Search service | `docker-compose.yml` (profile `research`), `infra/searxng/settings.yml` | SearXNG pinned by tag and digest, localhost only |
+
+## Phase 3a decisions
+
+27. **One contract, explicit statuses, never fake data.** Every source returns `success`/`partial`/`unavailable`/`not_configured`/`error`. A failing source never fails the run, and a missing key is reported, not hidden. Warnings are fixed text, never exception strings, so URLs carrying keys can't leak.
+28. **Keyless first.** Trends RSS and SearXNG need no key. YouTube reports `not_configured` until `YOUTUBE_API_KEY` exists (FREE_APIS §2 and owner instruction).
+29. **One model call per run; grounded names only.** The trend agent sees all topics in one fenced data block. A product name survives only if it appears in that topic's text, minus any sentence with instruction-like content. Typed-in topics skip the model entirely.
+30. **Deterministic, versioned score.**
+    - Score = momentum (0–40, log of Google's approximate traffic) + evidence breadth (0–30, distinct domains, Trends excluded) + freshness (0–20) + source diversity (0–10).
+    - Competition is explicitly "not measured".
+    - Names are normalised with ™ ® © dropped before NFKC, and near-duplicates (ratio ≥ 0.9) are merged.
+31. **Background runs with their own DB session.**
+    - FastAPI `BackgroundTasks` runs `execute_run`, which never raises: failures land on the run.
+    - Each step commits, so `updated_at` is a heartbeat. One run at a time: an active run gives 409.
+    - The session scope is injectable, so tests use the rollback session.
+32. **Research gets its own model timeout** (`RESEARCH_LLM_TIMEOUT_SECONDS=300`). Measured on the dev laptop: classifying 5/10 trend topics took 121.7/151.7 s, over the interactive 120 s.
+33. **Restart recovery by boot id.** Each server process has a `boot_id`, stored on its runs as `executor_id`. Queued/running runs from an earlier process are failed ("Interrupted (server restarted)") on start/list/get, rather than blocking for 30 min. This assumes a single server process.
+34. **AVG inside Docker.** `scripts/export-ca-bundle.ps1` exports the roots Windows trusts to a git-ignored bundle, which SearXNG uses through `SSL_CERT_FILE`. Verification stays on (extends the Phase 2 owner decision).
+35. **Keep-alive 30 s when running the server.** Windows PowerShell reuses pooled connections. At uvicorn's default 5 s keep-alive, a client polling every ~5 s raced the server's close, so requests failed instantly with "request canceled": 4 of 31 polls did during a live run. With `--timeout-keep-alive 30` none failed (0 of 25). This is a launch flag, documented in the README. While the CPU-only model is busy, API responses can take tens of seconds on the 4-core dev laptop.

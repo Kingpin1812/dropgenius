@@ -48,6 +48,10 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T20 | TLS interception by antivirus / proxy breaks or weakens HTTPS | Verify against the OS trust store (`truststore`); verification is never disabled; `TLS_USE_SYSTEM_TRUST_STORE` switch | 2 |
 | T21 | Runaway or abusive model use (slow CPU, long prompts) | Concurrency cap 1 (429 when busy), 120 s timeout, input cap (15,000 chars pasted / 20,000 prompt), 1,024 output tokens, model allowlist, `AGENTS_ENABLED` kill switch; only admin/operator can call AI | 2 |
 
+| T22 | Hostile research content (injected instructions in trend titles/news/search results, `javascript:` links, huge snippets, XML bombs) | `defusedxml` parsing; http(s)-only URLs ≤1000 chars; titles/snippets cleaned and truncated; topics sent only inside a random-boundary data block; product names must appear in the topic text outside injected sentences | 3a |
+| T23 | API keys leaking through URLs (YouTube key is a query parameter; httpx error strings include the URL) | Connector warnings are fixed text, never `str(exc)`; key is `SecretStr`; tests prove the key is absent from results, run records and API responses | 3a |
+| T24 | Research abuse / runaway cost (many runs, many outbound calls, quota burn) | One run at a time (409); `max_topics` ≤20, `max_candidates` ≤10, ≤5 results per source per candidate; 1 Trends call per run; only admin/operator can start runs | 3a |
+
 ## Already enforced in Phase 0
 
 - Postgres and Redis listen on `127.0.0.1` only (T6).
@@ -81,6 +85,14 @@ All of these are covered by integration tests in `backend/tests/integration/`.
 - **T19, T20, T21:** as listed in the table above.
 
 Tests cover each item: `tests/unit/test_guardrails.py`, `test_llm_provider.py`, `test_tracing.py`, `test_tool_registry.py`, `test_tls.py`, and `tests/integration/test_ai_api.py`.
+
+## Enforced in Phase 3a
+
+- **T22, T23, T24** as listed in the table above.
+- **T1/T2 extended to research:** the trend agent can only copy names present in the topic text, and scores are deterministic. "A trend is not proof of sales" is stated in the UI copy and in candidate warnings.
+- **Supplier "verified" (T11)** is untouched by research: shortlisting creates a *product*, never a verified supplier.
+
+Tests: `tests/unit/test_research_*.py`, `test_trend_candidates.py`, `tests/integration/test_research_api.py`, `test_research_models.py`.
 
 ## Not yet addressed (by design: later phases)
 
