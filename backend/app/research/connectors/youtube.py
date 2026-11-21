@@ -74,9 +74,12 @@ class YouTubeConnector:
         if response.status_code != 200:
             return self._fail("error", f"YouTube API returned HTTP {response.status_code}")
         try:
-            raw_items = response.json().get("items", [])
+            payload = response.json()
         except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
             return self._fail("error", "YouTube API returned an unreadable response")
+        raw_items = payload.get("items", [])
 
         now = datetime.now(UTC)
         items: list[EvidenceItem] = []

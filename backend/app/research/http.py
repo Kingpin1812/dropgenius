@@ -21,9 +21,9 @@ def make_http_client(settings: Settings) -> httpx.Client:
     )
 
 
-def safe_url(url: str | None) -> str | None:
-    """Keep only absolute http(s) URLs with a host; anything else becomes None."""
-    if not url or len(url) > MAX_URL_CHARS:
+def safe_url(url: object) -> str | None:
+    """Keep only absolute http(s) URLs with a host; anything else (incl. non-text) is None."""
+    if not isinstance(url, str) or not url or len(url) > MAX_URL_CHARS:
         return None
     parts = urlsplit(url.strip())
     if parts.scheme not in ("http", "https") or not parts.netloc or not parts.hostname:
@@ -31,8 +31,8 @@ def safe_url(url: str | None) -> str | None:
     return url.strip()
 
 
-def clip(text: str | None, limit: int) -> str | None:
-    """Sanitise untrusted text and cap its length; empty results become None."""
-    if text is None:
+def clip(text: object, limit: int) -> str | None:
+    """Sanitise untrusted text and cap its length; empty or non-text values become None."""
+    if not isinstance(text, str):
         return None
     return sanitize_untrusted(text, limit) or None

@@ -112,3 +112,22 @@ def test_key_never_in_errors() -> None:
         assert r.status in ("unavailable", "error")
         assert KEY not in str(r)
         assert KEY not in r.model_dump_json()
+
+
+def test_malformed_payloads_are_errors_or_skipped_not_exceptions() -> None:
+    top_list = connector(lambda req: httpx.Response(200, json=[1])).search("x", geo="IN", limit=5)
+    assert top_list.status == "error"
+    odd = {
+        "items": [
+            {"id": {"videoId": 5}, "snippet": {"title": "t"}},
+            {"id": {"videoId": "ok1"}, "snippet": {"title": 7}},
+            {
+                "id": {"videoId": "ok2"},
+                "snippet": {"title": "Fine", "description": 3, "channelTitle": ["x"]},
+            },
+        ]
+    }
+    r = connector(lambda req: httpx.Response(200, json=odd)).search("x", geo="IN", limit=5)
+    assert [(i.url, i.snippet, i.metrics) for i in r.items] == [
+        ("https://www.youtube.com/watch?v=ok2", None, {})
+    ]

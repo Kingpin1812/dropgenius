@@ -264,7 +264,8 @@ def test_connector_status_never_contains_key(research: Setup, op: dict[str, str]
     assert run["connector_status"]["youtube"] == "unavailable"
 
 
-def test_unexpected_exception_marks_run_failed(research: Setup, op: dict[str, str]) -> None:
+def test_crashing_source_does_not_fail_the_run(research: Setup, op: dict[str, str]) -> None:
+    # Review finding: one broken source used to fail the whole run and lose all evidence.
     client = research(
         ResearchConnectors(
             trends=trends(),
@@ -273,8 +274,30 @@ def test_unexpected_exception_marks_run_failed(research: Setup, op: dict[str, st
         )
     )
     run = start(client, op, use_trends=False, manual_topics=["Yoga Mat"])
-    assert run["status"] == "failed"
-    assert run["error"] == "Unexpected error (RuntimeError)"
+    assert run["status"] == "completed"
+    assert run["connector_status"]["searxng"] == "error"
+    assert "searxng failed unexpectedly (RuntimeError)" in run["warnings"]
+    assert "boom secret" not in json.dumps(run)
+    [c] = client.get(f"{RUNS}/{run['id']}/candidates", headers=op).json()
+    assert c["evidence_count"] == 1  # YouTube evidence kept
+
+
+def test_crashing_trends_source_does_not_fail_manual_run(
+    research: Setup, op: dict[str, str]
+) -> None:
+    class BrokenTrends(FakeTrends):
+        def fetch_topics(self, *, geo: str, limit: int) -> ConnectorResult:
+            raise ValueError("bad feed")
+
+    conns = ResearchConnectors(
+        trends=BrokenTrends(ConnectorResult(connector="google_trends", status="success")),
+        searxng=FakeSearch("searxng"),
+        youtube=FakeSearch("youtube"),
+    )
+    run = start(research(conns), op, use_trends=True, manual_topics=["Yoga Mat"])
+    assert run["status"] == "completed"
+    assert run["connector_status"]["google_trends"] == "error"
+    assert "google_trends failed unexpectedly (ValueError)" in run["warnings"]
 
 
 def test_run_started_is_audited(research: Setup, op: dict[str, str], db_session: Session) -> None:
@@ -413,3 +436,23 @@ def test_active_run_of_this_process_still_conflicts(
     db_session.flush()
     r = client.post(RUNS, headers=op, json={"use_trends": True})
     assert r.status_code == 409
+
+
+def test_heartbeat_moves_updated_at_each_step(
+    research: Setup, op: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review finding: re-assigning an equal dict emitted no UPDATE, so updated_at froze.
+    from app.research import service
+
+    beats: list[datetime] = []
+    real = service._heartbeat
+
+    def spy(db: Session, run: ResearchRun) -> None:
+        real(db, run)
+        beats.append(run.updated_at)
+
+    monkeypatch.setattr(service, "_heartbeat", spy)
+    start(research(), op, use_trends=False, manual_topics=["Yoga Mat", "Desk Lamp"])
+    assert len(beats) == 3  # after topic selection + after each of 2 candidates
+    assert beats == sorted(beats)
+    assert beats[-1] > beats[0]

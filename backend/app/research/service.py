@@ -147,6 +147,28 @@ def _worse(current: str | None, new: ConnectorStatus) -> str:
     return current
 
 
+def _guarded(name: str, call: Callable[[], ConnectorResult]) -> ConnectorResult:
+    """Run one source call; any crash becomes an `error` status, never a failed run."""
+    try:
+        return call()
+    except Exception as exc:  # noqa: BLE001 - a broken source must not sink the run
+        logger.warning("Research source %s failed (%s)", name, type(exc).__name__)
+        return ConnectorResult(
+            connector=name,
+            status="error",
+            warnings=[f"{name} failed unexpectedly ({type(exc).__name__})"],
+        )
+
+
+def _heartbeat(db: Session, run: ResearchRun) -> None:
+    """Prove the run is alive: move updated_at explicitly, then commit.
+
+    Assigning an equal value emits no UPDATE, so `onupdate` alone can't be relied on.
+    """
+    run.updated_at = datetime.now(UTC)
+    db.commit()
+
+
 def _add_unique(items: list[str], new: list[str]) -> None:
     items.extend(w for w in new if w not in items)
 
@@ -226,7 +248,11 @@ def _execute(
         raw = [RawCandidate(t, "manual", None, []) for t in params.manual_topics]
 
         if params.use_trends:
-            trend = connectors.trends.fetch_topics(geo=geo, limit=params.max_topics)
+            trends_source = connectors.trends
+            trend = _guarded(
+                trends_source.name,
+                lambda: trends_source.fetch_topics(geo=geo, limit=params.max_topics),
+            )
             statuses[connectors.trends.name] = trend.status
             _add_unique(warnings, trend.warnings)
             if trend.topics:
@@ -261,18 +287,21 @@ def _execute(
                     )
 
         candidates = dedupe_candidates(raw)[: params.max_candidates]
-        run.connector_status = dict(statuses)  # heartbeat
-        db.commit()
+        run.connector_status = dict(statuses)
+        _heartbeat(db, run)
 
         for cand in candidates:
             for source in (connectors.searxng, connectors.youtube):
-                result = source.search(cand.name, geo=geo, limit=EVIDENCE_PER_SOURCE)
+                result = _guarded(
+                    source.name,
+                    lambda: source.search(cand.name, geo=geo, limit=EVIDENCE_PER_SOURCE),  # noqa: B023
+                )
                 statuses[source.name] = _worse(statuses.get(source.name), result.status)
                 _add_unique(warnings, result.warnings)
                 known = {e.url for e in cand.evidence}
                 cand.evidence.extend(e for e in result.items if e.url not in known)
-            run.connector_status = dict(statuses)  # heartbeat after each candidate
-            db.commit()
+            run.connector_status = dict(statuses)
+            _heartbeat(db, run)
 
         now = datetime.now(UTC)
         for cand in candidates:

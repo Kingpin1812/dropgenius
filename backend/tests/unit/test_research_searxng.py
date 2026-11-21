@@ -122,3 +122,20 @@ def test_health_check_available_and_unavailable() -> None:
         raise httpx.ConnectError("refused")
 
     assert connector(down).health_check().status == "unavailable"
+
+
+def test_malformed_payloads_are_errors_or_skipped_not_exceptions() -> None:
+    top_list = connector(lambda req: httpx.Response(200, json=[1, 2])).search(
+        "x", geo="IN", limit=5
+    )
+    assert top_list.status == "error"
+    odd = {
+        "results": [
+            {"url": 123, "title": "t"},
+            {"url": "https://ok.example/a", "title": ["x"]},
+            {"url": "https://ok.example/b", "title": "Good", "content": 5},
+        ]
+    }
+    r = connector(lambda req: httpx.Response(200, json=odd)).search("x", geo="IN", limit=5)
+    assert r.status == "success"
+    assert [(i.url, i.snippet) for i in r.items] == [("https://ok.example/b", None)]

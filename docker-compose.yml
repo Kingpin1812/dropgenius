@@ -53,7 +53,9 @@ services:
     profiles: ["research"]
     restart: unless-stopped
     environment:
-      SEARXNG_SECRET: ${SEARXNG_SECRET:?set SEARXNG_SECRET in .env}
+      # Required for SearXNG only. Defaults to empty so `--profile core` still starts with an
+      # older .env; set SEARXNG_SECRET in .env before using the research profile.
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-}
       # Trust what Windows trusts (antivirus HTTPS scanning). Create the file first:
       #   powershell -ExecutionPolicy Bypass -File scripts\export-ca-bundle.ps1
       SSL_CERT_FILE: /certs/ca-bundle.pem

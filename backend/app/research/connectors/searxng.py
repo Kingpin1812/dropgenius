@@ -56,9 +56,12 @@ class SearxngConnector:
         if response.status_code != 200:
             return self._fail("error", f"SearXNG returned HTTP {response.status_code}")
         try:
-            results = response.json().get("results", [])
+            payload = response.json()
         except ValueError:
+            payload = None
+        if not isinstance(payload, dict):
             return self._fail("error", "SearXNG returned an unreadable response")
+        results = payload.get("results", [])
 
         now = datetime.now(UTC)
         items: list[EvidenceItem] = []

@@ -417,12 +417,21 @@ $c.warnings
 $c.evidence | Format-Table connector, title, url
 ```
 
-**Shortlist it** (it becomes a product with status `shortlisted`), or dismiss it:
+Then decide: run **one** of these two commands, not both.
+
+**Shortlist it.** It becomes a product with status `shortlisted`:
 
 ```powershell
 Invoke-RestMethod -Method Post ("http://127.0.0.1:8000/api/v1/research/candidates/" + $cands[0].id + "/shortlist") -Headers $h
+```
+
+**Or dismiss it:**
+
+```powershell
 Invoke-RestMethod -Method Post ("http://127.0.0.1:8000/api/v1/research/candidates/" + $cands[0].id + "/dismiss") -Headers $h
 ```
+
+A candidate that is already shortlisted can't be dismissed or shortlisted again; the server answers `409`.
 
 ### e) How the score works
 
@@ -443,10 +452,14 @@ Competition isn't measured yet, and every candidate says so in its warnings.
 | `success` | Worked |
 | `not_configured` | Needs a key (for example `YOUTUBE_API_KEY`) |
 | `unavailable` | Couldn't be reached (SearXNG not started, no internet). The run continues without it |
-| `error` | The source refused or sent nonsense (for example a wrong YouTube key or quota). The run continues |
+| `error` | The source refused, sent nonsense, or crashed (for example a wrong YouTube key or quota). The run continues |
 
-A run is `failed` only if Trends gave topics but the AI model couldn't answer and you typed no topics. It's also
-`failed` with "Interrupted (server restarted)" if the server stopped during it. Just start a new run.
+A run is usually `failed` for one of these reasons:
+- Trends gave topics but the AI model couldn't answer, and you typed no topics.
+- "Interrupted (server restarted)": the server stopped during the run.
+- "Unexpected error (…)": something outside the sources broke, for example the database.
+
+In every case, fix the cause if there is one and start a new run.
 
 > **Port 8000 already in use?** Another program (for example a different project in Docker) may hold it. Start the
 > server on another port with `uvicorn app.main:app --reload --timeout-keep-alive 30 --port 8010` and use `http://127.0.0.1:8010` in the commands.

@@ -126,3 +126,17 @@ uvicorn app.main:app --reload --timeout-keep-alive 30      # add --port 8010 if 
 - browsing candidates with their score breakdown, warnings and evidence links with timestamps;
 - shortlisting or dismissing, with a confirmation step;
 - clear loading, empty and error states (CLAUDE.md §15).
+
+## Final review fixes
+
+A fresh reviewer checked the whole branch and found nothing critical. Its spot checks confirmed three things: the background run lifecycle works, with the POST answered before the run ends and nothing blocking the event loop; keys stay secret; and scoring and grounding are sound.
+
+These were fixed, each with a test that failed first or a reproduced failure:
+- **One broken source could crash the whole run** (malformed JSON, non-text fields, an exception in a connector). Every source call is now guarded, so a crash becomes that source's `error` status and the run continues with the others. The connectors also type-check responses, and the text helpers ignore non-text values. Tests: `test_crashing_source_does_not_fail_the_run`, `test_crashing_trends_source_does_not_fail_manual_run`, and `test_malformed_payloads_are_errors_or_skipped_not_exceptions` (SearXNG and YouTube).
+- **The heartbeat often didn't move,** because assigning an equal value emits no UPDATE. `updated_at` is now set explicitly at each step. Test: `test_heartbeat_moves_updated_at_each_step`.
+- **An older `.env` without `SEARXNG_SECRET` stopped even `--profile core` from starting.** The secret now defaults to empty in compose. Reproduced first (`docker compose config` exited 1), now exits 0.
+- **README:** shortlist and dismiss are shown as alternatives, since copying both gave a 409. The list of reasons a run fails is now complete.
+
+After the fixes: **252 passed**, with ruff and mypy clean.
+
+**Moved to Phase 3b:** a double-click race, where two simultaneous POSTs could start two runs, or shortlisting twice at once could create two products. It needs DB-level locking (`pg_advisory_xact_lock` / a conditional UPDATE) with a real two-session concurrency test, and it only becomes likely once the dashboard has buttons.
