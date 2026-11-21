@@ -1,5 +1,6 @@
 """FastAPI application factory."""
 
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,6 +19,11 @@ from app.db.session import make_engine, make_session_factory
 from app.llm.errors import ProviderNotSupported
 from app.llm.factory import make_provider
 from app.observability.tracing import init_tracing, shutdown_tracing
+from app.research.connectors.google_trends import GoogleTrendsConnector
+from app.research.connectors.searxng import SearxngConnector
+from app.research.connectors.youtube import YouTubeConnector
+from app.research.http import make_http_client
+from app.research.service import ResearchConnectors
 from app.services.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
 
 
@@ -47,9 +53,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
         shutdown_tracing(app.state.tracing)  # send buffered traces before exit
+        app.state.research_http.close()
 
     app = FastAPI(title="DropGenius AI", version=settings.app_version, lifespan=lifespan)
     app.state.settings = settings
+    # Identifies this server process; research runs record it (restart detection).
+    app.state.boot_id = uuid.uuid4().hex
     if settings.tls_use_system_trust_store:
         use_system_trust_store()  # before any HTTPS client (Langfuse exporter) is created
     # Tracing starts before any model client is built (Langfuse instruments OpenAI).
@@ -58,9 +67,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = make_engine(settings.database_url.get_secret_value())
     app.state.session_factory = make_session_factory(app.state.engine)
     app.state.rate_limiter = _make_rate_limiter(settings)
+    # One HTTP client shared by all research connectors (no request is made here).
+    app.state.research_http = make_http_client(settings)
+    app.state.research_connectors = ResearchConnectors(
+        trends=GoogleTrendsConnector(app.state.research_http),
+        searxng=SearxngConnector(app.state.research_http, base_url=settings.searxng_base_url),
+        youtube=YouTubeConnector(app.state.research_http, api_key=settings.youtube_api_key),
+    )
     app.state.llm_provider, app.state.llm_provider_error = None, ""
+    app.state.research_llm_provider = None
     try:
         app.state.llm_provider = make_provider(settings, tracing_enabled=app.state.tracing.enabled)
+        # Same model, longer timeout: research runs in the background, nobody is waiting.
+        research_settings = settings.model_copy(
+            update={"llm_timeout_seconds": settings.research_llm_timeout_seconds}
+        )
+        app.state.research_llm_provider = make_provider(
+            research_settings, tracing_enabled=app.state.tracing.enabled
+        )
     except ProviderNotSupported as exc:
         app.state.llm_provider_error = str(exc)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)

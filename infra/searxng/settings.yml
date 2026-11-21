@@ -1,0 +1,18 @@
+# SearXNG for DropGenius research (local only: bound to 127.0.0.1 in docker-compose.yml).
+# The secret key comes from the SEARXNG_SECRET environment variable (set in .env).
+use_default_settings: true
+
+server:
+  # No rate limiter: the service is only reachable from this machine.
+  limiter: false
+  image_proxy: false
+
+search:
+  safe_search: 1
+  # json is required for the API used by the research connector.
+  formats:
+    - html
+    - json
+
+ui:
+  static_use_hash: true

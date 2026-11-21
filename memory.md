@@ -5,20 +5,20 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-14_
+_Last updated: 2026-11-21 (Phase 3a: all 8 tasks done; final review next)_
 
 ---
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2) and 9 are pending.** Phase 3 is next.
+The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is in progress** (3a backend: all 8 tasks done, final review + merge pending; 3b dashboard not started). Phases 4–11 are pending.
 
 | Phase | What it builds | Status |
 |---|---|---|
 | 0 | Repo foundation: FastAPI skeleton, `/health` + `/ready`, Docker Postgres/Redis, ruff/mypy/pytest, CI, docs | ✅ **Done**, merged to `main` |
 | 1 | Database (SQLAlchemy + Alembic), login/logout (opaque session tokens), RBAC admin/operator/viewer, audit log, products + suppliers API, create-admin CLI | ✅ **Done**, merged to `main` (`cdf0585`) |
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
-| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ▶️ **Next**: plan being written |
+| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | 🟡 **In progress.** 3a backend on branch `phase-3a-product-research`: Tasks 1–8 ✅; final review + merge pending. 3b dashboard: plan not written yet |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ⏳ |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ⏳ |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
@@ -28,24 +28,61 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2) and 9 are pending.** 
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
 | 11 | Sales analytics, backups, security hardening, deployment | ⏳ |
 
-**Tests at the last full run (merged `main`, 2026-11-14):** 166 passed, 0 skipped. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
+**Tests at the last full run (branch `phase-3a-product-research`, 2026-11-14):** 248 passed, 0 skipped (`main`: 166). They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
 ---
 
 ## 2. Pending tasks (do these next, in order)
 
-### Phase 3: Product research + first dashboard (next)
+### Phase 3a: Product research backend (IN PROGRESS, resume here)
 
-1. [ ] Write the Phase 3 plan (`docs/superpowers/plans/2026-11-14-phase-3-product-research.md`) with writing-plans.
-   The owner pre-approved continuing (2026-11-14), so build after the plan is written.
-2. [ ] Build it on branch `phase-3-product-research` (inline TDD), then the final review, fix pass, merge, and update this file.
-3. [ ] At the end of the phase, **list the API keys the owner must add to `.env`** (e.g. `YOUTUBE_API_KEY`). The owner provides keys at the end of every phase.
+- **Branch:** `phase-3a-product-research` (not merged yet).
+- **Plan:** `docs/superpowers/plans/2026-11-14-phase-3a-product-research-backend.md`. Read the exact task text there.
+- **Ledger:** `.superpowers/sdd/2026-11-14-phase-3a-product-research-backend/progress.md` (git-ignored). It has every `Ruling:` and a "Task N: complete" line.
+- The owner pre-approved continuing phase to phase (2026-11-14) and will give API keys at the **end** of each phase.
 
-Research already done for Phase 3 (2026-11-14):
-- Google Trends RSS `https://trends.google.com/trending/rss?geo=IN` works with no key: 10 items with `title`, `ht:approx_traffic`, `pubDate`, `ht:news_item` (title, url, source). The topics are mostly news and people, not products, so the agent must classify them and must never call a trend proof of sales.
-- SearXNG JSON API: `GET /search?q=...&format=json` needs `search: formats: [html, json]` in `settings.yml`; otherwise it returns 403. Self-hosted in Docker, no key.
-- YouTube Data API v3 needs `YOUTUBE_API_KEY` (owner to provide). Build keyless first, so it reports "not configured".
-- npm/Node behind AVG needs `$env:NODE_OPTIONS="--use-system-ca"`.
+| Task | What | Status / commit |
+|---|---|---|
+| 1 | Settings, `defusedxml` and `httpx` as runtime deps, models `ResearchRun`/`ProductCandidate`/`CandidateEvidence`, migration `0002_research` (dev DB already upgraded) | ✅ `1b8fa03` |
+| 2 | Connector contract (`app/research/types.py`), safe HTTP helpers (`app/research/http.py`), Google Trends RSS connector | ✅ `853e2c4`, plus the mypy fix `e124540` |
+| 3 | SearXNG connector, plus the SearXNG Docker service (profile `research`), pinned `searxng/searxng:2026.11.13-219b63b20@sha256:048e613c…` | ✅ `fe4a68c` |
+| 4 | YouTube connector (keyless-first: `not_configured` without a key; the key never appears in errors) | ✅ `fff6135` |
+| 5 | Deterministic `normalize_name`, `parse_approx_traffic`, `dedupe_candidates`, `score_candidate` (`research-score-v1`) | ✅ `5ad73ad` |
+| 6 | Trend → product-candidate LLM agent (`app/agents/trend_candidates.py`, grounded names only); shared `tests/fakes.py` FakeProvider | ✅ `6eb1b47` |
+| 7 | Research service (background runs, single-flight, stale-run timeout, injectable session scope) and research API (`/api/v1/research/...`, shortlist/dismiss) | ✅ done |
+| 8 | Live run, Langfuse trace check, docs, `docs/phase-reports/phase-3a.md` (with Keys to add) | ✅ `3437194` (plus fixes `0ccbd5d` research LLM timeout, `e5b1c1a` restart recovery) |
+
+#### ▶ RESUME HERE: Phase 3a final review
+
+All 8 tasks are done (2026-11-21). Next:
+1. Run a fresh-reviewer final review of `phase-3a-product-research`.
+2. Do one fix pass (each fix test-first).
+3. Merge into `main`.
+
+The full findings are in `docs/phase-reports/phase-3a.md`. Key results:
+- **Live research works.** Trends + SearXNG + YouTube (the owner's key works) + llama3.2, with shortlisting.
+- **Poll failures root-caused:** a keep-alive race. The fix is `uvicorn ... --timeout-keep-alive 30` (README §3).
+- **Port 8000** is taken by the owner's `supoclip-backend` (Docker), so test on **8010**.
+- The scratchpad `e2e_pw.txt` was cleaned away. Live scripts now create a fresh `e2e-<timestamp>@example.org` admin with a random password each time.
+
+After Task 8:
+1. Final whole-branch review (fresh reviewer), then one fix pass.
+2. Merge to `main`, delete the branch and workspace.
+3. Write the **Phase 3b plan** (Next.js dashboard: login through an httpOnly-cookie proxy, research runs, candidates with evidence, shortlist), build it, review it, merge it.
+4. Mark Phase 3 ✅ here.
+
+**Keys the owner will be asked for at the end of Phase 3:** `YOUTUBE_API_KEY`. Google Cloud console → enable "YouTube Data API v3" → Credentials → API key. Free quota; 1 unit per search. Everything else in Phase 3 needs no key.
+
+**Phase 3 research findings (already verified, 2026-11-14):**
+- **Google Trends RSS:** `https://trends.google.com/trending/rss?geo=IN`, no key.
+  - Namespace `https://trends.google.com/trending/rss`; `ht:approx_traffic` looks like `2000+`.
+  - Each `ht:news_item` has `_title`, `_snippet`, `_url`, `_picture` and `_source`.
+  - Topics are mostly news, sports and people, so the agent must classify them. A trend is never proof of sales.
+- **SearXNG JSON:**
+  - Returns `results[]` with `{url, title, content, engine, engines[], publishedDate|None}`, plus `unresponsive_engines`.
+  - Needs `search.formats: [html, json]` in `infra/searxng/settings.yml`; otherwise it returns 403.
+  - 28 real results for "portable neck fan" (Flipkart, Amazon.in…). Brave is often rate-limited.
+- **YouTube search.list:** costs **1 quota unit** per call (current docs). Use `regionCode`; `id.videoId` and `snippet.title` are confirmed. Re-check the other fields on the first live call with the owner's key.
 
 ### Deferred minor items (known, accepted for now)
 
@@ -110,6 +147,14 @@ Research already done for Phase 3 (2026-11-14):
 | Test database | `dropgenius_test`, created and **rebuilt every test run** (Alembic downgrade/upgrade). Never keep data there. The dev DB is `dropgenius` (migrated to `0001`). The owner hasn't yet created an admin in the dev DB |
 | PS 5.1 sends and reads JSON as ISO-8859-1 unless a charset is given | Always `-ContentType "application/json; charset=utf-8"`; the server adds `charset=utf-8` to replies |
 | Docker Desktop **and** Ollama may be stopped after a reboot | Start Docker Desktop; `ollama serve` (hidden window). Poll `/health` when starting uvicorn (a cold start can take more than 8 s) |
+| **AVG also intercepts HTTPS inside Docker containers** | `scripts/export-ca-bundle.ps1` exports the Windows-trusted roots (282, incl. AVG) to `infra/certs/ca-bundle.pem` (git-ignored). SearXNG mounts it with `SSL_CERT_FILE=/certs/ca-bundle.pem`. **Run the script before `docker compose --profile research up -d`**, and re-run it if certificates change |
+| SearXNG needs `SEARXNG_SECRET` | Generated into local `.env` (never committed). Compose fails loudly if it's unset. `.env.example` has a placeholder and instructions |
+| mypy failures can be hidden by `\| tail` in a command chain | Run `python -m mypy app` **unpiped** before committing (a Task 2 commit slipped through this way and was fixed in `e124540`) |
+| `defusedxml` has no type stubs | mypy override in `pyproject.toml` (`ignore_missing_imports` for `defusedxml.*`) |
+| ruff flags `random` in tests (S311) | Allowed for `tests/**` (seeded test data only) |
+| **Port 8000 is used by the owner's other project `supoclip-backend` (Docker)** | Run DropGenius on `--port 8010` while it runs. Don't stop the owner's containers. The README should mention choosing another port |
+| Serena MCP (code-navigation tools) not connecting | Probably needs `uv`/`uvx` (not installed). The owner was told how to install it and reconnect with `/mcp`; until then, use lean targeted reads |
+| Architecture diagram `docs/architecture.svg` (hand-written SVG) + `docs/architecture.png` | Update the SVG at the end of each phase, then re-export: `"C:Program Files (x86)MicrosoftdgeApplicationmsedge.exe" --headless=new --disable-gpu --hide-scrollbars --window-size=1640,1120 --screenshot="<repo>docsrchitecture.png" "file:///<repo path, spaces as %20>/docs/architecture.svg"` |
 | Starlette prefers `httpx2` for TestClient | The deprecation warning is filtered in `pyproject.toml`; switching TestClient to httpx2 is possible later |
 
 ---
@@ -132,6 +177,12 @@ Research already done for Phase 3 (2026-11-14):
   - Features must quote the source verbatim, and quotes that are themselves instructions are dropped (llama3.2 was seen obeying an injected line and citing it).
 - **Kill switch** `AGENTS_ENABLED`. Write tools need `EXTERNAL_WRITES_ENABLED=true` **and** `DRY_RUN=false` (Phase 2 has no write tools).
 - **Langfuse Cloud** (owner's choice; laptop too small to self-host). Masking on export: emails → `[EMAIL]`, keys/bearer → redacted, sensitive JSON keys → `[REDACTED]`, token counts kept. The root input is a summary, not the pasted text. `user_id` is a UUID.
+- **Phase 3a decisions so far:**
+  - Connectors return explicit statuses (`success`/`partial`/`unavailable`/`not_configured`/`error`) and never fake data.
+  - Warnings are fixed text, never exception strings, so keys can't leak.
+  - Evidence keeps its URL (http/https only), `retrieved_at` and `published_at`.
+  - Score v1 = trend momentum (0–40, log of traffic) + evidence breadth (0–30, distinct domains excluding trends.google.com) + freshness (0–20) + source diversity (0–10). "Competition" is reported as not measured.
+  - Names are normalised with symbol marks (™ ® ©) dropped before NFKC, and near-duplicates (ratio ≥ 0.9) are merged.
 - **Live trace audit passed** (2026-11-13, trace `738449c66581844211029633fad676fb`): root span → generation nesting, model and usage present, 0 emails, 0 secret keys, 0 bearer tokens.
 - **Review fixes (2026-11-14):**
   - Malformed model replies now give a 503, never a 500.

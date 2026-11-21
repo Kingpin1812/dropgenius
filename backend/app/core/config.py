@@ -69,6 +69,16 @@ class Settings(BaseSettings):
     login_window_seconds: int = Field(900, ge=60)
     rate_limit_backend: Literal["redis", "memory"] = "redis"
 
+    # Product research (Phase 3)
+    searxng_base_url: str = "http://127.0.0.1:8080"
+    youtube_api_key: SecretStr = SecretStr("")
+    research_http_timeout_seconds: float = Field(10, ge=1, le=60)
+    research_run_timeout_minutes: int = Field(30, ge=5, le=240)
+    # Background research may wait longer for the model than an interactive request:
+    # measured ~122-152 s for 5-10 trend topics with llama3.2 on a CPU-only laptop.
+    research_llm_timeout_seconds: float = Field(300, ge=30, le=1800)
+    research_default_geo: str = Field("IN", pattern=r"^[A-Z]{2}$")
+
     # Verify HTTPS against the OS trust store (needed behind antivirus HTTPS scanning).
     tls_use_system_trust_store: bool = True
 

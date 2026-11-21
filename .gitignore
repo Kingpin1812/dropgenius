@@ -18,3 +18,6 @@ node_modules/
 
 # Agent workflow scratch
 .superpowers/
+
+# Machine-specific CA bundle exported from Windows (scripts/export-ca-bundle.ps1)
+infra/certs/

@@ -5,14 +5,15 @@ products, compare suppliers, calculate margins with plain (non-AI) code, draft
 store listings and marketing, and **always wait for your approval** before
 anything spends money or publishes.
 
-> **Current status: Phase 2 — local AI model, safety checks, Langfuse tracing.**
+> **Current status: Phase 3a — product research (backend).**
 > What works today:
-> - Login with roles (admin / operator / viewer), user admin, and an audit log.
-> - Products and suppliers can be created and looked up.
-> - **The first AI feature:** paste a supplier listing and get the product's name, category, and features back.
->   Every feature is backed by a quote from your text, and anything the AI invents is removed.
-> - Every AI call is traced to Langfuse with passwords, keys, and emails hidden.
+> - Login with roles, user admin, an audit log, products and suppliers (Phase 1).
+> - The local AI model with safety checks and Langfuse tracing (Phase 2).
+> - **Product research:** start a run from Google Trends (India) and/or topics you type. The system finds product
+>   candidates, gathers evidence from the web (SearXNG) and YouTube, scores each candidate 0–100 with a fixed formula,
+>   and lets you shortlist the good ones into products.
 >
+> The dashboard (Phase 3b) is next. Until then, use PowerShell or the `/docs` page.
 > See `PRD.md` for the roadmap, `memory.md` for progress, and `docs/phase-reports/` for what each phase built.
 
 ---
@@ -72,8 +73,12 @@ docker compose ps        # wait until both show "healthy"
 **Start the backend server** — in the `backend` folder, with the venv active (`.\.venv\Scripts\Activate.ps1`):
 
 ```powershell
-uvicorn app.main:app --reload
+uvicorn app.main:app --reload --timeout-keep-alive 30
 ```
+
+`--timeout-keep-alive 30` keeps idle connections open for 30 s instead of 5. Without it, Windows PowerShell sometimes
+reuses a connection just as the server closes it, and a request fails with "The request was aborted: The request was
+canceled". This was measured: 4 of 31 status checks failed at the 5 s default, and 0 of 25 at 30 s.
 
 Leave that window open. Open a **second** PowerShell window to talk to it:
 
@@ -340,7 +345,126 @@ Weight           Weighs 260 g.
 | `429` "busy" | Another AI request is running | Wait a few seconds |
 | `503` "AGENTS_ENABLED=false" | The AI kill switch is off | Set `AGENTS_ENABLED=true` in `.env` |
 
-## 7. Running the checks
+## 7. Product research (Phase 3a)
+
+### a) What it does, in plain words
+
+A **research run** asks: *which products might be worth selling right now, and what's the evidence?*
+
+1. It reads today's **Google Trends** for your country (no key needed). Most trends are news, sport or people. The AI
+   model keeps only **products that are actually named** in a trend, and never invents any.
+2. You can also **type topics yourself** ("portable neck fan"). These skip the AI step.
+3. For every candidate it looks for evidence on the **web** (your own SearXNG search engine) and on **YouTube** (needs
+   `YOUTUBE_API_KEY`).
+4. Each candidate gets a **score from 0 to 100**, computed by a fixed formula, not by the AI, plus warnings that say
+   what is *not* known.
+5. You review the candidates and **shortlist** the good ones, which turns each into a product, or **dismiss** them.
+
+> A trend is **not** proof that a product sells. Scores rank the *evidence we found*. They are not sales predictions.
+
+### b) Start the search engine (once per boot)
+
+In the project folder:
+
+```powershell
+# Only the first time, or after your antivirus/certificates change:
+powershell -ExecutionPolicy Bypass -File scripts\export-ca-bundle.ps1
+docker compose --profile core --profile research up -d
+```
+
+The export script is needed because AVG-style antivirus "HTTPS scanning" also affects Docker containers. It copies
+the certificates Windows trusts into a file the search engine uses (`infra/certs/ca-bundle.pem`, never uploaded).
+Certificate checking stays on.
+
+`SEARXNG_SECRET` in `.env` must be set. Make one with
+`python -c "import secrets; print(secrets.token_hex(32))"`.
+
+### c) Check the sources
+
+Log in first (section 5c gives you `$h`). Then:
+
+```powershell
+(Invoke-RestMethod http://127.0.0.1:8000/api/v1/research/connectors -Headers $h) | Format-Table name, status, detail
+```
+
+```text
+name          status     detail
+----          ------     ------
+google_trends configured Public feed, no key
+searxng       available  Running
+youtube       configured API key set           # "not_configured" until YOUTUBE_API_KEY is in .env
+```
+
+### d) Run research
+
+```powershell
+$run = Invoke-RestMethod -Method Post http://127.0.0.1:8000/api/v1/research/runs -Headers $h -ContentType "application/json; charset=utf-8" -Body '{"use_trends": true, "manual_topics": ["portable neck fan"], "max_candidates": 3}'
+do { Start-Sleep -Seconds 3; $run = Invoke-RestMethod ("http://127.0.0.1:8000/api/v1/research/runs/" + $run.id) -Headers $h -TimeoutSec 60 } while ($run.status -in @("queued","running"))
+$run | Format-List status, candidate_count, connector_status, warnings, error
+```
+
+A run takes **about 10 seconds** with typed-in topics only, and **about 3–5 minutes** with Google Trends, because the AI
+model has to read all the trends. Only one run happens at a time; starting another gives `409`.
+
+**List the candidates and look at one:**
+
+```powershell
+$cands = Invoke-RestMethod ("http://127.0.0.1:8000/api/v1/research/runs/" + $run.id + "/candidates") -Headers $h
+$cands | Format-Table name, origin, score, confidence, evidence_count
+$c = Invoke-RestMethod ("http://127.0.0.1:8000/api/v1/research/candidates/" + $cands[0].id) -Headers $h
+$c.score_breakdown
+$c.warnings
+$c.evidence | Format-Table connector, title, url
+```
+
+Then decide: run **one** of these two commands, not both.
+
+**Shortlist it.** It becomes a product with status `shortlisted`:
+
+```powershell
+Invoke-RestMethod -Method Post ("http://127.0.0.1:8000/api/v1/research/candidates/" + $cands[0].id + "/shortlist") -Headers $h
+```
+
+**Or dismiss it:**
+
+```powershell
+Invoke-RestMethod -Method Post ("http://127.0.0.1:8000/api/v1/research/candidates/" + $cands[0].id + "/dismiss") -Headers $h
+```
+
+A candidate that is already shortlisted can't be dismissed or shortlisted again; the server answers `409`.
+
+### e) How the score works
+
+| Part | Points | Meaning |
+|---|---|---|
+| Trend momentum | 0–40 | How big Google says the trend is ("2000+", "20K+"…). 0 for typed-in topics |
+| Evidence breadth | 0–30 | 10 points per different website with evidence (max 3). Google Trends itself doesn't count |
+| Freshness | 0–20 | Newest evidence ≤2 days old: 20. ≤7 days: 10. ≤30 days: 5 |
+| Source diversity | 0–10 | 5 points each for web search and YouTube |
+
+**Confidence** is `high` with 3+ websites from 2 sources, `medium` with at least one website, and `low` otherwise.
+Competition isn't measured yet, and every candidate says so in its warnings.
+
+### f) Statuses you may see
+
+| Source status | Meaning |
+|---|---|
+| `success` | Worked |
+| `not_configured` | Needs a key (for example `YOUTUBE_API_KEY`) |
+| `unavailable` | Couldn't be reached (SearXNG not started, no internet). The run continues without it |
+| `error` | The source refused, sent nonsense, or crashed (for example a wrong YouTube key or quota). The run continues |
+
+A run is usually `failed` for one of these reasons:
+- Trends gave topics but the AI model couldn't answer, and you typed no topics.
+- "Interrupted (server restarted)": the server stopped during the run.
+- "Unexpected error (…)": something outside the sources broke, for example the database.
+
+In every case, fix the cause if there is one and start a new run.
+
+> **Port 8000 already in use?** Another program (for example a different project in Docker) may hold it. Start the
+> server on another port with `uvicorn app.main:app --reload --timeout-keep-alive 30 --port 8010` and use `http://127.0.0.1:8010` in the commands.
+
+## 8. Running the checks
 
 **All quality checks** (lint, formatting, type check, all tests) — in the project folder:
 
@@ -358,7 +482,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 8. Configuration
+## 9. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -380,12 +504,17 @@ All settings live in `.env` (copied from `.env.example`). The important ones rig
 | `LLM_MAX_CONCURRENCY` | `1` | AI calls at the same time |
 | `LANGFUSE_BASE_URL` / `_PUBLIC_KEY` / `_SECRET_KEY` | EU cloud / empty | Tracing is on only when both keys are set |
 | `TLS_USE_SYSTEM_TRUST_STORE` | `true` | Verify HTTPS with Windows' trust list (needed behind antivirus HTTPS scanning) |
+| `RESEARCH_DEFAULT_GEO` | `IN` | Country for Google Trends and regional search |
+| `RESEARCH_LLM_TIMEOUT_SECONDS` | `300` | Max wait for one AI answer during research (longer than the interactive 120 s) |
+| `RESEARCH_RUN_TIMEOUT_MINUTES` | `30` | A run with no progress for this long stops blocking new runs |
+| `SEARXNG_SECRET` | (set by you) | Secret for your local search engine |
+| `YOUTUBE_API_KEY` | empty | Optional. Google Cloud → enable "YouTube Data API v3" → API key (free quota, 1 unit per search) |
 
 If your `.env` was copied before Phase 1, the new variables are simply missing and the defaults above apply.
 
 API keys for YouTube, WooCommerce, Telegram, etc. stay empty until the phase that uses them.
 
-## 9. Project layout
+## 10. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -398,9 +527,12 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 10. Known limitations
+## 11. Known limitations
 
-- No dashboard yet (Phase 3). AI extraction results are not saved yet.
+- No dashboard yet (Phase 3b). AI extraction results are not saved yet.
+- Research runs execute inside the server process. Use one server process (the default); several `--workers` would
+  interrupt each other's runs.
+- Google Trends topics are mostly news. On many days a trends-only run finds no products, which is a valid result.
 - The AI model is small (`llama3.2`, 3B) and slow on this CPU (about 35–50 s). It sometimes leaves the product name empty.
 - The full test suite takes about a minute because one test calls the real model. It's skipped when Ollama isn't running.
 - No password reset or change, and no editing or deleting of users, products, or suppliers yet.

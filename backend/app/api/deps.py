@@ -1,6 +1,7 @@
 """Shared FastAPI dependencies: database session, current user, role checks."""
 
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
@@ -10,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.security import Role
 from app.llm.provider import LLMProvider
 from app.models import User
+from app.research.service import ResearchConnectors, SessionScope
 from app.services.auth import resolve_session
 from app.services.rate_limit import RateLimiter
 
@@ -80,6 +82,33 @@ def get_llm_provider(request: Request) -> LLMProvider:
             detail=request.app.state.llm_provider_error,
         )
     return provider
+
+
+def get_research_llm_provider(request: Request) -> LLMProvider | None:
+    """Provider for background research (longer timeout), or None when LLM_PROVIDER
+    has no adapter (typed-in-topic runs still work without it)."""
+    provider: LLMProvider | None = request.app.state.research_llm_provider
+    return provider
+
+
+def get_session_scope(request: Request) -> SessionScope:
+    """Factory of independent DB sessions for background work (outlives the request)."""
+    factory = request.app.state.session_factory
+
+    @contextmanager
+    def scope() -> Iterator[Session]:
+        db: Session = factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    return scope
+
+
+def get_research_connectors(request: Request) -> ResearchConnectors:
+    connectors: ResearchConnectors = request.app.state.research_connectors
+    return connectors
 
 
 DbSession = Annotated[Session, Depends(get_db)]
