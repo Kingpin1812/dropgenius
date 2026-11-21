@@ -34,6 +34,21 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is half 
 
 ## 2. Pending tasks (do these next, in order)
 
+### ▶ IN PROGRESS (2026-11-21): security review requested by the owner
+
+The owner wrote `docs/safety.md` (untracked, theirs) and asked for:
+1. Its claims checked against the code.
+2. A security audit of the application.
+3. A plan and fixes for what's found. A subagent may be used for this task only.
+
+- Branch `security-hardening`. A read-only security-audit subagent was launched.
+- Suspected `safety.md` inaccuracies:
+  - The `AGENTS_ENABLED` kill switch doesn't stop manual-topic research runs.
+  - LangGraph "cryptographic approval" and idempotency keys aren't built yet.
+  - The incident command `Get-Process python, ollama | Stop-Process -Force` kills every Python process.
+  - The production guard only checks `DATABASE_URL`.
+- After the fixes: review, merge, then resume Phase 3b below.
+
 ### ▶ NEXT: Phase 3b, the dashboard (Next.js)
 
 Phase 3a is merged. Details are in `docs/phase-reports/phase-3a.md`. Next:
