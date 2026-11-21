@@ -1,5 +1,9 @@
 # DropGenius AI — Architecture
 
+![DropGenius AI architecture](architecture.png)
+
+*Diagram source: `docs/architecture.svg` (edit it, then re-export the PNG with headless Edge; see `memory.md`).*
+
 Source of truth for requirements: `PRD.md` (§13 architecture, §15 roadmap) and `CLAUDE.md` (§4).
 This page records what **exists now** versus what each later phase adds, and the decisions made so far.
 
