@@ -51,6 +51,8 @@ _SEVERITY: dict[str, int] = {
 
 INTERRUPTED = "Interrupted (server restarted)"
 AGENTS_DISABLED = "AI features are disabled (AGENTS_ENABLED=false)"
+# Postgres advisory-lock key ("DGRS") that serialises run starts across requests.
+RESEARCH_START_LOCK = 0x44_47_52_53
 
 
 class RunConflict(Exception):
@@ -128,6 +130,9 @@ def start_run(
     """
     if not settings.agents_enabled:
         raise AgentsDisabled
+    # Held until the caller commits: a second, simultaneous start waits here, then sees
+    # the first run and gets RunConflict (a double click must not start two runs).
+    db.execute(select(func.pg_advisory_xact_lock(RESEARCH_START_LOCK)))
     recover_interrupted_runs(db, boot_id=boot_id)
     fresh_after = datetime.now(UTC) - timedelta(minutes=settings.research_run_timeout_minutes)
     active = db.scalars(
@@ -394,6 +399,8 @@ def shortlist_candidate(
     db: Session, candidate: ProductCandidate, *, actor: User, request_id: str | None
 ) -> ProductCandidate:
     """Turn a candidate into a shortlisted Product (caller commits)."""
+    # Row lock, then re-read: a simultaneous second shortlist waits, then sees the first.
+    db.refresh(candidate, with_for_update=True)
     if candidate.status == "shortlisted":
         raise CandidateAlreadyShortlisted
     product = Product(name=candidate.name, status="shortlisted", created_by_id=actor.id)
@@ -417,6 +424,7 @@ def dismiss_candidate(
     db: Session, candidate: ProductCandidate, *, actor: User, request_id: str | None
 ) -> ProductCandidate:
     """Mark a candidate dismissed (caller commits). A shortlisted one is already a product."""
+    db.refresh(candidate, with_for_update=True)  # see shortlist_candidate
     if candidate.status == "shortlisted":
         raise CandidateAlreadyShortlisted
     candidate.status = "dismissed"

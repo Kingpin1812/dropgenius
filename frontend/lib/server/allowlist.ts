@@ -1,0 +1,23 @@
+import "server-only";
+
+// Exactly the backend calls the dashboard needs. Anything else (users, AI extraction,
+// login itself, other methods) never leaves this server. IDs are lowercase UUIDs, as
+// the backend returns them.
+const ID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+const RULES: Record<string, RegExp[]> = {
+  GET: [
+    /^auth\/me$/,
+    /^research\/connectors$/,
+    /^research\/runs$/,
+    new RegExp(`^research/runs/${ID}$`),
+    new RegExp(`^research/runs/${ID}/candidates$`),
+    new RegExp(`^research/candidates/${ID}$`),
+    /^products$/,
+  ],
+  POST: [/^research\/runs$/, new RegExp(`^research/candidates/${ID}/(shortlist|dismiss)$`)],
+};
+
+export function isAllowed(method: string, path: string): boolean {
+  return (RULES[method] ?? []).some((rule) => rule.test(path));
+}

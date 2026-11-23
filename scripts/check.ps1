@@ -1,4 +1,4 @@
-# Run all local quality gates: lint, format check, type check, unit tests.
+# Run all local quality gates: backend lint, format, types, tests; frontend lint, types, tests.
 # Usage (from the repository root, PowerShell):
 #   powershell -ExecutionPolicy Bypass -File scripts\check.ps1
 # Integration tests need `docker compose --profile core up -d`; without it they are SKIPPED.
@@ -23,6 +23,20 @@ foreach ($step in $steps) {
     & $py @($step.Args)
     if ($LASTEXITCODE -ne 0) {
         Write-Host "FAILED: $($step.Name)" -ForegroundColor Red
+        exit 1
+    }
+}
+# Frontend (dashboard). Needs `npm ci` in frontend\ once.
+Set-Location (Join-Path $repoRoot "frontend")
+if (-not (Test-Path "node_modules")) {
+    Write-Host "FAILED: frontend dependencies missing. Run: cd frontend; npm ci" -ForegroundColor Red
+    exit 1
+}
+foreach ($script in @("lint", "typecheck", "test")) {
+    Write-Host "==> frontend $script" -ForegroundColor Cyan
+    & npm run --silent $script
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "FAILED: frontend $script" -ForegroundColor Red
         exit 1
     }
 }

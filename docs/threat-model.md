@@ -51,6 +51,8 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T22 | Hostile research content (injected instructions in trend titles/news/search results, `javascript:` links, huge snippets, XML bombs) | `defusedxml` parsing; http(s)-only URLs ≤1000 chars; titles/snippets cleaned and truncated; topics sent only inside a random-boundary data block; product names must appear in the topic text outside injected sentences | 3a |
 | T23 | API keys leaking through URLs | YouTube key sent in the `X-Goog-Api-Key` header (not the URL), redirects not followed for that call, httpx/httpcore loggers pinned at WARNING; connector warnings are fixed text, never `str(exc)`; key is `SecretStr`; tests prove the key is absent from results, run records and API responses | 3a |
 | T24 | Research abuse / runaway cost (many runs, many outbound calls, quota burn) | One run at a time (409); `max_topics` ≤20, `max_candidates` ≤10, ≤5 results per source per candidate; 1 Trends call per run; only admin/operator can start runs | 3a |
+| T25 | Session token stolen by a script in the page (XSS) | Token only in an httpOnly cookie (never in JS or the response body); untrusted text rendered as text only (no `dangerouslySetInnerHTML`); only `http(s)` links are clickable, opened with `rel="noopener noreferrer"`; `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer` on dashboard pages. A Content-Security-Policy is not set yet | 3b |
+| T26 | Cross-site request forgery against the dashboard | `SameSite=Strict` cookie; every state-changing route requires an `Origin` equal to the site (missing Origin refused); the proxy forwards only 10 allow-listed calls, so even a forged same-site call cannot reach users or AI endpoints | 3b |
 
 ## Already enforced in Phase 0
 
@@ -104,10 +106,18 @@ Audit of Phases 0–3a plus `docs/safety.md`. Plan: `docs/superpowers/plans/2026
 
 Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions in `test_tracing.py`, `test_research_youtube.py`, `tests/integration/test_auth_api.py`, `test_research_api.py`.
 
+## Enforced in Phase 3b
+
+- **T25, T26** as listed above. Tests: `frontend/app/api/auth/auth.test.ts`, `frontend/app/api/backend/proxy.test.ts`, `frontend/lib/server/allowlist.test.ts`, `frontend/components/research/candidate.test.tsx` (hostile evidence).
+- **Double run/shortlist race** closed (advisory lock, row lock): `backend/tests/integration/test_research_concurrency.py`.
+
 ## Not yet addressed (by design: later phases)
 
+- Content-Security-Policy for the dashboard (needs per-request nonces for Next.js scripts).
+- Behind the dashboard every login reaches the backend from the dashboard server's address, so the per-address login limit is shared by all users. Fix at deployment: forward a trusted client address (`X-Forwarded-For` + uvicorn `--forwarded-allow-ips`) (Phase 11).
+- The Origin check compares with the request's Host header (DNS-rebinding exposure). Fix at deployment: a configured `DASHBOARD_ORIGIN` allow-list (Phase 11).
+
 - Redis password (local-only bind today), `pip-audit` in CI, outbound response size caps, session-table purge: Phase 10–11.
-- Simultaneous double "start run"/"shortlist" race: Phase 3b.
 - A general API rate limit (non-login).
 - CORS and HTTPS.
 - Password reset/change and account deactivation endpoints.

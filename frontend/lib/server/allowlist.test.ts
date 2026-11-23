@@ -1,0 +1,38 @@
+import { describe, expect, it } from "vitest";
+
+import { isAllowed } from "./allowlist";
+
+const ID = "0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f";
+
+describe("isAllowed", () => {
+  it.each([
+    ["GET", "auth/me"],
+    ["GET", "research/connectors"],
+    ["GET", "research/runs"],
+    ["GET", `research/runs/${ID}`],
+    ["GET", `research/runs/${ID}/candidates`],
+    ["GET", `research/candidates/${ID}`],
+    ["GET", "products"],
+    ["POST", "research/runs"],
+    ["POST", `research/candidates/${ID}/shortlist`],
+    ["POST", `research/candidates/${ID}/dismiss`],
+  ])("allows %s %s", (method, path) => {
+    expect(isAllowed(method, path)).toBe(true);
+  });
+
+  it.each([
+    ["POST", "auth/login"],
+    ["GET", "users"],
+    ["POST", "users"],
+    ["GET", "research/runs/../users"],
+    ["GET", "research/runs/not-a-uuid"],
+    ["GET", `research/runs/${ID.toUpperCase()}`],
+    ["POST", `research/runs/${ID}`],
+    ["GET", `research/candidates/${ID}/shortlist`],
+    ["DELETE", "research/runs"],
+    ["GET", "research/runs?x=1"],
+    ["GET", "/research/runs"],
+  ])("refuses %s %s", (method, path) => {
+    expect(isAllowed(method, path)).toBe(false);
+  });
+});

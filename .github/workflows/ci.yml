@@ -78,3 +78,29 @@ jobs:
       - name: Integration tests
         # REQUIRE_SERVICES=1 turns "services unreachable" into a failure, never a silent skip.
         run: python -m pytest -m integration -q -rs
+
+  frontend:
+    name: Dashboard (lint, types, tests, build)
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Types
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm test
+      - name: Build
+        run: npm run build

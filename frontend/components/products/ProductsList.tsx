@@ -1,0 +1,36 @@
+"use client";
+
+import { ErrorPanel } from "@/components/ui/ErrorPanel";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { Time } from "@/components/ui/Time";
+import { apiGet } from "@/lib/api";
+import type { Product } from "@/lib/types";
+import { CARD } from "@/lib/ui";
+import { useLoad } from "@/lib/useLoad";
+
+export function ProductsList() {
+  const { data, error, retry } = useLoad(() => apiGet<Product[]>("products?limit=100"));
+
+  if (error) return <ErrorPanel message={error.message} onRetry={retry} />;
+  if (!data) return <p className="text-sm text-stone-500">Loading products…</p>;
+  if (data.length === 0) {
+    return (
+      <p className={`${CARD} text-sm text-stone-600`}>
+        No products yet. Shortlist a research candidate to add one.
+      </p>
+    );
+  }
+  return (
+    <ul className="flex flex-col divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
+      {data.map((p) => (
+        <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+          <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{p.name}</span>
+          <StatusBadge status={p.status} />
+          <span className="text-sm text-stone-500">
+            <Time iso={p.created_at} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
