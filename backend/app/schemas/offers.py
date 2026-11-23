@@ -102,3 +102,28 @@ class OfferOut(BaseModel):
     notes: str | None
     is_preferred: bool
     created_at: datetime
+
+
+class ComparedOfferOut(BaseModel):
+    """Deterministic comparison result for one offer (see app/suppliers/compare.py)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    offer_id: uuid.UUID
+    landed_cost: Decimal | None
+    currency: str | None
+    rank: int | None  # 1-based within its currency; None when landed cost is unknown
+    missing: list[str]
+    confidence: str
+    reasons: list[str]
+
+
+class ComparisonRow(BaseModel):
+    offer: OfferOut
+    compared: ComparedOfferOut
+
+
+class ComparisonOut(BaseModel):
+    version: str
+    currencies: list[str]
+    offers: list[ComparisonRow]  # ranked (by currency, rank), then unranked

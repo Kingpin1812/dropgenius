@@ -152,3 +152,57 @@ def test_unknown_product_404(api_client: TestClient, op: dict[str, str]) -> None
         missing, headers=op, json={"supplier": {"name": "X Co"}, "product_match": "Neck fan"}
     )
     assert r.status_code == 404
+
+
+# --- Task 3: comparison ---------------------------------------------------------------
+
+
+def test_comparison_groups_by_currency_with_exact_money(
+    api_client: TestClient, op: dict[str, str], product: Product
+) -> None:
+    cheap = post_offer(
+        api_client, op, product, unit_price="100.00", shipping_cost="20.50", currency="INR"
+    )
+    unknown = post_offer(api_client, op, product, unit_price="90.00", currency="INR")
+    usd = post_offer(
+        api_client, op, product, unit_price="2.00", shipping_cost="1.00", currency="USD"
+    )
+    body = api_client.get(f"/api/v1/products/{product.id}/comparison", headers=op).json()
+    assert body["version"] == "supplier-compare-v1"
+    assert body["currencies"] == ["INR", "USD"]
+    rows = {row["offer"]["id"]: row["compared"] for row in body["offers"]}
+    assert rows[cheap["id"]]["landed_cost"] == "120.50"
+    assert rows[cheap["id"]]["rank"] == 1
+    assert rows[usd["id"]]["rank"] == 1
+    assert rows[unknown["id"]]["rank"] is None
+    assert "shipping_cost" in rows[unknown["id"]]["missing"]
+    assert [row["offer"]["id"] for row in body["offers"]][-1] == unknown["id"]
+
+
+def test_confidence_uses_current_supplier_status(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    offer = post_offer(
+        api_client,
+        op,
+        product,
+        unit_price="100.00",
+        shipping_cost="10.00",
+        currency="INR",
+        moq=10,
+        delivery_min_days=3,
+        delivery_max_days=7,
+        return_policy="30 days",
+        rating="4.5",
+        source_url="https://supplier.example.com/fan",
+    )
+    url = f"/api/v1/products/{product.id}/comparison"
+    before = api_client.get(url, headers=op).json()["offers"][0]["compared"]
+    assert before["confidence"] == "medium"  # unverified, complete, has source
+
+    supplier = db_session.get(Supplier, uuid.UUID(offer["supplier"]["id"]))
+    assert supplier is not None
+    supplier.verification_status = "verified"
+    db_session.flush()
+    after = api_client.get(url, headers=op).json()["offers"][0]["compared"]
+    assert after["confidence"] == "high"
