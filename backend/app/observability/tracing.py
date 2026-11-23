@@ -27,7 +27,17 @@ logger = logging.getLogger(__name__)
 _BEARER = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
 _LANGFUSE_KEY = re.compile(r"\b[sp]k-lf-[A-Za-z0-9-]+")
 _API_KEY = re.compile(r"\bsk-[A-Za-z0-9_-]{20,}")
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_GOOGLE_KEY = re.compile(r"\bAIza[0-9A-Za-z_-]{35}")
+# "password: x" / "api_key=x" typed into free text (prompts, topics, error messages).
+_INLINE_SECRET = re.compile(
+    r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|access[_-]?token|token)(\s*[:=]\s*)\S+"
+)
+# Bounded parts (RFC limits) keep this linear: an unbounded `+@...+` took ~2 s on 20k
+# adversarial chars. \w also covers non-English addresses such as jürgen@münchen.de.
+_EMAIL = re.compile(r"[\w.%+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,8}")
+# 10-15 digits, optionally with +country code and space/dash separators. Shorter numbers
+# (scores, traffic, dates like 2026-11-21) are left alone.
+_PHONE = re.compile(r"(?<![\w.+])(?:\+\d{1,3}[\s-]?)?(?:\d[\s-]?){9,13}\d(?![\w.])")
 # Whole-key match, so counters like "prompt_tokens"/"max_tokens" are kept.
 _SENSITIVE_KEY = re.compile(
     r"(?i)^(.*[_-])?(password|passwd|secret|api[_-]?key|authorization|access[_-]?token"
@@ -39,7 +49,10 @@ def _mask_text(text: str) -> str:
     text = _BEARER.sub("Bearer [REDACTED]", text)
     text = _LANGFUSE_KEY.sub("[REDACTED_KEY]", text)
     text = _API_KEY.sub("[REDACTED_KEY]", text)
-    return _EMAIL.sub("[EMAIL]", text)
+    text = _GOOGLE_KEY.sub("[REDACTED_KEY]", text)
+    text = _INLINE_SECRET.sub(r"\1\2[REDACTED]", text)
+    text = _EMAIL.sub("[EMAIL]", text)  # before phones: an address may start with digits
+    return _PHONE.sub("[PHONE]", text)
 
 
 def _mask_json(value: Any) -> Any:
