@@ -11,9 +11,11 @@ from fastapi.responses import JSONResponse
 
 from app.api.health import router as health_router
 from app.api.v1 import api_v1
+from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.json_charset import JSONCharsetMiddleware
 from app.core.request_id import RequestIDMiddleware
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.tls import use_system_trust_store
 from app.db.session import make_engine, make_session_factory
 from app.llm.errors import ProviderNotSupported
@@ -55,7 +57,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         shutdown_tracing(app.state.tracing)  # send buffered traces before exit
         app.state.research_http.close()
 
-    app = FastAPI(title="DropGenius AI", version=settings.app_version, lifespan=lifespan)
+    # The interactive docs list every route: handy locally, needless exposure in production.
+    hide_docs = settings.app_env == "production"
+    app = FastAPI(
+        title="DropGenius AI",
+        version=settings.app_version,
+        lifespan=lifespan,
+        docs_url=None if hide_docs else "/docs",
+        redoc_url=None if hide_docs else "/redoc",
+        openapi_url=None if hide_docs else "/openapi.json",
+    )
     app.state.settings = settings
     # Identifies this server process; research runs record it (restart detection).
     app.state.boot_id = uuid.uuid4().hex
@@ -88,8 +99,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     except ProviderNotSupported as exc:
         app.state.llm_provider_error = str(exc)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
+    # Added inner -> outer: SecurityHeaders wraps everything, so even a 413 gets its headers.
     app.add_middleware(JSONCharsetMiddleware)
+    app.add_middleware(BodySizeLimitMiddleware)
     app.add_middleware(RequestIDMiddleware)
+    app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(health_router)
     app.include_router(api_v1, prefix="/api/v1")
     return app
