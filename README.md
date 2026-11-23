@@ -5,7 +5,7 @@ products, compare suppliers, calculate margins with plain (non-AI) code, draft
 store listings and marketing, and **always wait for your approval** before
 anything spends money or publishes.
 
-> **Current status: Phase 3a — product research (backend).**
+> **Current status: Phase 3 — product research, with a web dashboard.**
 > What works today:
 > - Login with roles, user admin, an audit log, products and suppliers (Phase 1).
 > - The local AI model with safety checks and Langfuse tracing (Phase 2).
@@ -13,7 +13,8 @@ anything spends money or publishes.
 >   candidates, gathers evidence from the web (SearXNG) and YouTube, scores each candidate 0–100 with a fixed formula,
 >   and lets you shortlist the good ones into products.
 >
-> The dashboard (Phase 3b) is next. Until then, use PowerShell or the `/docs` page.
+> - **Dashboard (Phase 3b):** log in at http://127.0.0.1:3000, start research, watch it run, read the evidence, and
+>   shortlist or dismiss candidates. See section 8.
 > See `PRD.md` for the roadmap, `memory.md` for progress, and `docs/phase-reports/` for what each phase built.
 
 ---
@@ -28,6 +29,7 @@ Open **PowerShell** and check each one:
 | Docker Desktop | `docker --version` | Runs Postgres and Redis for you |
 | Git | `git --version` | Version history |
 | Ollama | `ollama --version` | Local AI models (used from Phase 2) |
+| Node.js 20.9+ | `node --version` | Runs the dashboard (Phase 3b) |
 
 Docker Desktop must be **running** (whale icon in the system tray) before you start the services.
 
@@ -466,9 +468,83 @@ In every case, fix the cause if there is one and start a new run.
 > **Port 8000 already in use?** Another program (for example a different project in Docker) may hold it. Start the
 > server on another port with `uvicorn app.main:app --reload --timeout-keep-alive 30 --port 8010` and use `http://127.0.0.1:8010` in the commands.
 
-## 8. Running the checks
+## 8. The dashboard (Phase 3b)
 
-**All quality checks** (lint, formatting, type check, all tests) — in the project folder:
+### a) What it is
+
+A website on your own computer for the research workflow: start a run, watch it, read the evidence behind each
+candidate, and shortlist or dismiss it. It talks to the backend for you, so you no longer need PowerShell commands
+for research.
+
+How it keeps you safe:
+
+- Your login token stays in a cookie that page scripts cannot read (`httpOnly`), so a malicious script in a page
+  cannot steal it.
+- The dashboard forwards only the few backend calls it needs, and refuses requests coming from other websites.
+- Text from the web (titles, snippets) is shown as plain text, and only `http(s)` links are clickable.
+- Shortlisting creates a product record in your own database. **Nothing is published or bought.**
+
+### b) Install (once)
+
+In PowerShell, in the project folder:
+
+```powershell
+cd frontend
+$env:NODE_OPTIONS="--use-system-ca"   # lets npm trust Windows' certificates (needed with AVG)
+npm ci
+npx next telemetry disable            # optional: stop Next.js sending anonymous usage data
+```
+
+### c) Start (every day)
+
+You need **two PowerShell windows**: one for the backend, one for the dashboard.
+
+1. **Window 1 — backend** (see section 3): start Docker services, then in the `backend` folder with the venv active:
+
+   ```powershell
+   uvicorn app.main:app --reload --timeout-keep-alive 30
+   ```
+
+   If port 8000 is taken by another program, add `--port 8010`.
+
+2. **Window 2 — dashboard**, in the `frontend` folder:
+
+   ```powershell
+   npm run dev
+   ```
+
+   If the backend runs on 8010, first run `$env:DROPGENIUS_API_URL="http://127.0.0.1:8010"` in the same window
+   (or put that line, without `$env:`, in `frontend\.env.local`).
+
+3. Open **http://127.0.0.1:3000** in your browser and log in with your admin account.
+
+**Stop:** press **Ctrl+C** in each window.
+
+### d) Use it
+
+- **Research:** shows your data sources (green = ready), a form to start a run, and recent runs.
+  Tick "Use Google Trends" and/or type your own topics (one per line), then **Start research**.
+- **Run page:** updates by itself every few seconds while the run works (a few minutes on this laptop). When it
+  completes, the candidates appear with their score (0–100) and how it was made up.
+- **Candidate page:** every source link with when it was published (or "date unknown") and when it was retrieved.
+  **Shortlist** turns it into a product; **Dismiss** hides it from the list of good ideas. Both ask you to confirm.
+- **Products:** everything you shortlisted.
+
+Viewers can read everything but don't see the Start, Shortlist, or Dismiss buttons.
+
+### e) When something goes wrong
+
+| What you see | Why | Fix |
+|---|---|---|
+| "Can't reach the DropGenius server. Is it running?" | The backend isn't running, or runs on another port | Start it (window 1); check `DROPGENIUS_API_URL` |
+| "Your session ended. Please log in again." | You logged out elsewhere, or 8 hours passed | Log in again |
+| "A research run is already in progress." | Only one run at a time | Wait for it to finish |
+| The page at port 3000 doesn't open | The dashboard isn't running | Run `npm run dev` in window 2 |
+
+## 9. Running the checks
+
+**All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
+project folder (run `npm ci` in `frontend` once first):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\check.ps1
@@ -484,7 +560,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 9. Configuration
+## 10. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -511,18 +587,23 @@ All settings live in `.env` (copied from `.env.example`). The important ones rig
 | `RESEARCH_LLM_TIMEOUT_SECONDS` | `300` | Max wait for one AI answer during research (longer than the interactive 120 s) |
 | `RESEARCH_RUN_TIMEOUT_MINUTES` | `30` | A run with no progress for this long stops blocking new runs |
 | `SEARXNG_SECRET` | (set by you) | Secret for your local search engine |
-| `YOUTUBE_API_KEY` | empty | Optional. Google Cloud → enable "YouTube Data API v3" → API key (free quota, 1 unit per search) |
+| `YOUTUBE_API_KEY` | empty | Optional. Google Cloud → enable "YouTube Data API v3" → API key (free quota: 10,000 units a day; one search costs 100, so about 100 searches) |
 
 If your `.env` was copied before Phase 1, the new variables are simply missing and the defaults above apply.
 
 API keys for YouTube, WooCommerce, Telegram, etc. stay empty until the phase that uses them.
 
-## 10. Project layout
+The dashboard has one setting of its own, in `frontend/.env.local` (optional, see `frontend/.env.example`):
+`DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
+your browser never sees it.
+
+## 11. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
 backend/migrations/ database migrations (Alembic)
 backend/tests/      unit/ (no Docker needed) and integration/ (needs Docker)
+frontend/           the dashboard (Next.js): app/ (pages and server routes), components/, lib/
 docs/               architecture, threat model, phase reports, plans
 scripts/check.ps1   run all quality checks
 docker-compose.yml  local Postgres (pgvector) + Redis
@@ -530,9 +611,10 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 11. Known limitations
+## 12. Known limitations
 
-- No dashboard yet (Phase 3b). AI extraction results are not saved yet.
+- AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
+  the API for those).
 - Research runs execute inside the server process. Use one server process (the default); several `--workers` would
   interrupt each other's runs.
 - Google Trends topics are mostly news. On many days a trends-only run finds no products, which is a valid result.
@@ -540,7 +622,7 @@ PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering r
 - The full test suite takes about a minute because one test calls the real model. It's skipped when Ollama isn't running.
 - No password reset or change, and no editing or deleting of users, products, or suppliers yet.
 - Only login is rate-limited. Other endpoints have no request limit yet.
-- No HTTPS or CORS setup yet. Don't expose the server beyond your own machine.
+- No HTTPS or CORS setup yet. Don't expose the server or the dashboard beyond your own machine.
 - No NVIDIA GPU was detected on the development machine, so vLLM is not planned locally; Ollama will be used.
 - The GitHub Actions CI workflow is committed but has not run yet: it runs on the first push to GitHub.
 - The default database password `change-me` is for local development only.

@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-23 (security hardening merged; Phase 3b dashboard in progress)_
+_Last updated: 2026-11-23 (Phase 3b dashboard built; final review pending)_
 
 ---
 
@@ -66,21 +66,21 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is half 
   - pip-audit.
 - **Owner action:** install the latest Python 3.11.x (3.11.9 lacks stdlib security fixes), then rebuild `backend/.venv`.
 
-### ▶ IN PROGRESS: Phase 3b, the dashboard (Next.js)
+### ▶ IN PROGRESS: Phase 3b, the dashboard (Next.js): all 8 tasks built, final review pending
 
-- **Plan:** `docs/superpowers/plans/2026-11-23-phase-3b-dashboard.md`, 8 tasks:
-  1. Backend double-click race: `pg_advisory_xact_lock` in `start_run`, plus a `FOR UPDATE` refresh in shortlist/dismiss, plus a two-session test.
-  2. Scaffold and server-side backend client.
-  3. Cookie login and logout.
-  4. Allow-listed proxy `/api/backend/...` (Origin check).
-  5. Research home.
-  6. Run detail with polling.
-  7. Candidate evidence with shortlist/dismiss.
-  8. Products, docs, live verification.
-- Branch `phase-3b-dashboard`. Ledger: `.superpowers/sdd/2026-11-23-phase-3b-dashboard/progress.md`.
-- Versions are pinned exactly, each at least 2 weeks old: Next 16.4.5, React 19.3.1, TS 5.9.3 (not 7), Tailwind 4.3.5, Vitest 5.1.0.
-- npm behind AVG needs `$env:NODE_OPTIONS="--use-system-ca"`.
-- The owner pre-approved continuing (no per-phase approval). Keys are listed at the end of each phase.
+- **Plan:** `docs/superpowers/plans/2026-11-23-phase-3b-dashboard.md`. Branch `phase-3b-dashboard`. Ledger: `.superpowers/sdd/2026-11-23-phase-3b-dashboard/progress.md` (has every Ruling).
+- **Built:**
+  - Backend race fix: advisory lock and row locks.
+  - `frontend/`:
+    - Cookie login/logout.
+    - Allow-listed proxy `/api/backend/...` with an Origin check.
+    - Research home, run page with 3 s polling, candidate evidence with shortlist/dismiss confirm, products.
+- **Report:** `docs/phase-reports/phase-3b.md`.
+- **Live check: 24/24 pass** (`next start` on 3000 + backend on 8010). It found one bug, now fixed: the cookie was `Secure` in production over http and so never sent back. It is now Secure only over HTTPS.
+- **Tests:** backend 280 passed; frontend 82 passed. Lint, typecheck and build are clean, and `npm audit` reports 0.
+- **Next:** a fresh opus whole-branch review, one fix pass, a `--no-ff` merge to main, then mark Phase 3 ✅ in the table above.
+- **Run the dashboard:** README §8. Two windows: backend, then `cd frontend; npm run dev`. Open http://127.0.0.1:3000.
+- npm behind AVG needs `$env:NODE_OPTIONS="--use-system-ca"`. ESLint stays on 9.39.5 (Next's plugins don't support 10 yet).
 
 **Keys so far:** `YOUTUBE_API_KEY` ✅ added and working. `SEARXNG_SECRET` ✅ generated. Langfuse ✅. Phase 3b needs no new keys.
 

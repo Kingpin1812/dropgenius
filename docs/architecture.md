@@ -161,3 +161,18 @@ LangGraph Workflow Orchestrator ............................. Phase 6
 33. **Restart recovery by boot id.** Each server process has a `boot_id`, stored on its runs as `executor_id`. Queued/running runs from an earlier process are failed ("Interrupted (server restarted)") on start/list/get, rather than blocking for 30 min. This assumes a single server process.
 34. **AVG inside Docker.** `scripts/export-ca-bundle.ps1` exports the roots Windows trusts to a git-ignored bundle, which SearXNG uses through `SSL_CERT_FILE`. Verification stays on (extends the Phase 2 owner decision).
 35. **Keep-alive 30 s when running the server.** Windows PowerShell reuses pooled connections. At uvicorn's default 5 s keep-alive, a client polling every ~5 s raced the server's close, so requests failed instantly with "request canceled": 4 of 31 polls did during a live run. With `--timeout-keep-alive 30` none failed (0 of 25). This is a launch flag, documented in the README. While the CPU-only model is busy, API responses can take tens of seconds on the 4-core dev laptop.
+
+## What Phase 3b added
+
+- `frontend/`: a Next.js 16 (App Router) dashboard. Pages: login, research home, run detail (live polling), candidate evidence with shortlist/dismiss, products.
+- Next.js route handlers act as a *backend-for-frontend*: `/api/auth/login|logout` and one allow-listed proxy, `/api/backend/[...path]`.
+- Backend: the double-click races are closed (advisory lock on run start, row lock on shortlist/dismiss).
+
+## Phase 3b decisions
+
+36. **Backend-for-frontend with an httpOnly cookie.** The browser never holds the bearer token. Next.js logs in to FastAPI and keeps the token in the `dg_session` cookie: httpOnly, `SameSite=Strict`, path `/`, expiring with the session. The cookie is `Secure` whenever the request arrived over HTTPS (directly or via `X-Forwarded-Proto`). A live check showed that keying `Secure` on `NODE_ENV` breaks a production build served over `http://127.0.0.1`.
+37. **One allow-listed proxy.** Only 10 method+path patterns (lowercase UUIDs only) are forwarded, only `limit`/`offset` query parameters pass, POST bodies are capped at 16 KiB, and the browser's own `Cookie`/`Authorization` headers are never forwarded. Every state-changing request (login, logout, proxy POST) must carry an `Origin` matching the site (CSRF defence on top of SameSite); a missing Origin is refused.
+38. **Thin server pages, client components for data.** Server pages check the session (`requireUser`, cached per request) and pass the role. Client components fetch through the proxy and own the loading, empty, error, and retry states. Polling waits for each answer before scheduling the next, stops on unmount and on a final status.
+39. **Pinned, aged dependencies.** Exact versions, each at least two weeks old when chosen, with `save-exact`. ESLint stays on 9.x until the Next.js lint plugins support 10. TypeScript stays on 5.9 (7.x is the new native compiler). `npm audit` reports 0 vulnerabilities.
+40. **Double-click races closed in the database, not just the UI.** `start_run` takes `pg_advisory_xact_lock` until commit; shortlist/dismiss re-read the candidate `FOR UPDATE`. Two-thread tests with two real sessions prove one success and one 409. The UI also disables the button while a request is in flight.
+
