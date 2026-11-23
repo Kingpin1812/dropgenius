@@ -54,6 +54,37 @@ describe("POST /api/auth/login", () => {
     });
   });
 
+  it("marks the cookie Secure only when the site is served over HTTPS", async () => {
+    // Live-check finding: a production build over http://127.0.0.1 set Secure, so the
+    // cookie was never sent back and every request after login got 401.
+    vi.stubEnv("NODE_ENV", "production");
+    const ok = {
+      access_token: TOKEN,
+      expires_at: "2030-01-01T00:00:00Z",
+      user: { id: "u1", email: "op@example.com", role: "operator", is_active: true },
+    };
+    stubBackend(200, ok);
+    const overHttp = await login(
+      request("/api/auth/login", { origin: ORIGIN, body: { email: "op@example.com", password: "pw" } }),
+    );
+    expect(overHttp.headers.get("set-cookie")).not.toMatch(/Secure/i);
+
+    stubBackend(200, ok);
+    const overHttps = await login(
+      new NextRequest("https://dash.example.com/api/auth/login", {
+        method: "POST",
+        headers: {
+          host: "dash.example.com",
+          origin: "https://dash.example.com",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ email: "op@example.com", password: "pw" }),
+      }),
+    );
+    expect(overHttps.headers.get("set-cookie")).toMatch(/Secure/);
+    vi.unstubAllEnvs();
+  });
+
   it.each([
     [401, "Invalid email or password"],
     [429, "Too many login attempts. Try again later."],

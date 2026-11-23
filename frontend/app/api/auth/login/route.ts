@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { detailOf } from "@/lib/detail";
 import { callBackend } from "@/lib/server/backend";
 import { isSameOrigin } from "@/lib/server/origin";
-import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/server/session";
+import { isHttps, SESSION_COOKIE, sessionCookieOptions } from "@/lib/server/session";
 
 type LoginOk = { access_token: string; expires_at: string; user: unknown };
 
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
   response.cookies.set(
     SESSION_COOKIE,
     result.data.access_token,
-    sessionCookieOptions(new Date(result.data.expires_at)),
+    sessionCookieOptions(new Date(result.data.expires_at), isHttps(request)),
   );
   return response;
 }
