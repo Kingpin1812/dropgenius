@@ -9,17 +9,20 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.deps import DbSession, require_roles
+from app.api.deps import DbSession, get_research_connectors, require_roles
 from app.models import Product, SupplierOffer, User
+from app.research.service import ResearchConnectors, _guarded
 from app.schemas.offers import (
     ComparedOfferOut,
     ComparisonOut,
     ComparisonRow,
     ImportRequest,
     ImportResult,
+    LeadsOut,
     OfferCreate,
     OfferOut,
 )
+from app.schemas.research import EvidenceOut
 from app.services import catalog, offers
 from app.services.audit import record_audit
 from app.suppliers.compare import COMPARE_VERSION, OfferFacts, compare_offers
@@ -148,3 +151,32 @@ def prefer(offer_id: uuid.UUID, request: Request, db: DbSession, user: Writer) -
     db.commit()
     db.refresh(offer)
     return OfferOut.model_validate(offer)
+
+
+LEADS_LIMIT = 10
+
+
+@router.get("/products/{product_id}/supplier-leads")
+def supplier_leads(
+    product_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    user: Writer,
+    connectors: Annotated[ResearchConnectors, Depends(get_research_connectors)],
+) -> LeadsOut:
+    """Search the web (your SearXNG) for possible suppliers. Results are links to check,
+    not offers: nothing is stored, and the search source's real status is passed on."""
+    product = _product(db, product_id)
+    settings = request.app.state.settings
+    query = f"{product.name} supplier wholesale"
+    search = connectors.searxng
+    result = _guarded(
+        search.name,
+        lambda: search.search(query, geo=settings.research_default_geo, limit=LEADS_LIMIT),
+    )
+    return LeadsOut(
+        status=result.status,
+        warnings=result.warnings,
+        query=query,
+        leads=[EvidenceOut.model_validate(item, from_attributes=True) for item in result.items],
+    )

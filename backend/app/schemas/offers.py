@@ -16,6 +16,7 @@ from pydantic import (
 )
 
 from app.schemas.catalog import CountryCode, SupplierCreate, SupplierOut
+from app.schemas.research import EvidenceOut
 
 Money = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 Currency = Annotated[str, StringConstraints(pattern=r"^[A-Z]{3}$")]  # ISO 4217
@@ -155,3 +156,12 @@ class ImportResult(BaseModel):
     created: int
     errors: list[RowError]
     preview: list[OfferCreate]
+
+
+class LeadsOut(BaseModel):
+    """Web search results to check by hand. Not offers, and never stored."""
+
+    status: str  # the search source's own status: success / partial / unavailable / error …
+    warnings: list[str]
+    query: str
+    leads: list[EvidenceOut]

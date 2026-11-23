@@ -405,3 +405,69 @@ def test_offer_create_cannot_set_verification(
         },
     )
     assert r.status_code == 422
+
+
+# --- Task 6: supplier leads -----------------------------------------------------------
+
+
+def use_search(client: TestClient, search: Any) -> None:
+    from app.api.deps import get_research_connectors
+    from app.research.service import ResearchConnectors
+    from tests.integration.test_research_api import FakeSearch, trends
+
+    conns = ResearchConnectors(trends=trends(), searxng=search, youtube=FakeSearch("youtube"))
+    client.app.dependency_overrides[get_research_connectors] = lambda: conns  # type: ignore[attr-defined]
+
+
+def test_leads_come_from_search_and_are_not_stored(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    from tests.integration.test_research_api import FakeSearch
+
+    search = FakeSearch("searxng")
+    use_search(api_client, search)
+    r = api_client.get(f"/api/v1/products/{product.id}/supplier-leads", headers=op)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "success"
+    assert body["query"] == "Portable neck fan supplier wholesale"
+    assert search.queries == ["Portable neck fan supplier wholesale"]
+    [lead] = body["leads"]
+    assert lead["url"].startswith("https://searxng.example.com/")
+    assert lead["retrieved_at"]
+    assert offer_count(db_session) == 0
+
+
+def test_leads_report_unavailable_without_error(
+    api_client: TestClient, op: dict[str, str], product: Product
+) -> None:
+    from tests.integration.test_research_api import FakeSearch
+
+    use_search(api_client, FakeSearch("searxng", status="unavailable"))
+    r = api_client.get(f"/api/v1/products/{product.id}/supplier-leads", headers=op)
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["status"], body["leads"]) == ("unavailable", [])
+    assert body["warnings"] == ["searxng unavailable"]
+
+
+def test_leads_survive_a_crashing_search(
+    api_client: TestClient, op: dict[str, str], product: Product
+) -> None:
+    from tests.integration.test_research_api import FakeSearch
+
+    use_search(api_client, FakeSearch("searxng", raises=RuntimeError("boom with secret")))
+    r = api_client.get(f"/api/v1/products/{product.id}/supplier-leads", headers=op)
+    assert r.status_code == 200
+    assert r.json()["status"] == "error"
+    assert "secret" not in r.text
+
+
+def test_viewer_cannot_search_leads(
+    api_client: TestClient, make_user: MakeUser, login: Login, product: Product
+) -> None:
+    make_user(role="viewer", email="v4@example.com")
+    r = api_client.get(
+        f"/api/v1/products/{product.id}/supplier-leads", headers=login("v4@example.com")
+    )
+    assert r.status_code == 403
