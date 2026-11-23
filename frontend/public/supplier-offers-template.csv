@@ -1,0 +1,2 @@
+supplier_name,supplier_website,supplier_country,product_match,unit_price,currency,shipping_cost,moq,delivery_min_days,delivery_max_days,return_policy,rating,rating_count,source_url,quoted_at,notes
+Example Supplier Co,https://supplier.example.com,CN,"USB neck fan, white",120.50,INR,20.00,10,7,15,30 days,4.5,120,https://supplier.example.com/neck-fan,2026-11-23,Example row: replace or delete
