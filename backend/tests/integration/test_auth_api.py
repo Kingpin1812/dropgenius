@@ -1,5 +1,8 @@
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -218,11 +221,51 @@ def test_failed_login_for_unknown_email_does_not_store_email(
 def test_login_busy_returns_503(
     api_client: TestClient, make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def busy(password: str, password_hash: str) -> bool:
+    @contextmanager
+    def busy_slot() -> Iterator[None]:
         raise auth_service.LoginBusy
+        yield
 
-    monkeypatch.setattr(auth_service, "check_password", busy)
+    monkeypatch.setattr(auth_service, "password_slot", busy_slot)
     make_user(email="a@example.com")
     r = api_client.post(LOGIN, json={"email": "a@example.com", "password": GOOD})
     assert r.status_code == 503
     assert r.json() == {"detail": "Login temporarily busy. Try again shortly."}
+
+
+def test_rate_limited_unknown_email_is_not_stored(
+    api_client: TestClient, db_session: Session
+) -> None:
+    # Review finding: the "rate limited" audit row still stored attacker-chosen text.
+    for _ in range(6):
+        api_client.post(LOGIN, json={"email": "made-up-text@example.com", "password": BAD})
+    events = db_session.scalars(select(AuditEvent)).all()
+    assert "auth.login_rate_limited" in [e.action for e in events]
+    assert "made-up-text" not in json.dumps([e.details for e in events])
+
+
+def test_waiting_login_holds_no_database_query(
+    api_client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review finding: a login waiting for a password-check slot held a pooled DB
+    # connection. The slot must be taken before the user lookup.
+    from sqlalchemy import event
+
+    statements: list[str] = []
+
+    def record(state: Any) -> None:
+        statements.append(str(state.statement))
+
+    @contextmanager
+    def busy_slot() -> Iterator[None]:
+        raise auth_service.LoginBusy
+        yield
+
+    monkeypatch.setattr(auth_service, "password_slot", busy_slot)
+    event.listen(db_session, "do_orm_execute", record)
+    try:
+        r = api_client.post(LOGIN, json={"email": "a@example.com", "password": GOOD})
+    finally:
+        event.remove(db_session, "do_orm_execute", record)
+    assert r.status_code == 503
+    assert statements == []

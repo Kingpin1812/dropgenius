@@ -5,6 +5,8 @@ database leak does not leak usable sessions, and logout is a real revocation.
 """
 
 import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
@@ -36,16 +38,25 @@ PASSWORD_CHECK_WAIT_SECONDS = 10.0
 _password_slots = threading.BoundedSemaphore(PASSWORD_CHECK_SLOTS)
 
 
-def check_password(
-    password: str, password_hash: str, *, wait_seconds: float = PASSWORD_CHECK_WAIT_SECONDS
-) -> bool:
-    """verify_password, but at most PASSWORD_CHECK_SLOTS at once. Raises LoginBusy."""
+@contextmanager
+def password_slot(*, wait_seconds: float = PASSWORD_CHECK_WAIT_SECONDS) -> Iterator[None]:
+    """Hold one of PASSWORD_CHECK_SLOTS while looking up and verifying. Raises LoginBusy.
+
+    Taken *before* the user lookup, so a login that is waiting holds no database
+    connection (a flood of waiting logins must not drain the connection pool).
+    """
     if not _password_slots.acquire(timeout=wait_seconds):
         raise LoginBusy
     try:
-        return verify_password(password, password_hash)
+        yield
     finally:
         _password_slots.release()
+
+
+def _account_details(normalized_email: str, *, known: bool) -> dict[str, str]:
+    """Audit details for a refused login. Unknown emails are attacker-chosen text:
+    record that it happened, never the text itself."""
+    return {"email": normalized_email} if known else {"account": "unknown"}
 
 
 def authenticate(
@@ -78,24 +89,25 @@ def authenticate(
         # Audit only the first blocked attempt per window: unauthenticated callers must not
         # be able to grow the audit table without bound by hammering a locked account.
         if attempts == max_attempts + 1:
+            known = db.scalar(select(User.id).where(User.email == normalized)) is not None
             record_audit(
                 db,
                 action="auth.login_rate_limited",
                 actor_user_id=None,
                 request_id=request_id,
-                details={"email": normalized},
+                details=_account_details(normalized, known=known),
             )
             db.commit()
         raise TooManyAttempts
 
-    user = db.scalars(select(User).where(User.email == normalized)).one_or_none()
-    # Always run one argon2 verification so timing does not reveal whether the account exists.
-    password_ok = check_password(
-        password, user.password_hash if user is not None else DUMMY_PASSWORD_HASH
-    )
+    with password_slot():
+        user = db.scalars(select(User).where(User.email == normalized)).one_or_none()
+        # Always run one argon2 check so timing does not reveal whether the account exists.
+        password_ok = verify_password(
+            password, user.password_hash if user is not None else DUMMY_PASSWORD_HASH
+        )
     if user is None or not password_ok or not user.is_active:
-        # Unknown emails are attacker-chosen text: record that it happened, not the text.
-        details = {"email": normalized} if user is not None else {"account": "unknown"}
+        details = _account_details(normalized, known=user is not None)
         record_audit(
             db,
             action="auth.login_failed",
