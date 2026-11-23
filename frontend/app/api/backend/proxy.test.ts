@@ -94,6 +94,22 @@ describe("backend proxy", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("allows a CSV import body up to 240 KiB, but no more", async () => {
+    const id = "0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f";
+    const fetchMock = stubBackend(200, { rows: 1 });
+    const ok = await call("POST", `products/${id}/offers/import`, {
+      origin: ORIGIN,
+      body: JSON.stringify({ csv: "x".repeat(150 * 1024), preview: true }),
+    });
+    expect(ok.status).toBe(200);
+    const tooBig = await call("POST", `products/${id}/offers/import`, {
+      origin: ORIGIN,
+      body: JSON.stringify({ csv: "x".repeat(250 * 1024), preview: true }),
+    });
+    expect(tooBig.status).toBe(413);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("clears cookie on backend 401", async () => {
     stubBackend(401, { detail: "Not authenticated" });
     const res = await call("GET", "auth/me");

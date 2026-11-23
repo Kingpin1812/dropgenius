@@ -16,6 +16,15 @@ describe("isAllowed", () => {
     ["POST", "research/runs"],
     ["POST", `research/candidates/${ID}/shortlist`],
     ["POST", `research/candidates/${ID}/dismiss`],
+    ["GET", `products/${ID}`],
+    ["GET", `products/${ID}/offers`],
+    ["GET", `products/${ID}/comparison`],
+    ["GET", `products/${ID}/supplier-leads`],
+    ["GET", "suppliers"],
+    ["POST", `products/${ID}/offers`],
+    ["POST", `products/${ID}/offers/import`],
+    ["POST", `offers/${ID}/prefer`],
+    ["POST", `suppliers/${ID}/verification`],
   ])("allows %s %s", (method, path) => {
     expect(isAllowed(method, path)).toBe(true);
   });
@@ -32,6 +41,10 @@ describe("isAllowed", () => {
     ["DELETE", "research/runs"],
     ["GET", "research/runs?x=1"],
     ["GET", "/research/runs"],
+    ["POST", "products"],
+    ["POST", "suppliers"],
+    ["GET", `offers/${ID}/prefer`],
+    ["POST", `suppliers/${ID}`],
   ])("refuses %s %s", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);
   });

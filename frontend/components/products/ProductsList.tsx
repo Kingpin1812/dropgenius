@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { ErrorPanel } from "@/components/ui/ErrorPanel";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Time } from "@/components/ui/Time";
@@ -24,7 +26,12 @@ export function ProductsList() {
     <ul className="flex flex-col divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
       {data.map((p) => (
         <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
-          <span className="min-w-0 flex-1 font-medium [overflow-wrap:anywhere]">{p.name}</span>
+          <Link
+            href={`/products/${p.id}`}
+            className="min-w-0 flex-1 font-medium underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+          >
+            {p.name}
+          </Link>
           <StatusBadge status={p.status} />
           <span className="text-sm text-stone-500">
             <Time iso={p.created_at} />

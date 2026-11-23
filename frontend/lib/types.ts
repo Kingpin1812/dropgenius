@@ -61,3 +61,66 @@ export type Product = {
   status: string;
   created_at: string;
 };
+
+export type VerificationStatus = "unverified" | "partially_verified" | "verified";
+
+export type Supplier = {
+  id: string;
+  name: string;
+  website: string | null;
+  country: string | null;
+  verification_status: VerificationStatus;
+  created_at: string;
+};
+
+/** Money values are exact decimal strings from the backend ("1299.50"); null = unknown. */
+export type Offer = {
+  id: string;
+  product_id: string;
+  supplier: Supplier;
+  source: string;
+  product_match: string;
+  unit_price: string | null;
+  currency: string | null;
+  moq: number | null;
+  shipping_cost: string | null;
+  shipping_destination: string | null;
+  delivery_min_days: number | null;
+  delivery_max_days: number | null;
+  return_policy: string | null;
+  rating: string | null;
+  rating_count: number | null;
+  source_url: string | null;
+  quoted_at: string | null;
+  expires_at: string | null;
+  notes: string | null;
+  is_preferred: boolean;
+  created_at: string;
+};
+
+export type ComparedOffer = {
+  offer_id: string;
+  landed_cost: string | null;
+  currency: string | null;
+  rank: number | null;
+  missing: string[];
+  confidence: "low" | "medium" | "high";
+  reasons: string[];
+};
+
+export type Comparison = {
+  version: string;
+  currencies: string[];
+  offers: { offer: Offer; compared: ComparedOffer }[];
+};
+
+export type Leads = { status: string; warnings: string[]; query: string; leads: Evidence[] };
+
+export type RowError = { row: number; field: string | null; message: string };
+
+export type ImportResult = {
+  rows: number;
+  created: number;
+  errors: RowError[];
+  preview: Record<string, unknown>[];
+};

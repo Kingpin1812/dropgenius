@@ -9,6 +9,9 @@ type Context = { params: Promise<{ path: string[] }> };
 type Method = "GET" | "POST";
 
 const MAX_BODY_BYTES = 16 * 1024;
+// CSV import carries a file of up to 200 KiB (as JSON text); still below the backend cap.
+const MAX_IMPORT_BODY_BYTES = 240 * 1024;
+const IMPORT_PATH = /^products\/[0-9a-f-]{36}\/offers\/import$/;
 const FORWARDED_QUERY = ["limit", "offset"] as const;
 
 function reply(data: unknown, status: number): NextResponse {
@@ -28,11 +31,14 @@ function forwardedSearch(request: NextRequest): string {
   return query ? `?${query}` : "";
 }
 
-async function readBody(request: NextRequest): Promise<{ body?: unknown; error?: NextResponse }> {
+async function readBody(
+  request: NextRequest,
+  maxBytes: number,
+): Promise<{ body?: unknown; error?: NextResponse }> {
   const declared = Number(request.headers.get("content-length") ?? 0);
-  if (declared > MAX_BODY_BYTES) return { error: reply({ detail: "Request too large" }, 413) };
+  if (declared > maxBytes) return { error: reply({ detail: "Request too large" }, 413) };
   const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
+  if (new TextEncoder().encode(text).length > maxBytes) {
     return { error: reply({ detail: "Request too large" }, 413) };
   }
   if (!text) return {};
@@ -56,7 +62,7 @@ async function proxy(request: NextRequest, context: Context, method: Method) {
 
   let body: unknown;
   if (method === "POST") {
-    const read = await readBody(request);
+    const read = await readBody(request, IMPORT_PATH.test(joined) ? MAX_IMPORT_BODY_BYTES : MAX_BODY_BYTES);
     if (read.error) return read.error;
     body = read.body;
   }
