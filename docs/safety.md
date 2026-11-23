@@ -1,6 +1,6 @@
 # DropGenius AI — Safety & Risk Mitigation Guide
 
-**Status:** Living document. Describes the code as of Phase 3a plus the 2026-11 security hardening. Forward-looking items are marked **🔜 Planned (Phase N)**; everything marked **✅** exists in the code today and is covered by tests.
+**Status:** Living document. Describes the code as of Phase 3a plus the 2026-11 security hardening. Forward-looking items are marked **🔜 Planned (Phase N)**; everything marked **✅** exists in the code or configuration today (code controls are covered by automated tests; configuration items such as port binding and pinned images are checked by hand).
 **Cross-References:** [`docs/threat-model.md`](threat-model.md), [`docs/architecture.md`](architecture.md), [`CLAUDE.md`](../CLAUDE.md), and [`PRD.md`](../PRD.md).
 
 > **Rule for editing this file:** only mark a control ✅ when the code does it today. A safety document that overstates protection is itself a risk: people stop checking.
@@ -88,7 +88,7 @@ External Web / User Input
 
 ### 4.3 Financial & Operational Protection
 * ✅ **Safe Defaults:** `DRY_RUN=true` and `EXTERNAL_WRITES_ENABLED=false` are the defaults. *Note:* no feature writes to an outside service yet, so these flags do not gate anything today. They will gate the first write paths (🔜 Phases 6–7).
-* ✅ **Emergency Kill Switch:** `AGENTS_ENABLED=false` makes the AI endpoints and **new research runs** refuse with HTTP 503 ("AI features are disabled"), and a research run that was queued earlier fails before it touches any source. The setting is read **at startup**: after changing `.env` you must **restart the API server** (see §5).
+* ✅ **Emergency Kill Switch:** `AGENTS_ENABLED=false` makes the AI endpoints and **new research runs** refuse with HTTP 503 ("AI features are disabled"), The setting is read **at startup**: after changing `.env` you must **restart the API server** (see §5). The restart also ends any run in progress; it then shows as "Interrupted (server restarted)".
 * 🔜 **Payload-Bound Human Approval (Phase 6):** Consequential actions will wait in a LangGraph interrupt. Approval will be recorded (who, what, when) and bound to a hash of the exact action payload; any change to the payload invalidates the approval.
 * 🔜 **Idempotency Keys (Phase 6–7):** Every external write will carry a unique idempotency key to prevent duplicate orders or charges.
 * ✅ **Single Active Research Run:** Only one research run may be active at a time (HTTP 409 otherwise), which bounds quota use (e.g., the YouTube daily quota).
@@ -99,18 +99,20 @@ External Web / User Input
 * ✅ **Mass Assignment Protection:** Every request schema uses `extra="forbid"`; unknown fields such as `role` or `verification_status` are rejected with HTTP 422.
 * ✅ **Brute-Force Rate Limiting:**
   * **Per account:** 5 login attempts within 15 minutes (any attempts, not only consecutive failures; a successful login resets the count). The 6th attempt gets HTTP 429, even with the right password.
-  * **Per client address:** 20 login attempts per 15 minutes across all emails (`LOGIN_MAX_ATTEMPTS_PER_IP`).
+  * **Per client address:** 20 login attempts per 15 minutes across all emails, successful ones included (`LOGIN_MAX_ATTEMPTS_PER_IP`).
+    *Limits:* the address is the one the server sees. On this PC every login comes from `127.0.0.1`, so the limit is shared by everyone using the machine. Behind a future reverse proxy or a server-side web app, all users would share one address; this must be revisited before deployment (🔜 Phase 11).
   * The limiter **fails closed** (HTTP 503) if Redis is unavailable.
 * ✅ **Login Resource Cap:** At most 2 password checks run at once (each argon2 check uses about 64 MB of memory); further logins wait up to 10 seconds, then get HTTP 503.
-* ✅ **Audit Without Attacker Text:** Failed logins for unknown accounts are audited as `{"account": "unknown"}`; the typed email is not stored.
+* ✅ **Audit Without Attacker Text:** Failed and rate-limited logins for unknown accounts are audited as `{"account": "unknown"}`; the typed email is not stored.
+* ✅ **Login Waits Hold No Database Connection:** a login waiting for a password-check slot has not touched the database yet, so a flood of logins cannot drain the connection pool.
 * ✅ **Request Body Cap:** Request bodies over 256 KiB are rejected with HTTP 413 (also for chunked uploads that send no length).
-* ✅ **Security Headers:** Every response sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`; API responses add `Cache-Control: no-store`.
+* ✅ **Security Headers:** Every normal response (all except unhandled server errors, HTTP 500) sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: no-referrer`; API responses add `Cache-Control: no-store`.
 
 ### 4.5 Secrets, Privacy & Observability
 * ✅ **Type-Level Secret Masking:** Secret settings (database URL, API keys, Langfuse keys) use Pydantic's `SecretStr`, so they show as `**********` in logs and `repr()`.
 * ✅ **Keys Out of URLs:** The YouTube key is sent in the `X-Goog-Api-Key` header, never in the URL, and that request does not follow redirects. The HTTP libraries' own request logging is held at WARNING so URLs are not logged.
 * ✅ **Sanitized Errors:** Outbound connectors return fixed error messages, never raw exception text (`str(exc)`). Database errors do not include query values (`hide_parameters=True`). Validation errors (422) never echo the submitted values.
-* ✅ **Telemetry Scrubbing (best effort):** Before traces are exported to Langfuse Cloud, an export hook redacts bearer tokens, Langfuse/OpenAI-style and Google API keys, values of secret-named fields (`password`, `api_key`, `token`, …), inline `password: …`-style text, email addresses (including non-English ones), and phone-like numbers (10–15 digits). *Limits:* names, street addresses, and other personal data are **not** detected. Do not paste personal data into AI features.
+* ✅ **Telemetry Scrubbing (best effort):** Before traces are exported to Langfuse Cloud, an export hook redacts bearer tokens, Langfuse/OpenAI-style and Google API keys, values of secret-named fields (`password`, `api_key`, `token`, …), inline `password: …` and quoted `"password": "…"` text, `Basic` auth values, email addresses (including non-English ones), and phone-like numbers (10 or more digits, optionally with `+` country code and spaces or dashes). IDs and timestamps are left intact so runs still match their traces. *Limits:* names, street addresses, sentences like "my password is …", and other personal data are **not** detected; any free-standing 10+ digit number (e.g., a Unix timestamp) is masked. Do not paste personal data into AI features.
 * ✅ **Health Check Sanitization:** `/ready` reports only `ok` or an error class name (e.g., `error: OperationalError`), never connection strings.
 * ✅ **API Docs Hidden in Production:** `/docs`, `/redoc`, and `/openapi.json` are disabled when `APP_ENV=production`.
 
@@ -140,7 +142,7 @@ External Web / User Input
 
 If an agent behaves abnormally, a quota burns unexpectedly, or external service errors escalate, follow these steps in order. Run commands in **Windows PowerShell** from the project folder (`C:\Users\ASUS\Desktop\ai drop shipping agent`).
 
-**Step 1. Stop the API server.** Click the PowerShell window that runs `uvicorn` and press **Ctrl+C**. This stops the API and any research run in progress (it will show as "Interrupted").
+**Step 1. Stop the API server.** Click the PowerShell window that runs `uvicorn` and press **Ctrl+C**. If the window then says *"Waiting for background tasks to complete. (CTRL+C to force quit)"*, a research run is still going: press **Ctrl+C again** to stop it now. The run will show as "Interrupted".
 
 **Step 2. Turn the kill switch on.** Open `.env` in a text editor (not in PowerShell) and set these lines:
 
@@ -205,4 +207,5 @@ Before promoting any feature or running live agents:
 
 | Date | Change |
 |---|---|
+| 2026-11-23 | Fresh-review fixes: phone masking no longer touches IDs/timestamps; rate-limited unknown emails not stored; login waits hold no DB connection; Ctrl+C twice for a running research run; caveats for the per-address limit and 500 responses. |
 | 2026-11-23 | Security review against the code. Corrected: kill switch (now also stops research; restart required), approval/idempotency/margin/caching/pre-action checks marked 🔜 planned, rate limit is "any 5 attempts" plus a per-address limit, masking scope and its limits, production guard scope, boundary tag format, keep-alive is a start-command flag, incident steps replaced (the old ones killed every Python process and lacked a restart). Added: login resource cap, body size cap, security headers, header-based YouTube key, docs hidden in production, pinned images. |

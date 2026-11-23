@@ -169,4 +169,6 @@ def test_http_libraries_do_not_log_urls_at_info() -> None:
     import app.research.http  # noqa: F401 - importing it pins the loggers
 
     for name in ("httpx", "httpcore"):
-        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING, name
+        # The logger's own level, not the inherited one: the root logger is WARNING by
+        # default, so an inherited check would pass even without the pin.
+        assert logging.getLogger(name).level == logging.WARNING, name

@@ -99,7 +99,7 @@ Tests: `tests/unit/test_research_*.py`, `test_trend_candidates.py`, `tests/integ
 Audit of Phases 0–3a plus `docs/safety.md`. Plan: `docs/superpowers/plans/2026-11-21-security-hardening.md`.
 
 - **T21 extended:** `AGENTS_ENABLED=false` also refuses new research runs (503) and fails queued ones before any source is called.
-- **T17, T19, T23** strengthened as described in the table.
+- **T17, T19, T23** strengthened as described in the table. Known limits: the per-address login limit keys on the address the server sees (shared on localhost or behind a proxy: revisit in Phase 11); 500 responses carry no security headers; `Cache-Control: no-store` keys on the `/api/` path (revisit if the app is ever mounted under a prefix).
 - **New:** request bodies over 256 KiB → 413 (chunked uploads counted too); security headers (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on `/api/`); `/docs` and `/openapi.json` off in production; SQL errors hide bound parameters; GET routes never write; Docker images pinned by digest; CA export skips distrusted/expired roots.
 
 Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions in `test_tracing.py`, `test_research_youtube.py`, `tests/integration/test_auth_api.py`, `test_research_api.py`.

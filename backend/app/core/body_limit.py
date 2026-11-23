@@ -6,8 +6,11 @@ are counted as they arrive, so a lying or missing header cannot get past the cap
 """
 
 import json
+import logging
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+logger = logging.getLogger(__name__)
 
 MAX_BODY_BYTES = 256 * 1024
 _DETAIL = json.dumps({"detail": "Request body too large"}).encode()
@@ -77,6 +80,8 @@ class BodySizeLimitMiddleware:
 
         try:
             await self.app(scope, limited_receive, tracking_send)
-        except Exception:
+        except Exception as exc:
             if not rejected:
                 raise  # a real error: let the normal handlers see it
+            # Expected after a 413 (the app sees a disconnect); logged in case it is not.
+            logger.debug("Error after oversized body was refused (%s)", type(exc).__name__)

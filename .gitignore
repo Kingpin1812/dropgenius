@@ -30,3 +30,6 @@ infra/certs/
 *.log
 *.sql
 *.dump
+# ...but keep SQL that belongs to the project (e.g. database init scripts)
+!infra/**/*.sql
+!backend/migrations/**/*.sql
