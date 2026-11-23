@@ -41,8 +41,8 @@ def ok(req: httpx.Request) -> httpx.Response:
         "type": "video",
         "regionCode": "IN",
         "maxResults": "5",
-        "key": KEY,
     }
+    assert req.headers["X-Goog-Api-Key"] == KEY
     return httpx.Response(
         200, json={"kind": "youtube#searchListResponse", "items": [video("abc123")]}
     )
@@ -131,3 +131,42 @@ def test_malformed_payloads_are_errors_or_skipped_not_exceptions() -> None:
     assert [(i.url, i.snippet, i.metrics) for i in r.items] == [
         ("https://www.youtube.com/watch?v=ok2", None, {})
     ]
+
+
+# --- security hardening S8: the key never travels in the URL --------------------------
+
+
+def test_key_sent_as_header_not_in_url() -> None:
+    seen: list[httpx.Request] = []
+
+    def spy(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return ok(req)
+
+    connector(spy).search("neck fan", geo="IN", limit=5)
+    [req] = seen
+    assert KEY not in str(req.url)
+    assert req.headers["X-Goog-Api-Key"] == KEY
+
+
+def test_redirect_is_not_followed_with_the_key() -> None:
+    hosts: list[str] = []
+
+    def redirect(req: httpx.Request) -> httpx.Response:
+        hosts.append(req.url.host)
+        return httpx.Response(302, headers={"Location": "https://evil.example.com/steal"})
+
+    # The shared production client follows redirects; this request must not.
+    client = httpx.Client(transport=httpx.MockTransport(redirect), follow_redirects=True)
+    result = YouTubeConnector(client, api_key=SecretStr(KEY)).search("neck fan", geo="IN", limit=5)
+    assert hosts == ["www.googleapis.com"]
+    assert result.status == "error"
+
+
+def test_http_libraries_do_not_log_urls_at_info() -> None:
+    import logging
+
+    import app.research.http  # noqa: F401 - importing it pins the loggers
+
+    for name in ("httpx", "httpcore"):
+        assert logging.getLogger(name).getEffectiveLevel() >= logging.WARNING, name

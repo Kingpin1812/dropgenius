@@ -1,8 +1,9 @@
 """YouTube Data API v3 search (optional; needs YOUTUBE_API_KEY).
 
-Without a key it reports "not_configured" and makes no request. The key travels as a
-query parameter, so httpx error strings would contain it: messages here are fixed text
-only, never `str(exc)`.
+Without a key it reports "not_configured" and makes no request. The key travels in the
+`X-Goog-Api-Key` header, never in the URL (URLs end up in logs and error strings), and
+redirects are not followed so the header cannot be carried to another host. Messages
+here are still fixed text only, never `str(exc)`.
 """
 
 from datetime import UTC, datetime
@@ -58,8 +59,9 @@ class YouTubeConnector:
                     "type": "video",
                     "regionCode": geo,
                     "maxResults": str(min(limit, MAX_RESULTS)),
-                    "key": self._key.get_secret_value(),
                 },
+                headers={"X-Goog-Api-Key": self._key.get_secret_value()},
+                follow_redirects=False,
             )
         except httpx.TimeoutException:
             return self._fail("unavailable", "YouTube API did not answer in time")
