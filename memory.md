@@ -84,6 +84,17 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is half 
 
 **Keys so far:** `YOUTUBE_API_KEY` ✅ added and working. `SEARXNG_SECRET` ✅ generated. Langfuse ✅. Phase 3b needs no new keys.
 
+### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
+
+- The owner asked for the "best Apple-app-style UI" once **all phases (0–11) are finished**. Not before; the functional phases come first.
+- Use the installed design skills in `.claude/skills/`:
+  - `apple-design` (main);
+  - `emil-design-eng`, `animate`, `choreograph`, `review-animations`, `break-ui`, `mobile-native`.
+- Scope:
+  - Restyle every dashboard page: typography, spacing, materials and depth, motion with reduced-motion support.
+  - Keep behaviour and tests green. Don't weaken the security rules: text-only rendering, no token in JS.
+- Plan it like a phase: writing-plans, then TDD for any behaviour change, then a visual check in the browser.
+
 ### Deferred minor items (known, accepted for now)
 
 - Phase 0:
