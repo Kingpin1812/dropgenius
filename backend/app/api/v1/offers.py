@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import DbSession, require_roles
-from app.models import Product, User
+from app.models import Product, SupplierOffer, User
 from app.schemas.offers import (
     ComparedOfferOut,
     ComparisonOut,
@@ -135,3 +135,16 @@ def import_offers(
     )
     db.commit()
     return ImportResult(rows=len(parsed), created=len(parsed), errors=[], preview=[])
+
+
+@router.post("/offers/{offer_id}/prefer")
+def prefer(offer_id: uuid.UUID, request: Request, db: DbSession, user: Writer) -> OfferOut:
+    """Mark this offer as the product's preferred one (any earlier choice is cleared).
+    Nothing is ordered or paid: this is a note for the next steps."""
+    offer = db.get(SupplierOffer, offer_id)
+    if offer is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Offer not found")
+    offers.prefer_offer(db, offer, actor=user, request_id=_request_id(request))
+    db.commit()
+    db.refresh(offer)
+    return OfferOut.model_validate(offer)

@@ -4,7 +4,7 @@ transaction. Verification status is never touched here (FR-03)."""
 import uuid
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.models import Product, Supplier, SupplierOffer, User
@@ -89,3 +89,48 @@ def list_offers(db: Session, product_id: uuid.UUID) -> list[SupplierOffer]:
             .order_by(SupplierOffer.created_at, SupplierOffer.id)
         )
     )
+
+
+def _clear_other_preferred(db: Session, offer: SupplierOffer) -> uuid.UUID | None:
+    """Unset the flag on the product's other offers; return the one that had it."""
+    previous = db.scalars(
+        select(SupplierOffer.id).where(
+            SupplierOffer.product_id == offer.product_id,
+            SupplierOffer.is_preferred,
+            SupplierOffer.id != offer.id,
+        )
+    ).first()
+    db.execute(
+        update(SupplierOffer)
+        .where(SupplierOffer.product_id == offer.product_id, SupplierOffer.id != offer.id)
+        .values(is_preferred=False)
+        .execution_options(synchronize_session=False)
+    )
+    return previous
+
+
+def prefer_offer(
+    db: Session, offer: SupplierOffer, *, actor: User, request_id: str | None
+) -> SupplierOffer:
+    """Make this the product's preferred offer (caller commits).
+
+    The product row is locked first, so two people choosing different offers at the same
+    moment are served one after the other: the later choice wins, nobody gets an error,
+    and the partial unique index guarantees at most one preferred offer.
+    """
+    # Without this lock, two requests each clear the *other* offer's row first, then each
+    # wait for the row the other holds: a deadlock, and one user gets an error.
+    db.execute(select(Product.id).where(Product.id == offer.product_id).with_for_update())
+    previous = _clear_other_preferred(db, offer)
+    offer.is_preferred = True
+    db.flush()
+    record_audit(
+        db,
+        action="offer.preferred",
+        actor_user_id=actor.id,
+        request_id=request_id,
+        entity_type="supplier_offer",
+        entity_id=str(offer.id),
+        details={"previous_offer_id": str(previous) if previous else None},
+    )
+    return offer

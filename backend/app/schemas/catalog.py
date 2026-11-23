@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     BaseModel,
@@ -72,3 +72,13 @@ class SupplierOut(BaseModel):
     country: str | None
     verification_status: str
     created_at: datetime
+
+
+class VerificationChange(BaseModel):
+    """Admin decision on a supplier. The reason is kept in the audit log (FR-03: verified
+    needs defined evidence, e.g. provider identity data, direct contact, a sample order)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["unverified", "partially_verified", "verified"]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]

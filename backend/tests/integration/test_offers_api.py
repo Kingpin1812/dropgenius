@@ -288,3 +288,120 @@ def test_viewer_cannot_import(
     make_user(role="viewer", email="v2@example.com")
     r = api_client.post(import_url(product), headers=login("v2@example.com"), json={"csv": CSV_OK})
     assert r.status_code == 403
+
+
+# --- Task 5: preferred offer and admin verification ---------------------------------
+
+
+def test_prefer_moves_the_flag_and_audits(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    first = post_offer(api_client, op, product)
+    second = post_offer(api_client, op, product, product_match="Bladeless neck fan")
+    assert api_client.post(f"/api/v1/offers/{first['id']}/prefer", headers=op).status_code == 200
+    r = api_client.post(f"/api/v1/offers/{second['id']}/prefer", headers=op)
+    assert r.status_code == 200
+    assert r.json()["is_preferred"] is True
+    flags = {
+        o["id"]: o["is_preferred"] for o in api_client.get(offers_url(product), headers=op).json()
+    }
+    assert flags == {first["id"]: False, second["id"]: True}
+    events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "offer.preferred").order_by(AuditEvent.id)
+    ).all()
+    details = [e.details for e in events]
+    assert {"previous_offer_id": None} in details
+    assert {"previous_offer_id": first["id"]} in details
+
+
+def test_prefer_unknown_offer_404_and_viewer_403(
+    api_client: TestClient, op: dict[str, str], make_user: MakeUser, login: Login, product: Product
+) -> None:
+    assert api_client.post(f"/api/v1/offers/{uuid.uuid4()}/prefer", headers=op).status_code == 404
+    offer = post_offer(api_client, op, product)
+    make_user(role="viewer", email="v3@example.com")
+    r = api_client.post(f"/api/v1/offers/{offer['id']}/prefer", headers=login("v3@example.com"))
+    assert r.status_code == 403
+
+
+def verify_url(supplier_id: str) -> str:
+    return f"/api/v1/suppliers/{supplier_id}/verification"
+
+
+def test_operator_cannot_verify_403(
+    api_client: TestClient, op: dict[str, str], product: Product
+) -> None:
+    offer = post_offer(api_client, op, product)
+    r = api_client.post(
+        verify_url(offer["supplier"]["id"]),
+        headers=op,
+        json={"status": "verified", "reason": "Sample order checked"},
+    )
+    assert r.status_code == 403
+
+
+def test_admin_verifies_with_reason_and_audit(
+    api_client: TestClient,
+    op: dict[str, str],
+    make_user: MakeUser,
+    login: Login,
+    product: Product,
+    db_session: Session,
+) -> None:
+    offer = post_offer(api_client, op, product)
+    make_user(role="admin", email="boss@example.com")
+    admin = login("boss@example.com")
+    r = api_client.post(
+        verify_url(offer["supplier"]["id"]),
+        headers=admin,
+        json={"status": "verified", "reason": "Sample order received and checked"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["verification_status"] == "verified"
+    event = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "supplier.verification_changed")
+    ).one()
+    assert event.entity_id == offer["supplier"]["id"]
+    assert event.details == {
+        "old": "unverified",
+        "new": "verified",
+        "reason": "Sample order received and checked",
+    }
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"status": "verified"},
+        {"status": "verified", "reason": "ok"},
+        {"status": "trusted", "reason": "Looks fine to me"},
+    ],
+)
+def test_verification_needs_valid_status_and_reason_422(
+    api_client: TestClient,
+    op: dict[str, str],
+    make_user: MakeUser,
+    login: Login,
+    product: Product,
+    body: dict[str, str],
+) -> None:
+    offer = post_offer(api_client, op, product)
+    make_user(role="admin", email="boss2@example.com")
+    r = api_client.post(
+        verify_url(offer["supplier"]["id"]), headers=login("boss2@example.com"), json=body
+    )
+    assert r.status_code == 422
+
+
+def test_offer_create_cannot_set_verification(
+    api_client: TestClient, op: dict[str, str], product: Product
+) -> None:
+    r = api_client.post(
+        offers_url(product),
+        headers=op,
+        json={
+            "supplier": {"name": "Sneaky Co", "verification_status": "verified"},
+            "product_match": "Neck fan",
+        },
+    )
+    assert r.status_code == 422
