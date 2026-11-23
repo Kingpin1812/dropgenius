@@ -456,3 +456,88 @@ def test_heartbeat_moves_updated_at_each_step(
     assert len(beats) == 3  # after topic selection + after each of 2 candidates
     assert beats == sorted(beats)
     assert beats[-1] > beats[0]
+
+
+# --- security hardening S1: the AGENTS_ENABLED kill switch also covers research -----
+
+DISABLED = "AI features are disabled (AGENTS_ENABLED=false)"
+
+
+def _disable_agents(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    state = client.app.state  # type: ignore[attr-defined]
+    monkeypatch.setattr(
+        state, "settings", state.settings.model_copy(update={"agents_enabled": False})
+    )
+
+
+def test_kill_switch_blocks_new_research_runs(
+    research: Setup, op: dict[str, str], db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    searx = FakeSearch("searxng")
+    client = research(
+        connectors=ResearchConnectors(
+            trends=trends(NECK_FAN_TOPIC), searxng=searx, youtube=FakeSearch("youtube")
+        ),
+        provider=FakeProvider(LLM_OUT),
+    )
+    _disable_agents(client, monkeypatch)
+    r = client.post(RUNS, headers=op, json={"use_trends": False, "manual_topics": ["Yoga Mat"]})
+    assert r.status_code == 503
+    assert r.json()["detail"] == DISABLED
+    assert db_session.scalars(select(ResearchRun)).all() == []
+    assert searx.queries == []
+
+
+def test_kill_switch_stops_research_before_sources(
+    research: Setup, op: dict[str, str], db_session: Session
+) -> None:
+    # A run queued while enabled must not touch any source once the switch is off.
+    from app.core.config import Settings
+    from app.observability.tracing import TracingState
+    from app.research import service
+
+    trends_src = trends(NECK_FAN_TOPIC)
+    calls: list[str] = []
+    real_fetch = trends_src.fetch_topics
+
+    def spy_fetch(*, geo: str, limit: int) -> ConnectorResult:
+        calls.append("trends")
+        return real_fetch(geo=geo, limit=limit)
+
+    trends_src.fetch_topics = spy_fetch  # type: ignore[method-assign]
+    searx, yt = FakeSearch("searxng"), FakeSearch("youtube")
+    llm = FakeProvider(LLM_OUT)
+    run = ResearchRun(status="queued", params={"use_trends": True, "manual_topics": ["Yoga Mat"]})
+    db_session.add(run)
+    db_session.flush()
+
+    service.execute_run(
+        run.id,
+        session_scope=lambda: nullcontext(db_session),
+        connectors=ResearchConnectors(trends=trends_src, searxng=searx, youtube=yt),
+        provider=llm,
+        tracing=TracingState(False, None),
+        settings=Settings(_env_file=None, app_env="test", agents_enabled=False),  # type: ignore[call-arg]
+        user_id="test",
+        request_id=None,
+    )
+    db_session.refresh(run)
+    assert (run.status, run.error) == ("failed", DISABLED)
+    assert calls == [] and searx.queries == [] and yt.queries == [] and llm.calls == 0
+
+
+def test_reading_runs_does_not_write(
+    research: Setup, op: dict[str, str], db_session: Session
+) -> None:
+    # S7: a GET only *shows* a run from an earlier server process as interrupted; the
+    # stored row is fixed by the next POST /runs, never by someone reading.
+    old = ResearchRun(status="running", params={}, executor_id="previous-boot")
+    db_session.add(old)
+    db_session.flush()
+    client = research()
+    body = client.get(f"{RUNS}/{old.id}", headers=op).json()
+    listed = {r["id"]: r for r in client.get(RUNS, headers=op).json()}
+    assert (body["status"], body["error"]) == ("failed", INTERRUPTED)
+    assert listed[str(old.id)]["status"] == "failed"
+    db_session.refresh(old)
+    assert (old.status, old.error, old.finished_at) == ("running", None, None)

@@ -34,7 +34,15 @@ def login(
             limiter=limiter,
             max_attempts=settings.login_max_attempts,
             request_id=_request_id(request),
+            client_ip=request.client.host if request.client else "unknown",  # never skip the limit
+            max_ip_attempts=settings.login_max_attempts_per_ip,
         )
+    except auth_service.LoginBusy:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Login temporarily busy. Try again shortly.",
+            headers={"Retry-After": "5"},
+        ) from None
     except auth_service.TooManyAttempts:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

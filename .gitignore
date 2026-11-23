@@ -21,3 +21,15 @@ node_modules/
 
 # Machine-specific CA bundle exported from Windows (scripts/export-ca-bundle.ps1)
 infra/certs/
+
+# Keys, certificates, logs, and database dumps can hold secrets or personal data
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.sql
+*.dump
+# ...but keep SQL that belongs to the project (e.g. database init scripts)
+!infra/**/*.sql
+!backend/migrations/**/*.sql

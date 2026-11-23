@@ -42,14 +42,14 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T14 | Vulnerable or drifting dependencies | `backend/requirements-lock.txt` applied as pip constraints (`-c`) in CI and in README setup; dependency scanning before production | 0 (lock), 11 |
 | T15 | User enumeration via login responses or timing | Identical 401 body for unknown email / wrong password / inactive user; one argon2 verify always runs (dummy hash for unknown emails) | 1 |
 | T16 | Session theft or reuse | Tokens are random 256-bit strings; only SHA-256 is stored; 8 h expiry; logout and deactivation revoke immediately (checked server-side every request) | 1 |
-| T17 | Brute-force password guessing | 5 failures per email per 15 min → 429 even for the right password; limiter outage fails closed (503); passwords 12–128 chars, argon2id; only the first blocked attempt per window is audited (no unbounded audit growth). **Trade-off:** anyone who knows an email can keep that account locked out by sending 6 bad logins every 15 min; a per-IP limit is planned for a later phase | 1 |
+| T17 | Brute-force password guessing | 5 failures per email per 15 min → 429 even for the right password; limiter outage fails closed (503); passwords 12–128 chars, argon2id; only the first blocked attempt per window is audited (no unbounded audit growth). Hardening (2026-11): 20 attempts per client address per window across all emails; at most 2 concurrent argon2 checks (503 when saturated); unknown-account failures audited without the email. **Trade-off:** anyone who knows an email can still keep that account locked out by sending 6 bad logins every 15 min (now from several addresses) | 1 |
 | T18 | Privilege escalation through request payloads | `extra="forbid"` on every request model; role only settable by an admin; `status` / `verification_status` never accepted from clients | 1 |
-| T19 | Trace data leaves the machine (Langfuse Cloud) | Export-time masking (emails, keys, bearer tokens, secret-named JSON fields); root span input is a summary, not the pasted text; `user_id` is a UUID; tracing is off unless both keys are set; tests never export | 2 |
+| T19 | Trace data leaves the machine (Langfuse Cloud) | Export-time masking (emails incl. non-English, OpenAI/Langfuse/Google keys, bearer tokens, inline `password: x`, 10–15-digit phone numbers, secret-named JSON fields; bounded regexes, no ReDoS). Names and street addresses are *not* detected; root span input is a summary, not the pasted text; `user_id` is a UUID; tracing is off unless both keys are set; tests never export | 2 |
 | T20 | TLS interception by antivirus / proxy breaks or weakens HTTPS | Verify against the OS trust store (`truststore`); verification is never disabled; `TLS_USE_SYSTEM_TRUST_STORE` switch | 2 |
 | T21 | Runaway or abusive model use (slow CPU, long prompts) | Concurrency cap 1 (429 when busy), 120 s timeout, input cap (15,000 chars pasted / 20,000 prompt), 1,024 output tokens, model allowlist, `AGENTS_ENABLED` kill switch; only admin/operator can call AI | 2 |
 
 | T22 | Hostile research content (injected instructions in trend titles/news/search results, `javascript:` links, huge snippets, XML bombs) | `defusedxml` parsing; http(s)-only URLs ≤1000 chars; titles/snippets cleaned and truncated; topics sent only inside a random-boundary data block; product names must appear in the topic text outside injected sentences | 3a |
-| T23 | API keys leaking through URLs (YouTube key is a query parameter; httpx error strings include the URL) | Connector warnings are fixed text, never `str(exc)`; key is `SecretStr`; tests prove the key is absent from results, run records and API responses | 3a |
+| T23 | API keys leaking through URLs | YouTube key sent in the `X-Goog-Api-Key` header (not the URL), redirects not followed for that call, httpx/httpcore loggers pinned at WARNING; connector warnings are fixed text, never `str(exc)`; key is `SecretStr`; tests prove the key is absent from results, run records and API responses | 3a |
 | T24 | Research abuse / runaway cost (many runs, many outbound calls, quota burn) | One run at a time (409); `max_topics` ≤20, `max_candidates` ≤10, ≤5 results per source per candidate; 1 Trends call per run; only admin/operator can start runs | 3a |
 
 ## Already enforced in Phase 0
@@ -94,12 +94,24 @@ Tests cover each item: `tests/unit/test_guardrails.py`, `test_llm_provider.py`, 
 
 Tests: `tests/unit/test_research_*.py`, `test_trend_candidates.py`, `tests/integration/test_research_api.py`, `test_research_models.py`.
 
+## Security hardening (2026-11-23)
+
+Audit of Phases 0–3a plus `docs/safety.md`. Plan: `docs/superpowers/plans/2026-11-21-security-hardening.md`.
+
+- **T21 extended:** `AGENTS_ENABLED=false` also refuses new research runs (503) and fails queued ones before any source is called.
+- **T17, T19, T23** strengthened as described in the table. Known limits: the per-address login limit keys on the address the server sees (shared on localhost or behind a proxy: revisit in Phase 11); 500 responses carry no security headers; `Cache-Control: no-store` keys on the `/api/` path (revisit if the app is ever mounted under a prefix).
+- **New:** request bodies over 256 KiB → 413 (chunked uploads counted too); security headers (`nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on `/api/`); `/docs` and `/openapi.json` off in production; SQL errors hide bound parameters; GET routes never write; Docker images pinned by digest; CA export skips distrusted/expired roots.
+
+Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions in `test_tracing.py`, `test_research_youtube.py`, `tests/integration/test_auth_api.py`, `test_research_api.py`.
+
 ## Not yet addressed (by design: later phases)
 
+- Redis password (local-only bind today), `pip-audit` in CI, outbound response size caps, session-table purge: Phase 10–11.
+- Simultaneous double "start run"/"shortlist" race: Phase 3b.
 - A general API rate limit (non-login).
 - CORS and HTTPS.
 - Password reset/change and account deactivation endpoints.
-- LLM guardrails and the approval workflow.
-- Langfuse redaction and backups.
+- The approval workflow (Phase 6).
+- Backups (Phase 11).
 
 Don't expose this server beyond your own machine until HTTPS and the deployment review are done.

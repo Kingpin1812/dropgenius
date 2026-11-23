@@ -1,5 +1,6 @@
 """HTTP client and sanitising helpers for research connectors."""
 
+import logging
 from urllib.parse import urlsplit
 
 import httpx
@@ -9,6 +10,10 @@ from app.guardrails.untrusted import sanitize_untrusted
 
 USER_AGENT = "DropGeniusResearch/0.1"
 MAX_URL_CHARS = 1000
+
+# At INFO, httpx logs every request URL. Keep it quiet even if app logging is turned up.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
 
 
 def make_http_client(settings: Settings) -> httpx.Client:

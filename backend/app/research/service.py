@@ -50,10 +50,15 @@ _SEVERITY: dict[str, int] = {
 
 
 INTERRUPTED = "Interrupted (server restarted)"
+AGENTS_DISABLED = "AI features are disabled (AGENTS_ENABLED=false)"
 
 
 class RunConflict(Exception):
     pass
+
+
+class AgentsDisabled(Exception):
+    """The AGENTS_ENABLED kill switch is off: research must not call any source."""
 
 
 class CandidateAlreadyShortlisted(Exception):
@@ -79,6 +84,13 @@ class ResearchConnectors:
 
 
 # --- starting a run ----------------------------------------------------------------
+
+
+def is_interrupted(run: ResearchRun, *, boot_id: str) -> bool:
+    """Still marked active, but owned by an earlier server process (so nothing runs it)."""
+    return (
+        run.status in ACTIVE_STATUSES and run.executor_id is not None and run.executor_id != boot_id
+    )
 
 
 def recover_interrupted_runs(db: Session, *, boot_id: str) -> int:
@@ -110,7 +122,12 @@ def start_run(
     request_id: str | None,
     boot_id: str,
 ) -> ResearchRun:
-    """Create a queued run (caller commits). Raises RunConflict while another is active."""
+    """Create a queued run (caller commits).
+
+    Raises AgentsDisabled when the kill switch is off, RunConflict while another is active.
+    """
+    if not settings.agents_enabled:
+        raise AgentsDisabled
     recover_interrupted_runs(db, boot_id=boot_id)
     fresh_after = datetime.now(UTC) - timedelta(minutes=settings.research_run_timeout_minutes)
     active = db.scalars(
@@ -220,6 +237,9 @@ def _execute(
     user_id: str,
     request_id: str | None,
 ) -> None:
+    if not settings.agents_enabled:  # a run queued before the switch was turned off
+        _finish(db, run, "failed", error=AGENTS_DISABLED)
+        return
     params = ResearchRunCreate.model_validate(run.params)
     geo = params.geo or settings.research_default_geo
     run.status = "running"

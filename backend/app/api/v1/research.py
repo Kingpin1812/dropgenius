@@ -16,6 +16,9 @@ from app.api.deps import (
 from app.llm.provider import LLMProvider
 from app.models import CandidateEvidence, ProductCandidate, ResearchRun, User
 from app.research.service import (
+    AGENTS_DISABLED,
+    INTERRUPTED,
+    AgentsDisabled,
     CandidateAlreadyShortlisted,
     ResearchConnectors,
     RunConflict,
@@ -24,7 +27,7 @@ from app.research.service import (
     dismiss_candidate,
     evidence_counts,
     execute_run,
-    recover_interrupted_runs,
+    is_interrupted,
     shortlist_candidate,
     start_run,
 )
@@ -48,8 +51,13 @@ def _request_id(request: Request) -> str | None:
     return getattr(request.state, "request_id", None)
 
 
-def _run_out(run: ResearchRun, count: int) -> RunOut:
-    return RunOut.model_validate(run).model_copy(update={"candidate_count": count})
+def _run_out(run: ResearchRun, count: int, *, boot_id: str | None = None) -> RunOut:
+    """API view of a run. Given this process's boot_id, a run still marked active by an
+    earlier process is *shown* as interrupted; the row itself is fixed by the next POST."""
+    update: dict[str, object] = {"candidate_count": count}
+    if boot_id is not None and is_interrupted(run, boot_id=boot_id):
+        update |= {"status": "failed", "error": INTERRUPTED}
+    return RunOut.model_validate(run).model_copy(update=update)
 
 
 def _get_run(db: DbSession, run_id: uuid.UUID) -> ResearchRun:
@@ -94,6 +102,8 @@ def create_run(
             request_id=_request_id(request),
             boot_id=request.app.state.boot_id,
         )
+    except AgentsDisabled:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, AGENTS_DISABLED) from None
     except RunConflict:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "A research run is already in progress."
@@ -113,11 +123,6 @@ def create_run(
     return _run_out(run, 0)
 
 
-def _recover(db: DbSession, request: Request) -> None:
-    if recover_interrupted_runs(db, boot_id=request.app.state.boot_id):
-        db.commit()
-
-
 @router.get("/runs")
 def list_runs(
     request: Request,
@@ -126,22 +131,22 @@ def list_runs(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[RunOut]:
-    _recover(db, request)
     runs = list(
         db.scalars(
             select(ResearchRun).order_by(ResearchRun.created_at.desc()).limit(limit).offset(offset)
         )
     )
     counts = candidate_counts(db, [r.id for r in runs])
-    return [_run_out(r, counts.get(r.id, 0)) for r in runs]
+    boot_id = request.app.state.boot_id
+    return [_run_out(r, counts.get(r.id, 0), boot_id=boot_id) for r in runs]
 
 
 @router.get("/runs/{run_id}")
 def get_run(run_id: uuid.UUID, request: Request, db: DbSession, user: Reader) -> RunOut:
-    _recover(db, request)
     run = _get_run(db, run_id)
     db.refresh(run)  # background work may have changed it
-    return _run_out(run, candidate_counts(db, [run.id]).get(run.id, 0))
+    count = candidate_counts(db, [run.id]).get(run.id, 0)
+    return _run_out(run, count, boot_id=request.app.state.boot_id)
 
 
 @router.get("/runs/{run_id}/candidates")

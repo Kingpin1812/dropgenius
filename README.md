@@ -238,6 +238,8 @@ These rules are checked by the server on every request, not only in a user inter
 - A wrong password and an unknown email get the **same** answer: `401 Invalid email or password`.
 - After **5** failed attempts for one email within **15 minutes**, logins for that email are blocked (`429`) until the window
   ends. This applies even with the right password.
+- One computer (address) gets at most **20** login attempts per 15 minutes across all emails (`429`).
+- At most 2 password checks run at once; if the server is flooded, logins answer `503` "Login temporarily busy" for a moment.
 - If Redis is down, login is refused (`503`) rather than running without brute-force protection.
 - Every login (failed or successful), logout, and record creation is written to the `audit_events` table.
 
@@ -343,7 +345,7 @@ Weight           Weighs 260 g.
 | `504` "took too long" | Took longer than `LLM_TIMEOUT_SECONDS` (120) | Try a shorter text, or raise the timeout |
 | `502` "invalid response" | The model returned broken JSON twice | Try again |
 | `429` "busy" | Another AI request is running | Wait a few seconds |
-| `503` "AGENTS_ENABLED=false" | The AI kill switch is off | Set `AGENTS_ENABLED=true` in `.env` |
+| `503` "AGENTS_ENABLED=false" | The AI kill switch is off (it also blocks research runs) | Set `AGENTS_ENABLED=true` in `.env`, then **restart** the server |
 
 ## 7. Product research (Phase 3a)
 
@@ -493,9 +495,10 @@ All settings live in `.env` (copied from `.env.example`). The important ones rig
 | `REDIS_URL` | local Docker Redis | Cache / coordination |
 | `DRY_RUN` | `true` | Integrations only *simulate* writes |
 | `EXTERNAL_WRITES_ENABLED` | `false` | Master switch for real external changes |
-| `AGENTS_ENABLED` | `true` | Kill switch for agent execution |
+| `AGENTS_ENABLED` | `true` | Kill switch for AI features and research runs (read at startup: restart after changing) |
 | `SESSION_TTL_HOURS` | `8` | How long a login lasts (1–168) |
 | `LOGIN_MAX_ATTEMPTS` | `5` | Failed logins allowed per email per window |
+| `LOGIN_MAX_ATTEMPTS_PER_IP` | `20` | Login attempts allowed per address per window (all emails) |
 | `LOGIN_WINDOW_SECONDS` | `900` | Length of that window (15 min) |
 | `RATE_LIMIT_BACKEND` | `redis` | Where attempts are counted; `memory` is for tests only |
 | `OLLAMA_MODEL` | `llama3.2:latest` | The AI model (must be installed and allowlisted) |

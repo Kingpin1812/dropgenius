@@ -200,3 +200,63 @@ def test_workflow_is_a_root_even_inside_a_framework_span() -> None:
         t.client.shutdown()
     [span] = [s for s in exporter.get_finished_spans() if s.name == "root-check"]
     assert span.parent is None
+
+
+# --- security hardening S5/S6: more masking, and a regex that stays fast ---------------
+
+
+def test_mask_free_text_secrets_phones_unicode_emails() -> None:
+    from app.observability.tracing import _mask_text
+
+    google_key = "AIza" + "B" * 35
+    text = (
+        f"key {google_key} password: hunter2 api_key=abc123 "
+        "call +91 98765 43210 or 9876543210 mail jürgen@münchen.de and a.b@example.co.in"
+    )
+    out = _mask_text(text)
+    for leaked in (google_key, "hunter2", "abc123", "98765 43210", "9876543210", "jürgen", "a.b@"):
+        assert leaked not in out, leaked
+    assert "password: [REDACTED]" in out
+
+
+def test_mask_keeps_ordinary_numbers_and_dates() -> None:
+    from app.observability.tracing import _mask_text
+
+    text = "traffic 20000+ on 2026-11-21, score 87, max_tokens: 512, price 1,299.00"
+    assert _mask_text(text) == text
+
+
+def test_mask_email_regex_is_fast_on_adversarial_input() -> None:
+    import time
+
+    from app.observability.tracing import _mask_text
+
+    for evil in ("a" * 20_000, "a@" * 10_000, "a." * 10_000 + "@", "1-" * 10_000):
+        started = time.perf_counter()
+        _mask_text(evil)
+        assert time.perf_counter() - started < 0.2, evil[:10]
+
+
+def test_mask_never_changes_ids_or_timestamps() -> None:
+    # Review finding: the phone pattern rewrote ~1% of UUIDs (run_id, user_id) and
+    # str(datetime), which breaks matching runs to their traces.
+    import uuid
+    from datetime import UTC, datetime
+
+    from app.observability.tracing import _mask_text
+
+    values = [str(uuid.uuid4()) for _ in range(5000)]
+    values += [str(datetime.now(UTC)), "2026-11-21 10:30:00+00:00", uuid.uuid4().hex]
+    changed = [v for v in values if _mask_text(v) != v]
+    assert changed == []
+
+
+def test_mask_quoted_and_basic_auth_secrets() -> None:
+    from app.observability.tracing import _mask_text
+
+    for text, leaked in (
+        ("{'password': 'hunter2'}", "hunter2"),
+        ('{"api_key": "abc123xyz"}', "abc123xyz"),
+        ("Authorization: Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA=="),
+    ):
+        assert leaked not in _mask_text(text), text
