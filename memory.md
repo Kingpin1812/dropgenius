@@ -5,21 +5,21 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-23 (Phase 3b dashboard built; final review pending)_
+_Last updated: 2026-11-23 (Phase 3 complete: 3b dashboard merged; Phase 4 next)_
 
 ---
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is half done:** 3a (research backend) was merged on 2026-11-21, and 3b (dashboard) is next. Phases 4–11 are pending.
+The PRD has **12 phases (0–11)**. **4 are done (0, 1, 2, 3)**: Phase 3 = 3a research backend + 3b dashboard (merged 2026-11-23). Phase 4 is next; phases 5–11 are pending.
 
 | Phase | What it builds | Status |
 |---|---|---|
 | 0 | Repo foundation: FastAPI skeleton, `/health` + `/ready`, Docker Postgres/Redis, ruff/mypy/pytest, CI, docs | ✅ **Done**, merged to `main` |
 | 1 | Database (SQLAlchemy + Alembic), login/logout (opaque session tokens), RBAC admin/operator/viewer, audit log, products + suppliers API, create-admin CLI | ✅ **Done**, merged to `main` (`cdf0585`) |
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
-| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | 🟡 **3a ✅ merged to `main` (`b0e05c3`)** · 3b dashboard ▶️ next |
-| 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ⏳ |
+| 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
+| 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ▶️ **next** (plan written) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ⏳ |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
@@ -28,7 +28,7 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is half 
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
 | 11 | Sales analytics, backups, security hardening, deployment | ⏳ |
 
-**Tests at the last full run (merged `main`, 2026-11-23):** 278 passed, 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
+**Tests at the last full run (merged `main`, 2026-11-23):** backend 280 passed, dashboard 89 passed (`scripts\check.ps1` runs both), 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
 ---
 
@@ -66,21 +66,36 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is half 
   - pip-audit.
 - **Owner action:** install the latest Python 3.11.x (3.11.9 lacks stdlib security fixes), then rebuild `backend/.venv`.
 
-### ▶ IN PROGRESS: Phase 3b, the dashboard (Next.js): all 8 tasks built, final review pending
+### ✅ DONE (2026-11-23): Phase 3b, the dashboard, merged to `main`
 
-- **Plan:** `docs/superpowers/plans/2026-11-23-phase-3b-dashboard.md`. Branch `phase-3b-dashboard`. Ledger: `.superpowers/sdd/2026-11-23-phase-3b-dashboard/progress.md` (has every Ruling).
-- **Built:**
-  - Backend race fix: advisory lock and row locks.
-  - `frontend/`:
-    - Cookie login/logout.
-    - Allow-listed proxy `/api/backend/...` with an Origin check.
-    - Research home, run page with 3 s polling, candidate evidence with shortlist/dismiss confirm, products.
-- **Report:** `docs/phase-reports/phase-3b.md`.
-- **Live check: 24/24 pass** (`next start` on 3000 + backend on 8010). It found one bug, now fixed: the cookie was `Secure` in production over http and so never sent back. It is now Secure only over HTTPS.
-- **Tests:** backend 280 passed; frontend 82 passed. Lint, typecheck and build are clean, and `npm audit` reports 0.
-- **Next:** a fresh opus whole-branch review, one fix pass, a `--no-ff` merge to main, then mark Phase 3 ✅ in the table above.
-- **Run the dashboard:** README §8. Two windows: backend, then `cd frontend; npm run dev`. Open http://127.0.0.1:3000.
-- npm behind AVG needs `$env:NODE_OPTIONS="--use-system-ca"`. ESLint stays on 9.39.5 (Next's plugins don't support 10 yet).
+- Report: `docs/phase-reports/phase-3b.md`.
+- **Run it:** README §8. Two windows: backend, then `cd frontend; npm run dev`. Open http://127.0.0.1:3000.
+- Live check 24/24, plus a backend-down check. A fresh review found 0 critical, 3 important (2 fixed, 1 deferred to Phase 11) and 9 minor.
+- **Deferred minors from the Phase 3b review:**
+  - A 409 on shortlist leaves the page stale.
+  - No `?expired=1` note on a server-side redirect.
+  - ConfirmDialog doesn't restore focus.
+  - No test for a 5k-character title.
+  - Retry gives no feedback.
+  - The Origin check trusts Host (needs `DASHBOARD_ORIGIN` at deployment).
+  - The proxy buffers chunked bodies before the cap.
+  - The concurrency tests could hang.
+  - No `X-Request-ID` is forwarded from the dashboard.
+  - Per-IP login limit behind the dashboard: forward a trusted client address in Phase 11.
+
+### ▶ NEXT: Phase 4, supplier discovery
+
+- **Plan written:** `docs/superpowers/plans/2026-11-23-phase-4-supplier-discovery.md`, 10 tasks:
+  1. Offer table and migration 0004.
+  2. Manual offers API.
+  3. Deterministic comparison, ranked within each currency with no currency conversion.
+  4. CSV import with preview, all-or-nothing.
+  5. Preferred offer, plus admin-only verification with a reason.
+  6. SearXNG supplier leads (not stored).
+  7–9. Dashboard pages.
+  10. Docs and live check.
+- Keyless. Optional keys at the end: CJdropshipping, Alibaba.
+- Start: branch `phase-4-supplier-discovery` off main, commit the plan, then executing-plans (Native).
 
 **Keys so far:** `YOUTUBE_API_KEY` ✅ added and working. `SEARXNG_SECRET` ✅ generated. Langfuse ✅. Phase 3b needs no new keys.
 
