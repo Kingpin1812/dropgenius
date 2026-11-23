@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-23 (Phase 3 complete: 3b dashboard merged; Phase 4 next)_
+_Last updated: 2026-11-23 (Phase 4: tasks 1–9 done, task 10 live check + docs remaining)_
 
 ---
 
@@ -19,7 +19,7 @@ The PRD has **12 phases (0–11)**. **4 are done (0, 1, 2, 3)**: Phase 3 = 3a re
 | 1 | Database (SQLAlchemy + Alembic), login/logout (opaque session tokens), RBAC admin/operator/viewer, audit log, products + suppliers API, create-admin CLI | ✅ **Done**, merged to `main` (`cdf0585`) |
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
-| 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ▶️ **next** (plan written) |
+| 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | 🟡 **in progress**: 9 of 10 tasks done (branch `phase-4-supplier-discovery`) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ⏳ |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
@@ -85,29 +85,42 @@ The PRD has **12 phases (0–11)**. **4 are done (0, 1, 2, 3)**: Phase 3 = 3a re
 
 ### ▶ IN PROGRESS: Phase 4, supplier discovery (branch `phase-4-supplier-discovery`)
 
-- **Progress (2026-11-23):** Tasks 1–8 of 10 are done. The ledger `.superpowers/sdd/2026-11-23-phase-4-supplier-discovery/progress.md` has commits and Rulings.
-  - Backend: 355 tests pass.
-  - Dashboard: 118 tests pass.
-- **Next:**
-  - Task 9: suppliers page with admin verification.
-  - Task 10: docs and live check.
-  - Then a fresh review and merge.
-- **Dev DB needs `alembic upgrade head`** (migration 0004) before the live check.
-
-
-- **Plan written:** `docs/superpowers/plans/2026-11-23-phase-4-supplier-discovery.md`, 10 tasks:
-  1. Offer table and migration 0004.
-  2. Manual offers API.
-  3. Deterministic comparison, ranked within each currency with no currency conversion.
-  4. CSV import with preview, all-or-nothing.
-  5. Preferred offer, plus admin-only verification with a reason.
-  6. SearXNG supplier leads (not stored).
-  7–9. Dashboard pages.
-  10. Docs and live check.
-- Keyless. Optional keys at the end: CJdropshipping, Alibaba.
-- Start: branch `phase-4-supplier-discovery` off main, commit the plan, then executing-plans (Native).
-
-**Keys so far:** `YOUTUBE_API_KEY` ✅ added and working. `SEARXNG_SECRET` ✅ generated. Langfuse ✅. Phase 3b needs no new keys.
+- **Plan:** `docs/superpowers/plans/2026-11-23-phase-4-supplier-discovery.md`.
+- **Ledger** (commits and every Ruling): `.superpowers/sdd/2026-11-23-phase-4-supplier-discovery/progress.md`.
+- **Done and committed (2026-11-23), Tasks 1–9 of 10:**
+  1. Migration 0004 `supplier_offers`: Numeric money, one currency per offer, CHECKs, one preferred offer per product.
+  2. Manual offer API. Suppliers are found or created by case-insensitive name, new ones start unverified, and every write is audited.
+  3. `supplier-compare-v1`: landed cost = price + shipping only when both are known; ranked only within a currency, with no FX; missing fields listed; confidence bands.
+  4. CSV import with preview, all-or-nothing:
+     - errors give the spreadsheet row and a fixed message, never the cell value;
+     - at most 200 rows;
+     - one `offer.imported` audit event.
+  5. `POST /offers/{id}/prefer`. A product row lock prevents a deadlock, proven by a 2-thread test. Plus admin-only `POST /suppliers/{id}/verification` with a reason (5–500 characters), audited with old/new/reason.
+  6. `GET /products/{id}/supplier-leads`: SearXNG results, never stored, with the real status passed on.
+  7. Dashboard product page with a comparison table grouped by currency, "Unknown" for missing values. Proxy allowlist extended; 240 KiB body cap for imports only.
+  8. Add-offer form (blanks sent as null), CSV import with preview, a "Mark preferred" confirm, and a leads panel. Template at `frontend/public/supplier-offers-template.csv`.
+  9. `/suppliers` page. Only admins see "Change verification" (dialog with status plus a required reason).
+- **Tests at the last runs:** backend 355 passed, dashboard 123 passed. Lint, types and build are clean.
+- **Dev DB is upgraded to 0004** (`alembic upgrade head` done).
+- **▶ Task 10 (remaining): live check + docs.**
+  - The live-check script is `scratchpad\e2e-suppliers.ps1`. The scratchpad may be wiped; if so, re-create it.
+  - What it does:
+    - creates an e2e admin, plus an operator via `POST /users`;
+    - starts the backend on 8010 and `next start` on 3000;
+    - through the dashboard: a manual offer with unknowns; a CSV preview, then a bad-row 422, then an import of 3 rows (INR, INR, USD);
+    - checks the comparison (landed 120.00 / 125.50, USD alone, an unknown-shipping offer not ranked);
+    - marks an offer preferred;
+    - an operator verifying gets 403; an admin verifying with a reason works, and the audit row is checked with psql;
+    - leads status;
+    - the product and suppliers pages render.
+  - First run: 4/4 setup steps passed, then the script hit a **PowerShell 5.1 quirk**: `@(Invoke-RestMethod …)` does not unroll a JSON list; use `… | ForEach-Object { $_ }`. The script was fixed. The **re-run was stopped by the owner**, so it needs to run again.
+  - Then the docs:
+    - README: new section "Suppliers (Phase 4)", with later sections renumbered;
+    - `docs/architecture.md` decisions 41–45: offer model, no FX, compare v1, CSV all-or-nothing, admin-only verification;
+    - `docs/threat-model.md`: T27 CSV injection/oversize, T28 verification spoofing, T29 fabricated supplier data;
+    - `docs/phase-reports/phase-4.md`, including the optional keys CJdropshipping and Alibaba (neither needed).
+  - Then commit, run `task-done 10`, a fresh opus final review, one fix pass, a `--no-ff` merge to main, update memory, and report to the owner with the "Rulings I made" and "Deferred minors" lists.
+- **Lesson:** never run integration tests while a background full-suite run is going. Both rebuild the same `dropgenius_test` DB.
 
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 
