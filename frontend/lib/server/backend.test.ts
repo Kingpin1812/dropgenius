@@ -47,6 +47,25 @@ describe("callBackend", () => {
     });
   });
 
+  it("tells a slow server apart from one that is not running", async () => {
+    // Review finding: while the CPU-only model is busy the API can take tens of seconds;
+    // a timeout must not say "Is it running?".
+    const timeout = Object.assign(new Error("The operation timed out."), { name: "TimeoutError" });
+    stubFetch(timeout);
+    expect(await callBackend("research/runs", { method: "GET", token: "t" })).toEqual({
+      status: 504,
+      data: { detail: "The server is busy and did not answer in time. Still trying…" },
+    });
+    stubFetch(timeout);
+    expect(await callBackend("research/runs", { method: "POST", token: "t", body: {} })).toEqual({
+      status: 504,
+      data: {
+        detail:
+          "The server took too long to answer. It may still have done it: check before trying again.",
+      },
+    });
+  });
+
   it('maps a non-JSON body to "Unexpected response from the server"', async () => {
     stubFetch(new Response("<html>oops</html>", { status: 502 }));
     const result = await callBackend("auth/me", { method: "GET" });

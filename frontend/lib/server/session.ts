@@ -29,17 +29,28 @@ export async function getSessionToken(): Promise<string | null> {
   return (await cookies()).get(SESSION_COOKIE)?.value ?? null;
 }
 
-/** The logged-in user, or null when there is no valid session. Throws when the backend
- * cannot answer (the page's error boundary then offers a retry). */
-// `cache`: the layout and the page both ask; one backend call per request is enough.
-export const getCurrentUser = cache(async (): Promise<User | null> => {
+export type SessionState =
+  | { kind: "user"; user: User }
+  | { kind: "anonymous" }
+  | { kind: "down"; message: string };
+
+/** Who is logged in, without throwing: "down" means the backend could not answer.
+ * `cache`: the layout and the page both ask; one backend call per request is enough. */
+export const getSessionState = cache(async (): Promise<SessionState> => {
   const token = await getSessionToken();
-  if (!token) return null;
+  if (!token) return { kind: "anonymous" };
   const result = await callBackend("auth/me", { method: "GET", token });
-  if (result.status === 200) return result.data as User;
-  if (result.status === 401) return null;
-  throw new Error(detailOf(result.data, UNREACHABLE));
+  if (result.status === 200) return { kind: "user", user: result.data as User };
+  if (result.status === 401) return { kind: "anonymous" };
+  return { kind: "down", message: detailOf(result.data, UNREACHABLE) };
 });
+
+/** The logged-in user, or null. Throws when the backend cannot answer. */
+export async function getCurrentUser(): Promise<User | null> {
+  const state = await getSessionState();
+  if (state.kind === "down") throw new Error(state.message);
+  return state.kind === "user" ? state.user : null;
+}
 
 export async function requireUser(): Promise<User> {
   const user = await getCurrentUser();

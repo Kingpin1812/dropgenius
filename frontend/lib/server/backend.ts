@@ -14,6 +14,10 @@ export type BackendInit = {
 
 export const UNREACHABLE = "Can't reach the DropGenius server. Is it running?";
 export const UNEXPECTED = "Unexpected response from the server";
+const SLOW_READ = "The server is busy and did not answer in time. Still trying…";
+// A write that timed out may still have happened on the server: say so.
+const SLOW_WRITE =
+  "The server took too long to answer. It may still have done it: check before trying again.";
 const TIMEOUT_MS = 15_000;
 
 /**
@@ -39,7 +43,11 @@ export async function callBackend(path: string, init: BackendInit): Promise<Back
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
+  } catch (error) {
+    // A timeout means "busy" (e.g. the CPU-only model is working), not "not running".
+    if (error instanceof Error && error.name === "TimeoutError") {
+      return { status: 504, data: { detail: init.method === "GET" ? SLOW_READ : SLOW_WRITE } };
+    }
     return { status: 503, data: { detail: UNREACHABLE } };
   }
 

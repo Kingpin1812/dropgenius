@@ -60,15 +60,34 @@ describe("usePolling", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
-  it("stops on error until retry", async () => {
+  it("keeps polling through a busy (504) or unreachable (503) server and recovers", async () => {
+    // Review finding: polling stopped on the first timeout during a live run.
     const load = vi
       .fn<() => Promise<R>>()
+      .mockRejectedValueOnce(new ApiError(504, "busy"))
       .mockRejectedValueOnce(new ApiError(503, "down"))
       .mockResolvedValue({ status: "completed" });
     const { result } = renderHook(() => usePolling(load, { intervalMs: 3000, stopWhen: done }));
     await tick(0);
+    expect(result.current.error?.message).toBe("busy");
+    await tick(6000); // backoff: 2 x interval after the first failure
+    expect(load).toHaveBeenCalledTimes(2);
     expect(result.current.error?.message).toBe("down");
-    await tick(10_000);
+    await tick(12_000); // 4 x interval after the second
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(result.current.error).toBeUndefined();
+    expect(result.current.data).toEqual({ status: "completed" });
+  });
+
+  it("stops on error until retry", async () => {
+    const load = vi
+      .fn<() => Promise<R>>()
+      .mockRejectedValueOnce(new ApiError(404, "Research run not found"))
+      .mockResolvedValue({ status: "completed" });
+    const { result } = renderHook(() => usePolling(load, { intervalMs: 3000, stopWhen: done }));
+    await tick(0);
+    expect(result.current.error?.message).toBe("Research run not found");
+    await tick(60_000); // a real error (4xx) is not retried automatically
     expect(load).toHaveBeenCalledTimes(1);
     act(() => result.current.retry());
     await tick(0);
