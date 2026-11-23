@@ -83,7 +83,17 @@ The PRD has **12 phases (0–11)**. **4 are done (0, 1, 2, 3)**: Phase 3 = 3a re
   - No `X-Request-ID` is forwarded from the dashboard.
   - Per-IP login limit behind the dashboard: forward a trusted client address in Phase 11.
 
-### ▶ NEXT: Phase 4, supplier discovery
+### ▶ IN PROGRESS: Phase 4, supplier discovery (branch `phase-4-supplier-discovery`)
+
+- **Progress (2026-11-23):** Tasks 1–8 of 10 are done. The ledger `.superpowers/sdd/2026-11-23-phase-4-supplier-discovery/progress.md` has commits and Rulings.
+  - Backend: 355 tests pass.
+  - Dashboard: 118 tests pass.
+- **Next:**
+  - Task 9: suppliers page with admin verification.
+  - Task 10: docs and live check.
+  - Then a fresh review and merge.
+- **Dev DB needs `alembic upgrade head`** (migration 0004) before the live check.
+
 
 - **Plan written:** `docs/superpowers/plans/2026-11-23-phase-4-supplier-discovery.md`, 10 tasks:
   1. Offer table and migration 0004.
