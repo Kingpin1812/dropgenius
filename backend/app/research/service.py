@@ -86,6 +86,13 @@ class ResearchConnectors:
 # --- starting a run ----------------------------------------------------------------
 
 
+def is_interrupted(run: ResearchRun, *, boot_id: str) -> bool:
+    """Still marked active, but owned by an earlier server process (so nothing runs it)."""
+    return (
+        run.status in ACTIVE_STATUSES and run.executor_id is not None and run.executor_id != boot_id
+    )
+
+
 def recover_interrupted_runs(db: Session, *, boot_id: str) -> int:
     """Fail queued/running runs owned by an earlier server process (caller commits).
 

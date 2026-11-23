@@ -524,3 +524,20 @@ def test_kill_switch_stops_research_before_sources(
     db_session.refresh(run)
     assert (run.status, run.error) == ("failed", DISABLED)
     assert calls == [] and searx.queries == [] and yt.queries == [] and llm.calls == 0
+
+
+def test_reading_runs_does_not_write(
+    research: Setup, op: dict[str, str], db_session: Session
+) -> None:
+    # S7: a GET only *shows* a run from an earlier server process as interrupted; the
+    # stored row is fixed by the next POST /runs, never by someone reading.
+    old = ResearchRun(status="running", params={}, executor_id="previous-boot")
+    db_session.add(old)
+    db_session.flush()
+    client = research()
+    body = client.get(f"{RUNS}/{old.id}", headers=op).json()
+    listed = {r["id"]: r for r in client.get(RUNS, headers=op).json()}
+    assert (body["status"], body["error"]) == ("failed", INTERRUPTED)
+    assert listed[str(old.id)]["status"] == "failed"
+    db_session.refresh(old)
+    assert (old.status, old.error, old.finished_at) == ("running", None, None)
