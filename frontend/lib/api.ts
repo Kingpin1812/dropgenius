@@ -16,6 +16,9 @@ export class ApiError extends Error {
 /** Indirection so tests can observe the redirect (jsdom cannot navigate). */
 export const navigation = {
   toLogin(): void {
+    // A full page load on purpose: it drops every piece of client state from the ended
+    // session. (This runs outside React, so the router is not available here.)
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign("/login?expired=1");
   },
 };

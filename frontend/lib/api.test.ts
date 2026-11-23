@@ -13,7 +13,8 @@ describe("browser API client", () => {
     const fetchMock = vi.fn(async () => Response.json([{ id: "r1" }]));
     vi.stubGlobal("fetch", fetchMock);
     await expect(apiGet("research/runs")).resolves.toEqual([{ id: "r1" }]);
-    expect(fetchMock.mock.calls[0][0]).toBe("/api/backend/research/runs");
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe("/api/backend/research/runs");
   });
 
   it("redirects to /login?expired=1 on 401", async () => {
