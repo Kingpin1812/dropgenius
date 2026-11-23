@@ -206,3 +206,85 @@ def test_confidence_uses_current_supplier_status(
     db_session.flush()
     after = api_client.get(url, headers=op).json()["offers"][0]["compared"]
     assert after["confidence"] == "high"
+
+
+# --- Task 4: CSV import ---------------------------------------------------------------
+
+CSV_OK = (
+    "supplier_name,product_match,unit_price,currency,shipping_cost\n"
+    "Fan Factory,USB neck fan,100.00,INR,20.00\n"
+    "fan factory,Bladeless neck fan,150.00,INR,\n"
+    "Breeze Ltd,Neck fan,2.50,USD,1.00\n"
+)
+
+
+def import_url(product: Product) -> str:
+    return f"/api/v1/products/{product.id}/offers/import"
+
+
+def offer_count(db: Session) -> int:
+    from app.models import SupplierOffer
+
+    return db.scalar(select(func.count()).select_from(SupplierOffer)) or 0
+
+
+def test_preview_writes_nothing(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    r = api_client.post(import_url(product), headers=op, json={"csv": CSV_OK, "preview": True})
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["rows"], body["created"], body["errors"]) == (3, 0, [])
+    assert [p["product_match"] for p in body["preview"]] == [
+        "USB neck fan",
+        "Bladeless neck fan",
+        "Neck fan",
+    ]
+    assert offer_count(db_session) == 0
+    assert db_session.scalar(select(func.count()).select_from(Supplier)) == 0
+
+
+def test_import_with_errors_writes_nothing_422(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    bad = CSV_OK + "Bad Co,Neck fan,lots,INR,\n"
+    r = api_client.post(import_url(product), headers=op, json={"csv": bad, "preview": False})
+    assert r.status_code == 422
+    assert r.json()["errors"] == [
+        {"row": 5, "field": "unit_price", "message": "Use a plain number like 1299.50"}
+    ]
+    assert "lots" not in r.text
+    assert offer_count(db_session) == 0
+
+
+def test_import_creates_offers_and_reuses_suppliers(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    r = api_client.post(import_url(product), headers=op, json={"csv": CSV_OK, "preview": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] == 3
+    offers = api_client.get(f"/api/v1/products/{product.id}/offers", headers=op).json()
+    assert {o["source"] for o in offers} == {"csv"}
+    assert len({o["supplier"]["id"] for o in offers}) == 2  # "Fan Factory" reused
+
+
+def test_import_is_audited_once(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    api_client.post(import_url(product), headers=op, json={"csv": CSV_OK, "preview": False})
+    events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "offer.imported")
+    ).all()
+    assert [(e.entity_id, e.details) for e in events] == [(str(product.id), {"rows": 3})]
+    assert (
+        db_session.scalars(select(AuditEvent).where(AuditEvent.action == "offer.created")).all()
+        == []
+    )
+
+
+def test_viewer_cannot_import(
+    api_client: TestClient, make_user: MakeUser, login: Login, product: Product
+) -> None:
+    make_user(role="viewer", email="v2@example.com")
+    r = api_client.post(import_url(product), headers=login("v2@example.com"), json={"csv": CSV_OK})
+    assert r.status_code == 403

@@ -7,6 +7,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 
 from app.api.deps import DbSession, require_roles
 from app.models import Product, User
@@ -14,11 +15,15 @@ from app.schemas.offers import (
     ComparedOfferOut,
     ComparisonOut,
     ComparisonRow,
+    ImportRequest,
+    ImportResult,
     OfferCreate,
     OfferOut,
 )
 from app.services import catalog, offers
+from app.services.audit import record_audit
 from app.suppliers.compare import COMPARE_VERSION, OfferFacts, compare_offers
+from app.suppliers.csv_import import parse_offer_csv
 
 router = APIRouter(tags=["offers"])
 
@@ -94,3 +99,39 @@ def compare(product_id: uuid.UUID, db: DbSession, user: Reader) -> ComparisonOut
             for c in compared
         ],
     )
+
+
+@router.post("/products/{product_id}/offers/import", response_model=ImportResult)
+def import_offers(
+    product_id: uuid.UUID, body: ImportRequest, request: Request, db: DbSession, user: Writer
+) -> ImportResult | JSONResponse:
+    """Import offers from CSV. Preview first (nothing is written); a real import is all
+    or nothing: any row error means 422 and no offers are saved."""
+    product = _product(db, product_id)
+    parsed, errors = parse_offer_csv(body.csv)
+    rows = len(parsed) if not errors else 0
+    if body.preview:
+        return ImportResult(rows=rows, created=0, errors=errors, preview=parsed)
+    if errors:
+        result = ImportResult(rows=0, created=0, errors=errors, preview=[])
+        return JSONResponse(status_code=422, content=result.model_dump(mode="json"))
+
+    request_id = _request_id(request)
+    for data in parsed:
+        try:
+            offers.create_offer(
+                db, product, data, source="csv", actor=user, request_id=request_id, audit=False
+            )
+        except offers.SupplierNotFound:  # CSV rows name suppliers; ids are never used
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Supplier not found") from None
+    record_audit(
+        db,
+        action="offer.imported",
+        actor_user_id=user.id,
+        request_id=request_id,
+        entity_type="product",
+        entity_id=str(product.id),
+        details={"rows": len(parsed)},
+    )
+    db.commit()
+    return ImportResult(rows=len(parsed), created=len(parsed), errors=[], preview=[])

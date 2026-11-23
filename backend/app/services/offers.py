@@ -42,8 +42,10 @@ def create_offer(
     source: Literal["manual", "csv"],
     actor: User,
     request_id: str | None,
+    audit: bool = True,
 ) -> SupplierOffer:
-    """Store one offer. Raises SupplierNotFound for an unknown `supplier_id`."""
+    """Store one offer. Raises SupplierNotFound for an unknown `supplier_id`.
+    `audit=False` when the caller records one event for a whole batch (CSV import)."""
     # OfferCreate guarantees exactly one of supplier_id / supplier.
     if data.supplier is not None:
         supplier = find_or_create_supplier(db, data.supplier, actor=actor, request_id=request_id)
@@ -65,6 +67,8 @@ def create_offer(
     db.add(offer)
     db.flush()
     db.refresh(offer)
+    if not audit:
+        return offer
     record_audit(
         db,
         action="offer.created",

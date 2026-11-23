@@ -127,3 +127,31 @@ class ComparisonOut(BaseModel):
     version: str
     currencies: list[str]
     offers: list[ComparisonRow]  # ranked (by currency, rank), then unranked
+
+
+class RowError(BaseModel):
+    """One CSV problem. `row` is the spreadsheet row (header = 1; 0 = the whole file).
+    The message never repeats the cell's contents."""
+
+    row: int
+    field: str | None
+    message: str
+
+
+CSV_MAX_CHARS = 200 * 1024
+
+
+class ImportRequest(BaseModel):
+    """CSV text (the dashboard reads the file). preview=True: check only, write nothing."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    csv: str = Field(max_length=CSV_MAX_CHARS)
+    preview: bool = True
+
+
+class ImportResult(BaseModel):
+    rows: int
+    created: int
+    errors: list[RowError]
+    preview: list[OfferCreate]
