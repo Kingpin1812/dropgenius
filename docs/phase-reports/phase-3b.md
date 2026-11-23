@@ -35,12 +35,26 @@ The built dashboard (`next start`, port 3000) was run against the real backend (
 
 **Found and fixed during the live check:** the first run failed right after login (401). In a production build the cookie was marked `Secure`, and clients never send a Secure cookie back over plain `http://127.0.0.1`. The flag now follows the real scheme: Secure exactly when the site is served over HTTPS. A test reproduces the bug (it failed first), and the second live run passed 24/24.
 
+## Final review (fresh reviewer, whole branch)
+
+0 critical, 3 important, 9 minor. The security core was confirmed sound: the allowlisted gateway, the httpOnly cookie, the Origin check and the database locks.
+
+**Fixed, each with a test that failed first:**
+- With the backend off, a **full page load or refresh** showed Next's generic error page instead of "Can't reach the DropGenius server" with Retry. The page layout now handles it. Live-checked with the backend stopped.
+- A **slow** backend (the CPU-only model busy) was reported as "not running", and live updates stopped. Timeouts now say "busy" (or, for a POST, "may still have done it: check before trying again"), and the run page keeps retrying with backoff.
+
+**Deferred (recorded):**
+- Behind the dashboard, the backend's per-address login limit is shared. On this PC that was already true (everything is 127.0.0.1). It's fixed at deployment (Phase 11) by forwarding a trusted client address.
+- The minors are listed in `memory.md`.
+
+The live check was re-run after the fixes: **24/24**.
+
 ## Tests
 
 | Suite | Result |
 |---|---|
 | Backend (`pytest`, Docker up) | **280 passed**, 0 failed, 0 skipped. Includes 2 new two-session race tests |
-| Dashboard (`vitest`) | **82 passed** in 12 files. Lint and type check are clean, and the production build succeeds |
+| Dashboard (`vitest`) | **89 passed** in 14 files. Lint and type check are clean, and the production build succeeds |
 
 ## Files
 

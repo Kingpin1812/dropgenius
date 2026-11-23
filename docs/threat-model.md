@@ -114,6 +114,8 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 ## Not yet addressed (by design: later phases)
 
 - Content-Security-Policy for the dashboard (needs per-request nonces for Next.js scripts).
+- Behind the dashboard every login reaches the backend from the dashboard server's address, so the per-address login limit is shared by all users. Fix at deployment: forward a trusted client address (`X-Forwarded-For` + uvicorn `--forwarded-allow-ips`) (Phase 11).
+- The Origin check compares with the request's Host header (DNS-rebinding exposure). Fix at deployment: a configured `DASHBOARD_ORIGIN` allow-list (Phase 11).
 
 - Redis password (local-only bind today), `pip-audit` in CI, outbound response size caps, session-table purge: Phase 10–11.
 - A general API rate limit (non-login).
