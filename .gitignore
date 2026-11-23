@@ -13,8 +13,12 @@ __pycache__/
 .ruff_cache/
 .coverage
 
-# Node (frontend, later phases)
+# Node / Next.js (frontend/)
 node_modules/
+.next/
+frontend/next-env.d.ts
+*.tsbuildinfo
+coverage/
 
 # Agent workflow scratch
 .superpowers/
