@@ -235,3 +235,28 @@ def test_mask_email_regex_is_fast_on_adversarial_input() -> None:
         started = time.perf_counter()
         _mask_text(evil)
         assert time.perf_counter() - started < 0.2, evil[:10]
+
+
+def test_mask_never_changes_ids_or_timestamps() -> None:
+    # Review finding: the phone pattern rewrote ~1% of UUIDs (run_id, user_id) and
+    # str(datetime), which breaks matching runs to their traces.
+    import uuid
+    from datetime import UTC, datetime
+
+    from app.observability.tracing import _mask_text
+
+    values = [str(uuid.uuid4()) for _ in range(5000)]
+    values += [str(datetime.now(UTC)), "2026-11-21 10:30:00+00:00", uuid.uuid4().hex]
+    changed = [v for v in values if _mask_text(v) != v]
+    assert changed == []
+
+
+def test_mask_quoted_and_basic_auth_secrets() -> None:
+    from app.observability.tracing import _mask_text
+
+    for text, leaked in (
+        ("{'password': 'hunter2'}", "hunter2"),
+        ('{"api_key": "abc123xyz"}', "abc123xyz"),
+        ("Authorization: Basic dXNlcjpwYXNzd29yZA==", "dXNlcjpwYXNzd29yZA=="),
+    ):
+        assert leaked not in _mask_text(text), text
