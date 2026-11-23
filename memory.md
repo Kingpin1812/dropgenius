@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-21 (Phase 3a merged; Phase 3b dashboard next)_
+_Last updated: 2026-11-23 (security hardening merged; Phase 3b dashboard in progress)_
 
 ---
 
@@ -28,60 +28,59 @@ The PRD has **12 phases (0–11)**. **3 are done (0, 1, 2)**. **Phase 3 is half 
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
 | 11 | Sales analytics, backups, security hardening, deployment | ⏳ |
 
-**Tests at the last full run (merged `main`, 2026-11-21):** 252 passed, 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
+**Tests at the last full run (merged `main`, 2026-11-23):** 278 passed, 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
 ---
 
 ## 2. Pending tasks (do these next, in order)
 
-### ▶ IN PROGRESS (2026-11-21): security review requested by the owner
+### ✅ DONE (2026-11-23): security hardening, merged to `main` (`6878c0d`)
 
-The owner wrote `docs/safety.md` (untracked, theirs) and asked for:
-1. Its claims checked against the code.
-2. A security audit of the application.
-3. A plan and fixes for what's found. A subagent may be used for this task only.
+- Requested by the owner: check `docs/safety.md` against the code, audit, and fix.
+- Plan: `docs/superpowers/plans/2026-11-21-security-hardening.md`.
+- Fixed:
+  - S1: the kill switch blocks research.
+  - S2/S3: login protection.
+    - At most 2 password checks run at once; the slot is taken *before* the DB lookup.
+    - 20 attempts per address per window.
+    - Unknown emails are never audited, including in the rate-limited event.
+  - S4: 256 KiB body cap (413).
+  - S5/S6: masking.
+    - Covers phones (never touching UUIDs or timestamps), Google keys, quoted secrets, Basic auth, and Unicode emails.
+    - The regexes are bounded.
+  - S7: GETs never write.
+  - S8: YouTube key sent in a header, no redirects.
+  - S9: `hide_parameters`.
+  - H1: security headers.
+  - H2: docs off in production.
+  - H3: images pinned by digest.
+  - H4: `.gitignore`.
+  - H5: CA export skips distrusted and expired roots (188 kept, 94 expired).
+- `docs/safety.md` was rewritten against the code (✅ built / 🔜 planned, safe incident steps), and the threat model was updated.
+- A fresh opus review ran with one fix pass. **278 tests passed.**
+- Deferred to Phase 11:
+  - Per-address limit behind a proxy (shared address; X-Forwarded-For).
+  - 500 responses lack security headers.
+  - `Cache-Control` keyed on `/api/` (breaks under a `root_path`).
+  - Redis password.
+  - pip-audit.
+- **Owner action:** install the latest Python 3.11.x (3.11.9 lacks stdlib security fixes), then rebuild `backend/.venv`.
 
-- Branch `security-hardening`. Audit done: no Critical/High findings.
-- **The plan:** `docs/superpowers/plans/2026-11-21-security-hardening.md` (fix table S1–S9, H1–H5, D1, plus deferred items).
-- **Ledger:** `.superpowers/sdd/2026-11-21-security-hardening/progress.md`.
-- **Done and committed:**
-  - S1 `8ed387c`: the kill switch now blocks research. Start gives 503, and the run is guarded when it executes.
-  - S2+S3 `94ffe2c`:
-    - At most 2 password checks run at once; after a 10 s wait the answer is 503.
-    - Per-IP login limit of 20, set by `LOGIN_MAX_ATTEMPTS_PER_IP`.
-    - Failed logins for unknown accounts are audited as `{"account":"unknown"}`.
-- **Written but NOT committed yet:** S4 + S9 + H1 + H2.
-  - Files: `app/core/body_limit.py` (256 KiB cap, 413), `app/core/security_headers.py`, `main.py` (middleware order and docs hidden in production), `db/session.py` (`hide_parameters=True`), and `tests/unit/test_http_hardening.py` (7 tests).
-  - The 7 new tests pass, and ruff and mypy are clean.
-  - The full suite was started and then **stopped by the owner**, so it hasn't been run yet.
-  - Resume: start Docker and run the full pytest suite. If it's green, commit "S4, S9, H1, H2".
-- **Remaining:**
-  - S5/S6: masking patterns and a bounded email regex in `observability/tracing.py`.
-  - S7: GET routes must not write; `_recover` in `api/v1/research.py`.
-  - S8: send the YouTube key in the `X-Goog-Api-Key` header, and set the httpx/httpcore loggers to WARNING.
-  - H3: pin the redis and pgvector image digests.
-  - H4: `.gitignore` gets `*.pem`, `*.key`, `*.log`, `*.sql`, `*.dump`.
-  - H5: the CA export skips certificates in the Disallowed store.
-  - D1: correct the 12 claims in `docs/safety.md` (the owner's file; correcting it was requested).
-- **Then:** full checks, a fresh review subagent, one fix pass, `--no-ff` merge, update the threat model and memory, and report. The report includes the owner action: install the latest Python 3.11.x.
-- Ruling: settings are fixed per process, so one kill-switch guard at the start of a run is enough; flipping the switch needs a restart.
-- After the security work: resume Phase 3b below.
+### ▶ IN PROGRESS: Phase 3b, the dashboard (Next.js)
 
-### ▶ NEXT: Phase 3b, the dashboard (Next.js)
-
-Phase 3a is merged. Details are in `docs/phase-reports/phase-3a.md`. Next:
-1. Write the Phase 3b plan (`docs/superpowers/plans/<date>-phase-3b-dashboard.md`):
-   - Next.js app in `frontend/`.
-   - Login through a server-side route that keeps the bearer token in an **httpOnly cookie** (never in browser JS).
-   - Research runs list, start, and polling (status, connector statuses, warnings).
-   - Candidates with score breakdown, warnings, and evidence links with timestamps.
-   - Shortlist / dismiss with confirmation.
-   - Products list.
-   - Loading, empty, error, and retry states (CLAUDE.md §15).
-   - Use the installed design skills (`.claude/skills/`, emilkowalski) and frontend testing.
-   - npm behind AVG needs `$env:NODE_OPTIONS="--use-system-ca"`.
-2. **Carried into 3b from the 3a review:** a double-click race. Two simultaneous POST /research/runs can both pass the 409 check, and a double shortlist can create two products. Fix with `pg_advisory_xact_lock` in `start_run` and a conditional `UPDATE ... WHERE status <> 'shortlisted'` in shortlist, plus a real two-session concurrency test. Also disable buttons while requests are in flight.
-3. The owner pre-approved continuing (no per-phase approval). Keys get listed at the end of each phase.
+- **Plan:** `docs/superpowers/plans/2026-11-23-phase-3b-dashboard.md`, 8 tasks:
+  1. Backend double-click race: `pg_advisory_xact_lock` in `start_run`, plus a `FOR UPDATE` refresh in shortlist/dismiss, plus a two-session test.
+  2. Scaffold and server-side backend client.
+  3. Cookie login and logout.
+  4. Allow-listed proxy `/api/backend/...` (Origin check).
+  5. Research home.
+  6. Run detail with polling.
+  7. Candidate evidence with shortlist/dismiss.
+  8. Products, docs, live verification.
+- Branch `phase-3b-dashboard`. Ledger: `.superpowers/sdd/2026-11-23-phase-3b-dashboard/progress.md`.
+- Versions are pinned exactly, each at least 2 weeks old: Next 16.4.5, React 19.3.1, TS 5.9.3 (not 7), Tailwind 4.3.5, Vitest 5.1.0.
+- npm behind AVG needs `$env:NODE_OPTIONS="--use-system-ca"`.
+- The owner pre-approved continuing (no per-phase approval). Keys are listed at the end of each phase.
 
 **Keys so far:** `YOUTUBE_API_KEY` ✅ added and working. `SEARXNG_SECRET` ✅ generated. Langfuse ✅. Phase 3b needs no new keys.
 
@@ -97,7 +96,7 @@ Phase 3a is merged. Details are in `docs/phase-reports/phase-3a.md`. Next:
   - Email lower-casing isn't enforced by a DB CHECK.
   - The `IntegrityError`→409 race path is untested.
   - `authenticate()` commits inside the service without saying so in its docstring.
-  - Per-email login lockout can be abused to lock out a known admin; needs a per-IP limiter later.
+  - Per-email login lockout can be abused to lock out a known admin (a per-IP limiter now exists; it only slows this down).
   - Passwords with non-ASCII characters are unverified through PS 5.1.
 - Phase 2:
   - Small models (llama3.2 3B) often leave `name` null even when it's obvious; consider a larger model when hardware allows.
