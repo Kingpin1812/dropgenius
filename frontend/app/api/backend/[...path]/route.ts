@@ -1,0 +1,79 @@
+import { NextResponse, type NextRequest } from "next/server";
+
+import { isAllowed } from "@/lib/server/allowlist";
+import { callBackend } from "@/lib/server/backend";
+import { isSameOrigin } from "@/lib/server/origin";
+import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/server/session";
+
+type Context = { params: Promise<{ path: string[] }> };
+type Method = "GET" | "POST";
+
+const MAX_BODY_BYTES = 16 * 1024;
+const FORWARDED_QUERY = ["limit", "offset"] as const;
+
+function reply(data: unknown, status: number): NextResponse {
+  const response =
+    status === 204 ? new NextResponse(null, { status }) : NextResponse.json(data, { status });
+  response.headers.set("Cache-Control", "no-store");
+  return response;
+}
+
+function forwardedSearch(request: NextRequest): string {
+  const params = new URLSearchParams();
+  for (const key of FORWARDED_QUERY) {
+    const value = request.nextUrl.searchParams.get(key);
+    if (value !== null && /^\d{1,4}$/.test(value)) params.set(key, value);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+async function readBody(request: NextRequest): Promise<{ body?: unknown; error?: NextResponse }> {
+  const declared = Number(request.headers.get("content-length") ?? 0);
+  if (declared > MAX_BODY_BYTES) return { error: reply({ detail: "Request too large" }, 413) };
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
+    return { error: reply({ detail: "Request too large" }, 413) };
+  }
+  if (!text) return {};
+  try {
+    return { body: JSON.parse(text) as unknown };
+  } catch {
+    return { error: reply({ detail: "Invalid request" }, 400) };
+  }
+}
+
+/** Forward one allow-listed call to the backend, adding the session token server-side. */
+async function proxy(request: NextRequest, context: Context, method: Method) {
+  const { path } = await context.params;
+  const joined = path.join("/");
+  if (!isAllowed(method, joined)) return reply({ detail: "Not found" }, 404);
+  if (method === "POST" && !isSameOrigin(request)) {
+    return reply({ detail: "Cross-site request refused" }, 403);
+  }
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  if (!token) return reply({ detail: "Not logged in" }, 401);
+
+  let body: unknown;
+  if (method === "POST") {
+    const read = await readBody(request);
+    if (read.error) return read.error;
+    body = read.body;
+  }
+
+  const result = await callBackend(joined, { method, token, body, search: forwardedSearch(request) });
+  const response = reply(result.data, result.status);
+  if (result.status === 401) {
+    // The backend no longer accepts this session: forget it here too.
+    response.cookies.set(SESSION_COOKIE, "", { ...sessionCookieOptions(new Date(0)), maxAge: 0 });
+  }
+  return response;
+}
+
+export function GET(request: NextRequest, context: Context) {
+  return proxy(request, context, "GET");
+}
+
+export function POST(request: NextRequest, context: Context) {
+  return proxy(request, context, "POST");
+}
