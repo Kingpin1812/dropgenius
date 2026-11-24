@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-23 (Phase 4: tasks 1–9 done, task 10 live check + docs remaining)_
+_Last updated: 2026-11-24 (Phase 4: all 10 tasks done; final review next)_
 
 ---
 
@@ -102,7 +102,8 @@ The PRD has **12 phases (0–11)**. **4 are done (0, 1, 2, 3)**: Phase 3 = 3a re
   9. `/suppliers` page. Only admins see "Change verification" (dialog with status plus a required reason).
 - **Tests at the last runs:** backend 355 passed, dashboard 123 passed. Lint, types and build are clean.
 - **Dev DB is upgraded to 0004** (`alembic upgrade head` done).
-- **▶ Task 10 (remaining): live check + docs.**
+- **Task 10 done (2026-11-24):** live check 19/19 pass (`scratchpad\e2e-suppliers.ps1`); docs written (README §9, architecture 41–46, threat model T27–T29, `docs/phase-reports/phase-4.md`). **Next: fresh opus final review → fix pass → merge.**
+- (Older notes on Task 10 follow.)
   - The live-check script is `scratchpad\e2e-suppliers.ps1`. The scratchpad may be wiped; if so, re-create it.
   - What it does:
     - creates an e2e admin, plus an operator via `POST /users`;

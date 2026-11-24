@@ -53,6 +53,9 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T24 | Research abuse / runaway cost (many runs, many outbound calls, quota burn) | One run at a time (409); `max_topics` ≤20, `max_candidates` ≤10, ≤5 results per source per candidate; 1 Trends call per run; only admin/operator can start runs | 3a |
 | T25 | Session token stolen by a script in the page (XSS) | Token only in an httpOnly cookie (never in JS or the response body); untrusted text rendered as text only (no `dangerouslySetInnerHTML`); only `http(s)` links are clickable, opened with `rel="noopener noreferrer"`; `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer` on dashboard pages. A Content-Security-Policy is not set yet | 3b |
 | T26 | Cross-site request forgery against the dashboard | `SameSite=Strict` cookie; every state-changing route requires an `Origin` equal to the site (missing Origin refused); the proxy forwards only 10 allow-listed calls, so even a forged same-site call cannot reach users or AI endpoints | 3b |
+| T27 | Hostile or oversized CSV (formula cells, huge cells, 10k rows, odd encodings) | 200 rows / 200 KiB (proxy 240 KiB, backend 256 KiB); each cell validated by the offer schema with length limits; cells stored as text, never evaluated or exported; errors are fixed text with the row number, never the cell value; nothing is written unless every row is valid | 4 |
+| T28 | Supplier marked "verified" without evidence (by a user, a CSV, or the AI) | Only the admin-only verification endpoint changes it, with a required reason, audited with old/new status; schemas reject `verification_status` anywhere else (`extra="forbid"`); no AI tool can reach it | 4 |
+| T29 | Fabricated supplier data (invented prices, shipping, exchange rates) | Unknown fields stay NULL and are shown as "Unknown"; landed cost only when both inputs are known; no currency conversion; leads are search results that are never stored as offers | 4 |
 
 ## Already enforced in Phase 0
 
@@ -110,6 +113,10 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 
 - **T25, T26** as listed above. Tests: `frontend/app/api/auth/auth.test.ts`, `frontend/app/api/backend/proxy.test.ts`, `frontend/lib/server/allowlist.test.ts`, `frontend/components/research/candidate.test.tsx` (hostile evidence).
 - **Double run/shortlist race** closed (advisory lock, row lock): `backend/tests/integration/test_research_concurrency.py`.
+
+## Enforced in Phase 4
+
+- **T27, T28, T29** as listed above. Tests: `backend/tests/unit/test_csv_import.py`, `test_supplier_compare.py`, `test_offer_schemas.py`, `backend/tests/integration/test_offers_api.py`, `test_offer_models.py`, `test_offer_concurrency.py`, and `frontend/components/products/*.test.tsx`, `frontend/components/suppliers/suppliers.test.tsx`.
 
 ## Not yet addressed (by design: later phases)
 

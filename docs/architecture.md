@@ -176,3 +176,17 @@ LangGraph Workflow Orchestrator ............................. Phase 6
 39. **Pinned, aged dependencies.** Exact versions, each at least two weeks old when chosen, with `save-exact`. ESLint stays on 9.x until the Next.js lint plugins support 10. TypeScript stays on 5.9 (7.x is the new native compiler). `npm audit` reports 0 vulnerabilities.
 40. **Double-click races closed in the database, not just the UI.** `start_run` takes `pg_advisory_xact_lock` until commit; shortlist/dismiss re-read the candidate `FOR UPDATE`. Two-thread tests with two real sessions prove one success and one 409. The UI also disables the button while a request is in flight.
 
+## What Phase 4 added
+
+- `supplier_offers` table (migration `0004`), `app/services/offers.py`, `app/suppliers/compare.py` (pure), `app/suppliers/csv_import.py` (pure), routes in `app/api/v1/offers.py`, and an admin-only verification route on suppliers.
+- Dashboard: product detail page (comparison, add offer, CSV import, preferred offer, leads) and a suppliers page.
+
+## Phase 4 decisions
+
+41. **Offers keep unknowns as NULL.** Every offer field except `product_match` is optional and is shown as "Unknown". Money is `Numeric(12,2)` / `Decimal`, serialised as exact strings. One currency per offer; any amount needs it (DB CHECK and schema).
+42. **No currency conversion.** `supplier-compare-v1` computes landed cost only when price and shipping are both known, and ranks offers only within the same currency. An exchange rate would be an invented number, so cross-currency offers are shown side by side and never ranked against each other.
+43. **CSV import is preview-then-commit, all or nothing.** The parser is pure and returns fixed-text errors with the spreadsheet row number, never cell values (so a hostile cell can't be echoed into the UI). Cells are stored as text and never evaluated. One `offer.imported` audit event per import.
+44. **Verification is a human decision.** Only `POST /suppliers/{id}/verification`, admin-only, changes it; a 5–500 character reason is required and stored in the audit log with the old and new status. Offer, import, lead and AI paths can't touch it. The comparison reads the status fresh every time.
+45. **Preferred offer under a product row lock.** Without the lock, two simultaneous choices clear each other's rows and then deadlock; a two-thread test proves the failure without the lock and the success with it. A partial unique index also guarantees at most one preferred offer per product.
+46. **Leads are not offers.** Supplier leads are SearXNG results returned live with the source's real status, never stored. No live marketplace connector (CJdropshipping, Alibaba) is built without real account access (CLAUDE.md §8).
+
