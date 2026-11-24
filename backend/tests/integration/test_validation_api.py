@@ -102,3 +102,197 @@ def test_migration_roundtrip_includes_0005(test_database_url: str) -> None:
     cfg = alembic_config(test_database_url)
     command.downgrade(cfg, "0004")
     command.upgrade(cfg, "head")
+
+
+# --- Task 4: validate a product ---------------------------------------------------------
+
+
+@pytest.fixture
+def offered(db_session: Session) -> dict[str, Any]:
+    """A product with a preferred, fresh INR offer from a verified supplier (fixture A)."""
+    from datetime import UTC, datetime, timedelta
+    from decimal import Decimal
+
+    from app.models import Product, Supplier, SupplierOffer
+
+    product = Product(name="Portable neck fan", status="shortlisted")
+    supplier = Supplier(name="Fan Factory", verification_status="verified")
+    db_session.add_all([product, supplier])
+    db_session.flush()
+    offer = SupplierOffer(
+        product_id=product.id,
+        supplier_id=supplier.id,
+        source="manual",
+        product_match="USB neck fan",
+        unit_price=Decimal("250.00"),
+        shipping_cost=Decimal("60.00"),
+        currency="INR",
+        quoted_at=datetime.now(UTC) - timedelta(days=3),
+        is_preferred=True,
+    )
+    db_session.add(offer)
+    db_session.flush()
+    return {"product": product, "supplier": supplier, "offer": offer}
+
+
+def validate(
+    client: TestClient, headers: dict[str, str], product_id: Any, price: str = "999.00"
+) -> Any:
+    return client.post(
+        f"/api/v1/products/{product_id}/validations", headers=headers, json={"selling_price": price}
+    )
+
+
+def history_of(client: TestClient, headers: dict[str, str], product_id: Any) -> Any:
+    return client.get(f"/api/v1/products/{product_id}/validations", headers=headers).json()
+
+
+def test_validation_uses_preferred_offer_and_latest_assumptions(
+    api_client: TestClient, admin: dict[str, str], op: dict[str, str], offered: dict[str, Any]
+) -> None:
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    r = validate(api_client, op, offered["product"].id)
+    assert r.status_code == 201, r.text
+    body = r.json()
+    # Same numbers as the hand-worked fixture A in tests/unit/test_pricing.py.
+    assert body["results"]["contribution"] == "251.31"
+    assert body["results"]["contribution_rate"] == "0.2968"
+    assert body["results"]["break_even_price"] == "674.77"
+    assert body["results"]["break_even_roas"] == "2.49"
+    assert body["inputs"]["unit_cost"] == "250.00"
+    assert body["inputs"]["tax_rate"] == "0.1800"
+    assert body["offer"] == {
+        "id": str(offered["offer"].id),
+        "supplier_name": "Fan Factory",
+        "product_match": "USB neck fan",
+    }
+    assert (body["recommendation"], body["reasons"], body["missing"]) == ("approved", [], [])
+    assert body["formulas"]["break_even_price"].startswith("Lowest price")
+
+
+def test_no_preferred_offer_409(
+    api_client: TestClient, admin: dict[str, str], db_session: Session
+) -> None:
+    from app.models import Product
+
+    product = Product(name="Lonely product", status="shortlisted")
+    db_session.add(product)
+    db_session.flush()
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    r = validate(api_client, admin, product.id)
+    assert (r.status_code, r.json()["detail"]) == (409, "Mark a preferred supplier offer first")
+
+
+def test_no_assumptions_409(
+    api_client: TestClient, op: dict[str, str], offered: dict[str, Any]
+) -> None:
+    r = validate(api_client, op, offered["product"].id)
+    assert (r.status_code, r.json()["detail"]) == (409, "Save pricing settings first")
+
+
+def test_snapshot_survives_assumption_change(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any]
+) -> None:
+    pid = offered["product"].id
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    first = validate(api_client, admin, pid).json()
+    api_client.put(ASSUMPTIONS, headers=admin, json={**SETTINGS, "tax_rate": "0.05"})
+    second = validate(api_client, admin, pid).json()
+    history = history_of(api_client, admin, pid)
+    assert [h["id"] for h in history] == [second["id"], first["id"]]  # newest first
+    old = history[1]
+    assert old["inputs"]["tax_rate"] == "0.1800"
+    assert old["results"]["contribution"] == "251.31"
+    assert history[0]["inputs"]["tax_rate"] == "0.0500"
+    assert old["assumptions_id"] != history[0]["assumptions_id"]
+
+
+def test_snapshot_survives_new_preferred_offer(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any], db_session: Session
+) -> None:
+    from decimal import Decimal
+
+    from app.models import SupplierOffer
+
+    pid = offered["product"].id
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    validate(api_client, admin, pid)
+    offered["offer"].is_preferred = False
+    db_session.flush()
+    newer = SupplierOffer(
+        product_id=pid,
+        supplier_id=offered["supplier"].id,
+        source="manual",
+        product_match="Another fan",
+        unit_price=Decimal("400.00"),
+        currency="INR",
+        is_preferred=True,
+    )
+    db_session.add(newer)
+    db_session.flush()
+    history = history_of(api_client, admin, pid)
+    assert history[0]["offer"]["id"] == str(offered["offer"].id)
+    assert history[0]["inputs"]["unit_cost"] == "250.00"
+
+
+def test_product_status_follows_recommendation(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any], db_session: Session
+) -> None:
+    pid = offered["product"].id
+    offered["supplier"].verification_status = "unverified"
+    db_session.flush()
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    body = validate(api_client, admin, pid).json()
+    assert (body["recommendation"], body["reasons"]) == ("needs_review", ["Supplier not verified"])
+    db_session.refresh(offered["product"])
+    assert offered["product"].status == "needs_review"
+
+    losing = validate(api_client, admin, pid, price="500.00").json()
+    assert losing["recommendation"] == "rejected"
+    db_session.refresh(offered["product"])
+    assert offered["product"].status == "rejected"
+
+
+def test_currency_mismatch_is_not_calculated(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any], db_session: Session
+) -> None:
+    offered["offer"].currency = "USD"
+    db_session.flush()
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    body = validate(api_client, admin, offered["product"].id).json()
+    assert body["recommendation"] == "needs_review"
+    expected = "Offer is in USD but your store sells in INR; prices are never converted"
+    assert expected in body["reasons"]
+    assert all(v is None for v in body["results"].values())
+
+
+def test_validation_is_audited(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any], db_session: Session
+) -> None:
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    body = validate(api_client, admin, offered["product"].id).json()
+    event = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "product.validated")
+    ).one()
+    assert event.entity_id == str(offered["product"].id)
+    assert event.details == {
+        "validation_id": body["id"],
+        "offer_id": str(offered["offer"].id),
+        "recommendation": "approved",
+    }
+
+
+def test_viewer_cannot_validate_but_can_read(
+    api_client: TestClient,
+    admin: dict[str, str],
+    make_user: MakeUser,
+    login: Login,
+    offered: dict[str, Any],
+) -> None:
+    pid = offered["product"].id
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    make_user(role="viewer", email="v@example.com")
+    viewer = login("v@example.com")
+    assert validate(api_client, viewer, pid).status_code == 403
+    url = f"/api/v1/products/{pid}/validations"
+    assert api_client.get(url, headers=viewer).status_code == 200

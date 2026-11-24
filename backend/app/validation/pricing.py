@@ -189,3 +189,24 @@ def calculate(i: PricingInputs) -> PricingResult:
             break_even_price=break_even,
             missing=missing,
         )
+
+
+def not_calculated() -> PricingResult:
+    """Every result unknown, nothing missing: used when the offer's currency differs from
+    the store's, because mixing currencies would give meaningless numbers."""
+    return PricingResult(
+        gross_price=None,
+        net_price=None,
+        landed_cost=None,
+        payment_fee=None,
+        store_fee=None,
+        returns_allowance=None,
+        gross_margin=None,
+        gross_margin_rate=None,
+        contribution_before_ads=None,
+        contribution=None,
+        contribution_rate=None,
+        break_even_roas=None,
+        break_even_price=None,
+        missing=[],
+    )
