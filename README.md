@@ -570,7 +570,8 @@ CSV columns (the first two are required; the others may be left empty):
 `moq`, `shipping_destination`, `delivery_min_days`, `delivery_max_days`, `return_policy`, `rating`, `rating_count`,
 `source_url`, `quoted_at`, `expires_at`, `notes`.
 
-A supplier with the same name (ignoring capitals) is reused; a new name creates a new supplier, marked **Unverified**.
+A supplier with the same name (ignoring capitals) is reused, unless the website or country you give is different;
+then a new supplier is created. New suppliers are marked **Unverified**. Expired quotes are shown as "Quote expired".
 
 ### c) How the comparison works
 
@@ -684,7 +685,8 @@ PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering r
   the API for those).
 - Supplier offers can't be edited or deleted yet: add a corrected offer instead. No live supplier marketplace
   (CJdropshipping, Alibaba) is connected: offers come from you (form or CSV).
-- Suppliers are matched by name only: two different companies with the same name are treated as one.
+- A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
+  same-name companies apart (a different website or country always creates a new, unverified supplier).
 - Research runs execute inside the server process. Use one server process (the default); several `--workers` would
   interrupt each other's runs.
 - Google Trends topics are mostly news. On many days a trends-only run finds no products, which is a valid result.

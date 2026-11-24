@@ -488,6 +488,12 @@ def test_same_name_but_different_website_or_country_is_a_new_supplier(
     )
     db_session.add(known)
     db_session.flush()
+    # Everything in this test shares one transaction, so now() is identical for every row;
+    # make "known" clearly the oldest, as it would be in real use.
+    from datetime import UTC, datetime
+
+    known.created_at = datetime(2026, 1, 1, tzinfo=UTC)
+    db_session.flush()
 
     other_site = post_offer(
         api_client,

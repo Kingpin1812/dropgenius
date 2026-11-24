@@ -50,12 +50,27 @@ The built dashboard on port 3000 was run against the real backend on port 8010, 
 - **Two people marking different offers "preferred" at the same moment would deadlock.** Each request cleared the other's offer, then waited for it. The product row is now locked first. A two-thread test failed without the lock (`OperationalError`) and passes with it.
 - **The form's hints were read out as part of the field names** by screen readers ("What they sellTheir product name…"). The hints are now separate descriptions.
 
+## Final review (fresh reviewer, whole branch)
+
+0 critical, 5 important, 12 minor. The core was confirmed sound: Decimal money from end to end, grouping by currency, the one-preferred index, verification read fresh, and admin-only verification with an audit event.
+
+**Fixed, each with a test that failed first:**
+- **A CSV price written as `1,299.50` without quotes was split and silently saved as 1.00.** The offer then ranked #1 and could not be deleted. Extra cells now refuse the row ("More cells than columns…"). A duplicated column (another silent wrong-price route) refuses the file.
+- **A narrow race could leave a product with no preferred offer.** The flag is now written with an explicit database update after the lock.
+- **A different company with the same name could inherit another supplier's "Verified" badge.** A same-name supplier is now reused only when the website and country you give don't contradict it.
+- **Expired quotes looked fresh.** They now show "Quote expired" with low confidence. An expiry before the quote date is refused, and dates without a time zone are read as UTC. The table shows expiry, destination and return policy, and the form has "Quote valid until" and "Ships to".
+- **A mistyped number ("100 pcs") was silently saved as Unknown.** The form now says which field is wrong.
+
+**Left as a decision:** a supplier typed with **only a name** that matches an existing one is still reused, with its status. The 12 minors are listed in `memory.md`.
+
+**Flaky test (found and fixed):** `test_same_name_but_different_website_or_country_is_a_new_supplier` failed in some runs. Inside one test transaction every row gets the same creation time, so "the oldest same-name supplier" was a random pick. The test now gives that supplier an older time (in real use each request is its own transaction), and it passed 8 times in a row. `scripts\check.ps1` now prints the name of any failing test.
+
 ## Tests
 
 | Suite | Result |
 |---|---|
-| Backend (`pytest`, Docker up) | **355 passed**, 0 failed, 0 skipped |
-| Dashboard (`vitest`) | **123 passed**. Lint, type check and production build are clean |
+| Backend (`pytest`, Docker up) | **362 passed**, 0 failed, 0 skipped (after the review fixes) |
+| Dashboard (`vitest`) | **125 passed**. Lint, type check and production build are clean |
 
 ## Files
 
@@ -92,7 +107,7 @@ Neither is built yet. A connector is built only once real access exists (CLAUDE.
 ## Known limitations
 
 - Offers can't be edited or deleted yet; add a corrected offer instead.
-- Suppliers are matched by name only, so two different companies with one name would be treated as one.
+- A supplier typed with only a name that matches an existing one is reused (with its verification status). Give the website or country to keep two same-name companies apart.
 - No currency conversion, so offers in different currencies can't be ranked together (deliberately).
 - No live marketplace connector; offers come from you.
 
