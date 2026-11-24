@@ -15,7 +15,7 @@ $steps = @(
     @{ Name = "ruff format";  Args = @("-m", "ruff", "format", "--check", ".") },
     @{ Name = "mypy";         Args = @("-m", "mypy", "app") },
     # All tests. Integration tests skip (shown as SKIPPED) when Docker services are down.
-    @{ Name = "pytest";       Args = @("-m", "pytest", "-q", "-rs") }
+    @{ Name = "pytest";       Args = @("-m", "pytest", "-q", "-rfs") }
 )
 
 foreach ($step in $steps) {

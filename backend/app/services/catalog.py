@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Product, Supplier, User
-from app.schemas.catalog import ProductCreate, SupplierCreate
+from app.schemas.catalog import ProductCreate, SupplierCreate, VerificationChange
 from app.services.audit import record_audit
 
 
@@ -87,3 +87,29 @@ def list_suppliers(db: Session, *, limit: int, offset: int) -> list[Supplier]:
 
 def get_supplier(db: Session, supplier_id: uuid.UUID) -> Supplier | None:
     return db.get(Supplier, supplier_id)
+
+
+def set_supplier_verification(
+    db: Session,
+    supplier: Supplier,
+    change: VerificationChange,
+    *,
+    actor: User,
+    request_id: str | None,
+) -> Supplier:
+    """The only way a supplier's verification status changes: an admin decision with a
+    reason, audited with the old and new status (caller commits)."""
+    old = supplier.verification_status
+    supplier.verification_status = change.status
+    db.flush()
+    db.refresh(supplier)
+    record_audit(
+        db,
+        action="supplier.verification_changed",
+        actor_user_id=actor.id,
+        request_id=request_id,
+        entity_type="supplier",
+        entity_id=str(supplier.id),
+        details={"old": old, "new": change.status, "reason": change.reason},
+    )
+    return supplier

@@ -14,8 +14,17 @@ const RULES: Record<string, RegExp[]> = {
     new RegExp(`^research/runs/${ID}/candidates$`),
     new RegExp(`^research/candidates/${ID}$`),
     /^products$/,
+    new RegExp(`^products/${ID}$`),
+    new RegExp(`^products/${ID}/(offers|comparison|supplier-leads)$`),
+    /^suppliers$/,
   ],
-  POST: [/^research\/runs$/, new RegExp(`^research/candidates/${ID}/(shortlist|dismiss)$`)],
+  POST: [
+    /^research\/runs$/,
+    new RegExp(`^research/candidates/${ID}/(shortlist|dismiss)$`),
+    new RegExp(`^products/${ID}/offers(/import)?$`),
+    new RegExp(`^offers/${ID}/prefer$`),
+    new RegExp(`^suppliers/${ID}/verification$`),
+  ],
 };
 
 export function isAllowed(method: string, path: string): boolean {

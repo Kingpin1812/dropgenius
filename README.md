@@ -5,7 +5,7 @@ products, compare suppliers, calculate margins with plain (non-AI) code, draft
 store listings and marketing, and **always wait for your approval** before
 anything spends money or publishes.
 
-> **Current status: Phase 3 — product research, with a web dashboard.**
+> **Current status: Phase 4 — supplier discovery, with a web dashboard.**
 > What works today:
 > - Login with roles, user admin, an audit log, products and suppliers (Phase 1).
 > - The local AI model with safety checks and Langfuse tracing (Phase 2).
@@ -15,6 +15,9 @@ anything spends money or publishes.
 >
 > - **Dashboard (Phase 3b):** log in at http://127.0.0.1:3000, start research, watch it run, read the evidence, and
 >   shortlist or dismiss candidates. See section 8.
+> - **Suppliers (Phase 4):** for each shortlisted product, record supplier offers by hand or from a CSV file, compare
+>   them side by side (missing details shown as "Unknown", never guessed), mark a preferred offer, and find supplier
+>   leads on the web. Only an admin can mark a supplier verified. See section 9.
 > See `PRD.md` for the roadmap, `memory.md` for progress, and `docs/phase-reports/` for what each phase built.
 
 ---
@@ -541,7 +544,72 @@ Viewers can read everything but don't see the Start, Shortlist, or Dismiss butto
 | "A research run is already in progress." | Only one run at a time | Wait for it to finish |
 | The page at port 3000 doesn't open | The dashboard isn't running | Run `npm run dev` in window 2 |
 
-## 9. Running the checks
+## 9. Suppliers (Phase 4)
+
+### a) What it does, in plain words
+
+For a product you shortlisted, you collect **offers** from suppliers: what they sell, the price, shipping, minimum
+order (MOQ), delivery time, return policy, rating, and where you saw it. The dashboard lines the offers up so you can
+compare them. It **never fills in a missing detail**: anything you don't know is shown as "Unknown".
+
+Nothing here orders, pays, or contacts a supplier. Those need explicit approval steps that come in later phases.
+
+### b) Add offers
+
+Open **Products**, click a product name, then:
+
+- **Add an offer:** pick an existing supplier or type a new name, fill in what you know, and press **Save offer**.
+  Leave the rest empty. Prices use a dot for decimals (`1299.50`) and a 3-letter currency (`INR`, `USD`).
+- **Import offers from a CSV file:** download the **template** link, fill it in a spreadsheet, save as CSV, choose the
+  file, and press **Check file**. Nothing is saved yet: you see the rows, or a list of problems with the row number.
+  Only when the file has no problems does **Import N offers** appear. A file with any problem is not imported at all.
+  At most 200 rows and 200 KB per file.
+
+CSV columns (the first two are required; the others may be left empty):
+`supplier_name`, `product_match`, `supplier_website`, `supplier_country`, `unit_price`, `currency`, `shipping_cost`,
+`moq`, `shipping_destination`, `delivery_min_days`, `delivery_max_days`, `return_policy`, `rating`, `rating_count`,
+`source_url`, `quoted_at`, `expires_at`, `notes`.
+
+A supplier with the same name (ignoring capitals) is reused, unless the website or country you give is different;
+then a new supplier is created. New suppliers are marked **Unverified**. Expired quotes are shown as "Quote expired".
+
+### c) How the comparison works
+
+- **Landed cost** = unit price + shipping cost, worked out exactly (no rounding errors). If either is unknown, the
+  landed cost is unknown and the offer goes to the **Not ranked** list, with the reason.
+- **Rank** (#1 = best) is the lowest landed cost, then the shortest delivery, then the smallest MOQ. Offers are ranked
+  **only against offers in the same currency**. Prices in INR and USD are never converted or compared, because an
+  exchange rate would be a guessed number.
+- **Confidence** (low / medium / high) depends on whether the supplier is verified, whether there is a source link, and
+  how many details are missing. The table lists the missing details for every offer.
+
+### d) Preferred offer
+
+**Mark preferred** (with a confirmation) notes which offer you'd go with. Only one offer per product can be preferred.
+It doesn't order anything.
+
+### e) Supplier leads
+
+**Find supplier leads** searches the web with your own search engine (SearXNG, section 7b) for the product name plus
+"supplier wholesale". The results are **links to check, not offers**. Nothing is saved. Add an offer only after you
+confirm the details with the supplier. If SearXNG isn't running, the panel says so.
+
+### f) Verifying suppliers (admins only)
+
+Open **Suppliers**. An admin can press **Change verification**, choose Unverified / Partly verified / Verified, and must
+write a **reason** saying what was checked (for example "provider identity data", "direct contact", "sample order").
+The change and the reason are recorded in the audit log. Operators and viewers only see the badge. No AI feature can
+change verification.
+
+### g) Who can do what
+
+| Action | Viewer | Operator | Admin |
+|---|---|---|---|
+| See offers, comparison, suppliers | ✅ | ✅ | ✅ |
+| Add / import offers, mark preferred, find leads | — | ✅ | ✅ |
+| Change supplier verification | — | — | ✅ |
+
+## 10. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -560,7 +628,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 10. Configuration
+## 11. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -597,7 +665,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 11. Project layout
+## 12. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -611,10 +679,14 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 12. Known limitations
+## 13. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
+- Supplier offers can't be edited or deleted yet: add a corrected offer instead. No live supplier marketplace
+  (CJdropshipping, Alibaba) is connected: offers come from you (form or CSV).
+- A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
+  same-name companies apart (a different website or country always creates a new, unverified supplier).
 - Research runs execute inside the server process. Use one server process (the default); several `--workers` would
   interrupt each other's runs.
 - Google Trends topics are mostly news. On many days a trends-only run finds no products, which is a valid result.
