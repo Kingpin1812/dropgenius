@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.v1 import ai, auth, offers, products, research, suppliers, users
+from app.api.v1 import ai, auth, offers, products, research, suppliers, users, validation
 
 api_v1 = APIRouter()
 api_v1.include_router(auth.router)
@@ -10,5 +10,6 @@ api_v1.include_router(users.router)
 api_v1.include_router(products.router)
 api_v1.include_router(suppliers.router)
 api_v1.include_router(offers.router)
+api_v1.include_router(validation.router)
 api_v1.include_router(ai.router)
 api_v1.include_router(research.router)
