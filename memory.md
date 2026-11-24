@@ -117,7 +117,7 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
     - The product status follows the recommendation, and the validation is audited.
     - An offer in another currency is not calculated.
     - Its tests pass: 21 in `test_validation_api.py`, including the API giving 251.31 / 674.77.
-- **⚠ Task 4's completion check was stopped by the owner**, so its ledger line is missing. Resume:
+- **⚠ Task 4's completion check was stopped by the owner twice** (2026-11-24; the second time right after Docker was started). Its ledger line is still missing. The full suite takes about 3 minutes, so run it in the background or warn the owner first. Resume:
   1. Run `powershell -ExecutionPolicy Bypass -File scripts\check.ps1`.
   2. If it's green, run `task-done … 4 f8d38992` (BASE f8d3899), using the executing-plans skill's `task-done` script.
 - **Ledger** (commits and Rulings): `.superpowers/sdd/2026-11-24-phase-5-product-validation/progress.md`.
