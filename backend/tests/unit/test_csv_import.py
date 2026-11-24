@@ -84,3 +84,23 @@ def test_more_than_200_rows_refused() -> None:
 def test_empty_file_is_an_error() -> None:
     _, errors = parse_offer_csv("")
     assert [(e.row, e.message) for e in errors] == [(0, "The file has no header row")]
+
+
+# --- final review fixes ---------------------------------------------------------------
+
+
+def test_extra_cells_beyond_the_header_are_a_row_error() -> None:
+    # Review I-1: an unquoted "1,299.50" in the last column became price 1.00, silently.
+    text = "supplier_name,product_match,currency,unit_price\nAcme,Widget A,USD,1,299.50\n"
+    offers, errors = parse_offer_csv(text)
+    assert offers == []
+    assert [(e.row, e.field, e.message) for e in errors] == [
+        (2, None, "More cells than columns. Check for commas inside numbers or text.")
+    ]
+    assert "299" not in errors[0].message
+
+
+def test_duplicate_columns_refused() -> None:
+    # Review M-1 (graded up): with two unit_price columns the last one silently won.
+    _, errors = parse_offer_csv("supplier_name,product_match,unit_price,Unit_Price\nA,B,1,999\n")
+    assert [(e.row, e.field, e.message) for e in errors] == [(0, "unit_price", "Duplicate column")]

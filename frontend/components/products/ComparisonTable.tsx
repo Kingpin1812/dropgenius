@@ -81,14 +81,24 @@ function OffersTable({ rows, actions }: { rows: Row[]; actions?: (offer: Offer) 
                   )}
                 </span>
               </td>
-              <td className="max-w-[12rem] px-3 py-3 [overflow-wrap:anywhere]">{o.product_match}</td>
+              <td className="max-w-[12rem] px-3 py-3 [overflow-wrap:anywhere]">
+                {o.product_match}
+                <span className="block text-xs text-stone-500">
+                  Returns: {o.return_policy ?? "Unknown"}
+                </span>
+              </td>
               <td className="px-3 py-3 tabular-nums">{formatMoney(o.unit_price, o.currency)}</td>
               <td className="px-3 py-3 tabular-nums">{formatMoney(o.shipping_cost, o.currency)}</td>
               <td className="px-3 py-3 font-medium tabular-nums">
                 {formatMoney(c.landed_cost, c.currency)}
               </td>
               <td className="px-3 py-3 tabular-nums">{o.moq ?? "Unknown"}</td>
-              <td className="px-3 py-3">{delivery(o)}</td>
+              <td className="px-3 py-3">
+                {delivery(o)}
+                {o.shipping_destination && (
+                  <span className="block text-xs text-stone-500">Ships to {o.shipping_destination}</span>
+                )}
+              </td>
               <td className="px-3 py-3">{rating(o)}</td>
               <td className="max-w-[14rem] px-3 py-3">
                 <span className="font-medium">{capitalize(c.confidence)}</span>
@@ -110,6 +120,11 @@ function OffersTable({ rows, actions }: { rows: Row[]; actions?: (offer: Offer) 
                 <span className="block text-xs text-stone-500">
                   Quoted {o.quoted_at ? <Time iso={o.quoted_at} /> : "Unknown"}
                 </span>
+                {o.expires_at && (
+                  <span className="block text-xs text-stone-500">
+                    Valid until <Time iso={o.expires_at} />
+                  </span>
+                )}
               </td>
               {actions && <td className="px-3 py-3">{actions(o)}</td>}
             </tr>

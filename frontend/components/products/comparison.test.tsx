@@ -133,6 +133,23 @@ describe("ComparisonTable", () => {
     expect(screen.getByText("Preferred")).toBeInTheDocument();
   });
 
+  it("shows expiry, destination and return policy", () => {
+    // Review I-4: freshness, destination and return terms were stored but never shown.
+    const data = comparison([
+      row(
+        { expires_at: "2026-11-01T00:00:00Z", shipping_destination: "IN", return_policy: "30-day returns" },
+        { reasons: ["Quote expired"], confidence: "low" },
+      ),
+    ]);
+    render(<ComparisonTable comparison={data} />);
+    const cells = within(screen.getAllByRole("row")[1]);
+    expect(cells.getByText(/Valid until/)).toBeInTheDocument();
+    expect(cells.getByTitle("2026-11-01T00:00:00Z")).toBeInTheDocument();
+    expect(cells.getByText("Ships to IN")).toBeInTheDocument();
+    expect(cells.getByText("Returns: 30-day returns")).toBeInTheDocument();
+    expect(cells.getByText("Quote expired")).toBeInTheDocument();
+  });
+
   it("says so when there are no offers yet", () => {
     render(<ComparisonTable comparison={{ version: "v", currencies: [], offers: [] }} />);
     expect(screen.getByText("No supplier offers yet. Add one or import a CSV.")).toBeInTheDocument();

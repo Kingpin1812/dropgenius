@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from app.schemas.offers import OfferCreate, RowError
 
 MAX_ROWS = 200
+EXTRA_CELLS = "More cells than columns. Check for commas inside numbers or text."
 REQUIRED = ("supplier_name", "product_match")
 SUPPLIER_COLUMNS = {
     "supplier_name": "name",
@@ -72,6 +73,7 @@ FIELD_MESSAGES = {
 RULE_MESSAGES = {
     "currency is required": "Give a currency when there is a price or shipping cost",
     "delivery_min_days must not exceed": "Minimum delivery days must not be more than maximum",
+    "expires_at must not be before": "The expiry date must not be before the quote date",
 }
 
 
@@ -116,6 +118,11 @@ def parse_offer_csv(text: str) -> tuple[list[OfferCreate], list[RowError]]:
     reader.fieldnames = columns
 
     errors: list[RowError] = []
+    seen: set[str] = set()
+    for name in columns:
+        if name and name in seen:
+            errors.append(RowError(row=0, field=name, message="Duplicate column"))
+        seen.add(name)
     for name in columns:
         if name and name not in KNOWN:
             errors.append(RowError(row=0, field=name, message="Unknown column"))
@@ -130,11 +137,17 @@ def parse_offer_csv(text: str) -> tuple[list[OfferCreate], list[RowError]]:
     try:
         for record in reader:
             cells = {k: (v or "").strip() for k, v in record.items() if k and isinstance(v, str)}
-            if not any(cells.values()):
+            # Cells beyond the header land under the key None. They usually mean an
+            # unquoted comma (e.g. 1,299.50 split into "1" and "299.50"): never guess.
+            extra = [c for c in (record.get(None) or []) if isinstance(c, str) and c.strip()]
+            if not any(cells.values()) and not extra:
                 continue  # blank line
             data_rows += 1
             if data_rows > MAX_ROWS:
                 return [], [RowError(row=0, field=None, message="At most 200 rows per import")]
+            if extra:
+                errors.append(RowError(row=reader.line_num, field=None, message=EXTRA_CELLS))
+                continue
             payload: dict[str, Any] = {
                 "supplier": {
                     field: cells[col] for col, field in SUPPLIER_COLUMNS.items() if cells.get(col)

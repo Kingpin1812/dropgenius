@@ -7,12 +7,14 @@ invented number. A value that is unknown is reported as missing, never filled in
 - landed cost = unit price + shipping cost, only when both are known
 - rank (1-based, per currency): landed cost, then max delivery days, then MOQ (unknown
   sorts last for both), then offer id; offers without a landed cost are not ranked
-- confidence: high / medium / low from supplier verification, source link and gaps
+- confidence: high / medium / low from supplier verification, source link and gaps;
+  an expired quote is always low, with the reason "Quote expired"
 """
 
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -45,6 +47,7 @@ class OfferFacts:
     rating: Decimal | None
     source_url: str | None
     supplier_verification: str  # read fresh from the supplier on every comparison
+    expires_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -71,7 +74,13 @@ def _missing(f: OfferFacts) -> list[str]:
     return [name for name in FIELD_ORDER if not known[name]]
 
 
-def _confidence(f: OfferFacts, missing: list[str]) -> Confidence:
+def _expired(f: OfferFacts, now: datetime) -> bool:
+    return f.expires_at is not None and f.expires_at < now
+
+
+def _confidence(f: OfferFacts, missing: list[str], *, expired: bool) -> Confidence:
+    if expired:
+        return "low"  # an expired quote is not a price you can count on
     has_source = f.source_url is not None
     if f.supplier_verification == "verified" and has_source and len(missing) <= 1:
         return "high"
@@ -82,8 +91,10 @@ def _confidence(f: OfferFacts, missing: list[str]) -> Confidence:
     return "low"
 
 
-def _reasons(f: OfferFacts) -> list[str]:
+def _reasons(f: OfferFacts, *, expired: bool) -> list[str]:
     reasons: list[str] = []
+    if expired:
+        reasons.append("Quote expired")
     if f.supplier_verification == "unverified":
         reasons.append("Supplier not verified")
     elif f.supplier_verification == "partially_verified":
@@ -114,8 +125,9 @@ def _rank_key(f: OfferFacts, landed: Decimal) -> tuple[Decimal, bool, int, bool,
     )
 
 
-def compare_offers(offers: Sequence[OfferFacts]) -> list[ComparedOffer]:
-    """Ranked offers (by currency, then rank), followed by unranked ones in input order."""
+def compare_offers(offers: Sequence[OfferFacts], *, now: datetime) -> list[ComparedOffer]:
+    """Ranked offers (by currency, then rank), followed by unranked ones in input order.
+    `now` is passed in (never read from the clock here) so results stay reproducible."""
     landed = {f.offer_id: _landed(f) for f in offers}
 
     ranks: dict[uuid.UUID, int] = {}
@@ -131,6 +143,7 @@ def compare_offers(offers: Sequence[OfferFacts]) -> list[ComparedOffer]:
     results = []
     for f in offers:
         missing = _missing(f)
+        expired = _expired(f, now)
         results.append(
             ComparedOffer(
                 offer_id=f.offer_id,
@@ -138,8 +151,8 @@ def compare_offers(offers: Sequence[OfferFacts]) -> list[ComparedOffer]:
                 currency=f.currency,
                 rank=ranks.get(f.offer_id),
                 missing=missing,
-                confidence=_confidence(f, missing),
-                reasons=_reasons(f),
+                confidence=_confidence(f, missing, expired=expired),
+                reasons=_reasons(f, expired=expired),
             )
         )
     ranked = sorted(

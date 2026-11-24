@@ -471,3 +471,43 @@ def test_viewer_cannot_search_leads(
         f"/api/v1/products/{product.id}/supplier-leads", headers=login("v4@example.com")
     )
     assert r.status_code == 403
+
+
+# --- final review fixes ---------------------------------------------------------------
+
+
+def test_same_name_but_different_website_or_country_is_a_new_supplier(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    # Review I-3: a different company with the same name must not inherit "Verified".
+    known = Supplier(
+        name="Fan Factory",
+        website="https://fanfactory.example.com/",
+        country="CN",
+        verification_status="verified",
+    )
+    db_session.add(known)
+    db_session.flush()
+
+    other_site = post_offer(
+        api_client,
+        op,
+        product,
+        supplier={"name": "fan factory", "website": "https://other.example.com"},
+    )
+    other_country = post_offer(
+        api_client, op, product, supplier={"name": "FAN FACTORY", "country": "IN"}
+    )
+    same_site = post_offer(
+        api_client,
+        op,
+        product,
+        supplier={"name": "Fan Factory", "website": "https://fanfactory.example.com"},
+    )
+    name_only = post_offer(api_client, op, product, supplier={"name": "Fan Factory"})
+
+    assert other_site["supplier"]["id"] != str(known.id)
+    assert other_site["supplier"]["verification_status"] == "unverified"
+    assert other_country["supplier"]["id"] != str(known.id)
+    assert same_site["supplier"]["id"] == str(known.id)
+    assert name_only["supplier"]["id"] == str(known.id)

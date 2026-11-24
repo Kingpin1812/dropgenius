@@ -90,3 +90,19 @@ def test_offer_out_serialises_money_as_exact_strings() -> None:
     dumped = out.model_dump(mode="json")
     assert dumped["unit_price"] == "1299.50"
     assert dumped["shipping_cost"] is None
+
+
+# --- final review fixes ---------------------------------------------------------------
+
+
+def test_expiry_before_quote_refused() -> None:
+    # Review I-4: an expiry earlier than the quote date was accepted.
+    with pytest.raises(ValidationError):
+        make(quoted_at="2026-11-23T00:00:00Z", expires_at="2026-11-01T00:00:00Z")
+
+
+def test_dates_without_a_time_zone_are_read_as_utc() -> None:
+    # CLAUDE.md §10: timestamps are UTC. "2026-11-23" from a CSV has no zone.
+    offer = make(quoted_at="2026-11-23", expires_at="2026-12-01T10:00:00")
+    assert offer.quoted_at == datetime(2026, 11, 23, tzinfo=UTC)
+    assert offer.expires_at == datetime(2026, 12, 1, 10, 0, tzinfo=UTC)

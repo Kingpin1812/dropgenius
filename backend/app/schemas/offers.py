@@ -1,7 +1,7 @@
 """Request/response models for supplier offers. Unknown values are None, never guessed."""
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Self
 
@@ -59,6 +59,14 @@ class OfferCreate(BaseModel):
             raise ValueError(f"source_url must be at most {SOURCE_URL_MAX_LENGTH} characters")
         return value
 
+    @field_validator("quoted_at", "expires_at")
+    @classmethod
+    def _utc(cls, value: datetime | None) -> datetime | None:
+        """Times without a zone (e.g. "2026-11-23" from a CSV) are read as UTC."""
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=UTC)
+        return value
+
     @field_validator("shipping_destination")
     @classmethod
     def _upper_country(cls, value: str | None) -> str | None:
@@ -76,6 +84,8 @@ class OfferCreate(BaseModel):
             and self.delivery_min_days > self.delivery_max_days
         ):
             raise ValueError("delivery_min_days must not exceed delivery_max_days")
+        if self.quoted_at and self.expires_at and self.expires_at < self.quoted_at:
+            raise ValueError("expires_at must not be before quoted_at")
         return self
 
 

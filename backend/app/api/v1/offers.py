@@ -4,6 +4,7 @@ Every role reads; admins and operators record offers.
 """
 
 import uuid
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -87,10 +88,11 @@ def compare(product_id: uuid.UUID, db: DbSession, user: Reader) -> ComparisonOut
             rating=o.rating,
             source_url=o.source_url,
             supplier_verification=o.supplier.verification_status,
+            expires_at=o.expires_at,
         )
         for o in rows
     ]
-    compared = compare_offers(facts)
+    compared = compare_offers(facts, now=datetime.now(UTC))
     return ComparisonOut(
         version=COMPARE_VERSION,
         currencies=sorted({o.currency for o in rows if o.currency}),

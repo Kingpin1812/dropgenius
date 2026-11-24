@@ -21,17 +21,29 @@ class SupplierNotFound(Exception):
 def find_or_create_supplier(
     db: Session, data: SupplierCreate, *, actor: User, request_id: str | None
 ) -> Supplier:
-    """Reuse a supplier with the same name (case-insensitive), else create one as
-    `unverified`. Matching is by name only: two different companies with one name must
-    be told apart by hand."""
-    existing = db.scalars(
+    """Reuse a supplier with the same name (case-insensitive) unless the website or country
+    given contradicts the stored one; otherwise create a new, `unverified` supplier.
+
+    The contradiction check stops a different company that shares a name from inheriting
+    another supplier's verification. A name alone still matches (documented limitation).
+    """
+    candidates = db.scalars(
         select(Supplier)
         .where(func.lower(Supplier.name) == data.name.lower())
         .order_by(Supplier.created_at, Supplier.id)
-    ).first()
-    if existing is not None:
+    ).all()
+    website = _norm_url(str(data.website)) if data.website is not None else None
+    for existing in candidates:
+        if website and existing.website and _norm_url(existing.website) != website:
+            continue
+        if data.country and existing.country and existing.country.upper() != data.country.upper():
+            continue
         return existing
     return catalog.create_supplier(db, data=data, actor=actor, request_id=request_id)
+
+
+def _norm_url(url: str) -> str:
+    return url.strip().rstrip("/").lower()
 
 
 def create_offer(
@@ -122,8 +134,16 @@ def prefer_offer(
     # wait for the row the other holds: a deadlock, and one user gets an error.
     db.execute(select(Product.id).where(Product.id == offer.product_id).with_for_update())
     previous = _clear_other_preferred(db, offer)
-    offer.is_preferred = True
-    db.flush()
+    # Explicit UPDATE, not `offer.is_preferred = True`: if this request loaded the offer
+    # while it was still preferred, the ORM would see "no change" and skip the write,
+    # leaving the product with no preferred offer after another request cleared it.
+    db.execute(
+        update(SupplierOffer)
+        .where(SupplierOffer.id == offer.id)
+        .values(is_preferred=True)
+        .execution_options(synchronize_session=False)
+    )
+    db.refresh(offer)
     record_audit(
         db,
         action="offer.preferred",

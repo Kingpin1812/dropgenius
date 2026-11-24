@@ -86,3 +86,47 @@ def test_two_simultaneous_prefers_leave_one_preferred(
             )
         ).all()
     assert len(preferred) == 1
+
+
+def test_prefer_with_a_stale_offer_still_ends_with_one_preferred(
+    test_engine: Engine, setup: dict[str, Any]
+) -> None:
+    # Review I-2: request 1 loads offer A while A is preferred; request 2 then prefers B.
+    # When request 1 goes on to prefer A, "set A = true" looked unchanged to the ORM, so
+    # no UPDATE was sent after B's flag was cleared: zero preferred offers.
+    a_id, b_id = setup["offers"]
+    with Session(test_engine) as db:
+        actor = db.get(User, setup["user"])
+        a = db.get(SupplierOffer, a_id)
+        assert actor is not None and a is not None
+        offer_service.prefer_offer(db, a, actor=actor, request_id=None)
+        db.commit()
+
+    request1 = Session(test_engine)
+    try:
+        stale_a = request1.get(SupplierOffer, a_id)
+        assert stale_a is not None and stale_a.is_preferred
+        # request 1's transaction stays open, as in a real request (a plain SELECT holds
+        # no row locks, so request 2 is not blocked).
+
+        with Session(test_engine) as request2:
+            actor2 = request2.get(User, setup["user"])
+            b = request2.get(SupplierOffer, b_id)
+            assert actor2 is not None and b is not None
+            offer_service.prefer_offer(request2, b, actor=actor2, request_id=None)
+            request2.commit()
+
+        actor1 = request1.get(User, setup["user"])
+        assert actor1 is not None
+        offer_service.prefer_offer(request1, stale_a, actor=actor1, request_id=None)
+        request1.commit()
+    finally:
+        request1.close()
+
+    with Session(test_engine) as db:
+        preferred = db.scalars(
+            select(SupplierOffer.id).where(
+                SupplierOffer.product_id == setup["product"], SupplierOffer.is_preferred
+            )
+        ).all()
+    assert preferred == [a_id]

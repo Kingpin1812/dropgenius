@@ -120,6 +120,27 @@ describe("product page actions", () => {
     });
   });
 
+  it("a mistyped number is reported, never saved as Unknown", async () => {
+    // Review I-5: "100 pcs" in a number field was silently sent as null.
+    const fetchMock = routeFetch({
+      [PRODUCT]: { body: product },
+      [COMPARISON]: { body: comparisonWith(offer) },
+      [SUPPLIERS]: { body: [] },
+    });
+    const user = userEvent.setup();
+    render(<ProductDetail id={PID} canAct />);
+    await user.click(await screen.findByRole("button", { name: "Add an offer" }));
+    await user.type(screen.getByLabelText("New supplier name"), "Breeze Ltd");
+    await user.type(screen.getByLabelText("What they sell"), "Neck fan");
+    await user.type(screen.getByLabelText("MOQ"), "100 pcs");
+    await user.type(screen.getByLabelText("Unit price"), "1,299.50");
+    await user.click(screen.getByRole("button", { name: "Save offer" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("MOQ: use a whole number like 10");
+    expect(alert).toHaveTextContent("Unit price: use a plain number like 1299.50");
+    expect(callsTo(fetchMock, ADD)).toBe(0);
+  });
+
   it("csv preview shows row errors and blocks import", async () => {
     const fetchMock = routeFetch({
       [PRODUCT]: { body: product },
