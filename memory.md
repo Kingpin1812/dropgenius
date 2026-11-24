@@ -20,7 +20,7 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
-| 5 | Product validation: deterministic Decimal cost/margin calculator | ▶️ **next** (plan written) |
+| 5 | Product validation: deterministic Decimal cost/margin calculator | 🟡 **in progress**: 3 of 8 tasks done |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
@@ -106,7 +106,17 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
   - **Left as a ruling:** a name-only supplier match is still reused with its status.
 - **Optional keys** (not needed): CJdropshipping API key, Alibaba Open Platform app (needs approval).
 
-### ▶ NEXT: Phase 5, product validation
+### ▶ IN PROGRESS: Phase 5, product validation (branch `phase-5-product-validation`)
+
+- **Progress (2026-11-24):** Tasks 1–3 of 8 are done.
+  - Task 1: `pricing-v1` calculator. It matches the hand-worked fixtures to the cent (break-even 674.77 when the price includes tax, 571.84 when it excludes tax).
+  - Task 2: `risk-rules-v1`.
+  - Task 3: migration 0005 (`pricing_assumptions` + `product_validations`) and GET/PUT `/pricing/assumptions` (PUT is admin-only).
+- **Ledger** (commits and Rulings): `.superpowers/sdd/2026-11-24-phase-5-product-validation/progress.md`.
+- **Next:** Task 4, validate a product (preferred offer + latest settings → snapshot; product status follows the recommendation).
+- **Dev DB needs `alembic upgrade head` (0005)** before the live check.
+
+(Original plan notes:)
 
 - **Plan written:** `docs/superpowers/plans/2026-11-24-phase-5-product-validation.md` (already on main), 8 tasks:
   1. `pricing-v1` calculator with hand-worked fixtures.
