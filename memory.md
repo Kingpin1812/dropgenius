@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-24 (Phase 4 merged; Phase 5 next)_
+_Last updated: 2026-11-24 (Phase 5: tasks 1–4 committed; Task 4 full check pending)_
 
 ---
 
@@ -20,7 +20,7 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
-| 5 | Product validation: deterministic Decimal cost/margin calculator | 🟡 **in progress**: 3 of 8 tasks done |
+| 5 | Product validation: deterministic Decimal cost/margin calculator | 🟡 **in progress**: 4 of 8 tasks committed |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
@@ -108,13 +108,26 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
 
 ### ▶ IN PROGRESS: Phase 5, product validation (branch `phase-5-product-validation`)
 
-- **Progress (2026-11-24):** Tasks 1–3 of 8 are done.
-  - Task 1: `pricing-v1` calculator. It matches the hand-worked fixtures to the cent (break-even 674.77 when the price includes tax, 571.84 when it excludes tax).
+- **Progress (2026-11-24):** Tasks 1–4 of 8 are committed.
+  - Task 1: `pricing-v1`. Matches the hand-worked fixtures to the cent (break-even 674.77 when the price includes tax, 571.84 when it excludes it).
   - Task 2: `risk-rules-v1`.
-  - Task 3: migration 0005 (`pricing_assumptions` + `product_validations`) and GET/PUT `/pricing/assumptions` (PUT is admin-only).
+  - Task 3: migration 0005 and GET/PUT `/pricing/assumptions` (PUT is admin-only; versioned; never updated in place).
+  - Task 4 (`3df7483`): `POST/GET /products/{id}/validations`.
+    - Uses the preferred offer and the latest settings, and stores a frozen text snapshot.
+    - The product status follows the recommendation, and the validation is audited.
+    - An offer in another currency is not calculated.
+    - Its tests pass: 21 in `test_validation_api.py`, including the API giving 251.31 / 674.77.
+- **⚠ Task 4's completion check was stopped by the owner**, so its ledger line is missing. Resume:
+  1. Run `powershell -ExecutionPolicy Bypass -File scripts\check.ps1`.
+  2. If it's green, run `task-done … 4 f8d38992` (BASE f8d3899), using the executing-plans skill's `task-done` script.
 - **Ledger** (commits and Rulings): `.superpowers/sdd/2026-11-24-phase-5-product-validation/progress.md`.
-- **Next:** Task 4, validate a product (preferred offer + latest settings → snapshot; product status follows the recommendation).
+- **Next:**
+  - Task 5: admin override, `POST /products/{id}/decision` with a reason.
+  - Task 6: pricing settings page (percent to rate via string maths; the proxy gets PUT for that one path).
+  - Task 7: validation panel.
+  - Task 8: docs and live check.
 - **Dev DB needs `alembic upgrade head` (0005)** before the live check.
+- **Shell tip:** bash heredocs break when the text contains apostrophes. Write the script with the Write tool and run it as a file.
 
 (Original plan notes:)
 
