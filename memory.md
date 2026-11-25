@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-25 (Phase 5 merged; Phase 6 next)_
+_Last updated: 2026-11-25 (Phase 6: backend tasks 1–4 done; dashboard tasks 5–6 staged)_
 
 ---
 
@@ -21,7 +21,7 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ✅ **Done**, merged to `main` |
-| 6 | LangGraph workflows + human-approval interrupts + checkpoints | 🟡 **in progress** (plan written, deps pinned) |
+| 6 | LangGraph workflows + human-approval interrupts + checkpoints | 🟡 **in progress**: 4 of 7 tasks (backend done) |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ⏳ |
@@ -147,14 +147,20 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
 - **Deps** pinned and installed: langgraph 1.2.20, checkpoint 4.3.1, checkpoint-postgres 3.2.0, langchain-core 1.8.0. The lock file is updated.
 - The spike confirmed interrupt/resume, a Postgres checkpoint surviving a restart without re-running nodes, and RetryPolicy.
 - `langsmith` (pulled in by langchain-core) stays OFF: never set `LANGSMITH_TRACING`.
-- **Progress (2026-11-25):**
-  - Task 1 done: migration 0007 (`workflow_runs` + `approvals`), and `app/workflows/approvals.py` (hash, idempotent request, guarded decide, claim-once, stale).
-  - Task 2 committed: `app/workflows/pipeline.py`. Its 11 tests pass, including the bypass cases; the full check is running.
-  - **Next:**
-    - Task 3: runner (PostgresSaver + ConnectionPool) and `/workflows` API.
-    - Task 4: approvals API (admin decides with the hash, then resume).
-    - Tasks 5–6: dashboard panels.
-    - Task 7: docs and live check.
+- **Progress (2026-11-25):** Tasks 1–4 of 7 are done and recorded in the ledger.
+  - Task 1: migration 0007 (`workflow_runs` + `approvals`), `app/workflows/approvals.py`.
+  - Task 2: `app/workflows/pipeline.py`, 11 tests.
+  - Tasks 3+4 (`b40a77c`):
+    - `app/workflows/runner.py` (`Checkpoints`: a lazy psycopg pool + PostgresSaver, `setup()` on first use; `run_pipeline`);
+    - `app/api/v1/workflows.py`: `/workflows` (start single-flight, get, list, resume input-only) and `/approvals` (list, get, decision: admin only, must quote `payload_hash`, then resume);
+    - 15 tests, including a restart from real Postgres and every bypass case.
+  - **Dev DB is at 0007** (`alembic upgrade head` done). The dashboard was rebuilt.
+  - **Tasks 5–6 (dashboard) are staged, not yet in the repo**, in `scratchpad	56\`:
+    - `components/workflows/workflows.test.tsx`, `WorkflowPanel.tsx`, `ApprovalsList.tsx`, and `wire.py`.
+    - Run `wire.py tests` first (copies the tests and adds allowlist/proxy tests) and see them fail, then `wire.py code` (allowlist, proxy query filters `product_id`/`status`, types, nav "Approvals", `/approvals` page, WorkflowPanel on the product page).
+    - If the scratchpad was wiped, rebuild them from the plan's Tasks 5–6.
+  - A `/run` app check (`scratchpadun-app.ps1`: login, pages, workflow, **backend restart while waiting**, wrong hash refused, approve) was running when this was saved.
+  - **Next:** Tasks 5–6, Task 7 (docs + live check), the fresh review, then merge.
   - **LangGraph gotchas:**
     - A node that calls `interrupt()` loses its return value, so create first and wait in a separate node.
     - `Command(resume=None)` crashes in 1.2.20, so always resume with `"continue"`.
