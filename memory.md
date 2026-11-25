@@ -21,7 +21,7 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ✅ **Done**, merged to `main` |
-| 6 | LangGraph workflows + human-approval interrupts + checkpoints | ▶️ **next** |
+| 6 | LangGraph workflows + human-approval interrupts + checkpoints | 🟡 **in progress** (plan written, deps pinned) |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ⏳ |
@@ -135,7 +135,18 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
   - Bounded retries, timeouts and idempotency.
   - Human-approval interrupts bound to a payload hash (CLAUDE.md §7).
 - **New dependencies:** `langgraph` plus `langgraph-checkpoint-postgres`, pinned. Free; no keys.
-- **Start:** write the plan, then branch `phase-6-workflows`.
+- **Plan:** `docs/superpowers/plans/2026-11-25-phase-6-workflows.md`, 7 tasks:
+  1. Tables plus the approval service.
+  2. Pipeline graph.
+  3. Runner and workflow API (Postgres checkpoints).
+  4. Approval gate API.
+  5. Workflow panel.
+  6. Approvals page.
+  7. Docs and live check.
+- **Branch** `phase-6-workflows`. Ledger: `.superpowers/sdd/2026-11-25-phase-6-workflows/progress.md`.
+- **Deps** pinned and installed: langgraph 1.2.20, checkpoint 4.3.1, checkpoint-postgres 3.2.0, langchain-core 1.8.0. The lock file is updated.
+- The spike confirmed interrupt/resume, a Postgres checkpoint surviving a restart without re-running nodes, and RetryPolicy.
+- `langsmith` (pulled in by langchain-core) stays OFF: never set `LANGSMITH_TRACING`.
 
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 
