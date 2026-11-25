@@ -296,3 +296,77 @@ def test_viewer_cannot_validate_but_can_read(
     assert validate(api_client, viewer, pid).status_code == 403
     url = f"/api/v1/products/{pid}/validations"
     assert api_client.get(url, headers=viewer).status_code == 200
+
+
+# --- Task 5: admin override ------------------------------------------------------------
+
+
+def decide(client: TestClient, headers: dict[str, str], product_id: Any, **body: Any) -> Any:
+    return client.post(f"/api/v1/products/{product_id}/decision", headers=headers, json=body)
+
+
+def test_admin_override_with_reason_audited(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any], db_session: Session
+) -> None:
+    pid = offered["product"].id
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    v = validate(api_client, admin, pid, price="500.00").json()
+    assert v["recommendation"] == "rejected"
+    reason = "Launch price test approved by owner"
+    r = decide(api_client, admin, pid, status="approved", reason=reason)
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "approved"
+    db_session.refresh(offered["product"])
+    assert offered["product"].status == "approved"
+    event = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "product.decision_overridden")
+    ).one()
+    assert event.entity_id == str(pid)
+    assert event.details == {
+        "old": "rejected",
+        "new": "approved",
+        "reason": reason,
+        "validation_id": v["id"],
+    }
+
+
+def test_override_without_any_validation_records_none(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any], db_session: Session
+) -> None:
+    pid = offered["product"].id
+    r = decide(api_client, admin, pid, status="rejected", reason="Not for our store")
+    assert r.status_code == 200
+    event = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "product.decision_overridden")
+    ).one()
+    assert event.details["validation_id"] is None
+    assert event.details["old"] == "shortlisted"
+
+
+def test_operator_cannot_override_403(
+    api_client: TestClient, op: dict[str, str], offered: dict[str, Any]
+) -> None:
+    r = decide(api_client, op, offered["product"].id, status="approved", reason="Looks fine")
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"status": "approved"},
+        {"status": "approved", "reason": "ok"},
+        {"status": "shortlisted", "reason": "Back to the list"},
+        {"status": "approved", "reason": "x" * 501},
+    ],
+)
+def test_override_needs_valid_status_and_reason_422(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any], body: dict[str, Any]
+) -> None:
+    assert decide(api_client, admin, offered["product"].id, **body).status_code == 422
+
+
+def test_override_unknown_product_404(api_client: TestClient, admin: dict[str, str]) -> None:
+    import uuid
+
+    r = decide(api_client, admin, uuid.uuid4(), status="approved", reason="Some good reason")
+    assert r.status_code == 404

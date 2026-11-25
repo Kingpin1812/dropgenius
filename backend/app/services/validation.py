@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import PricingAssumptions, Product, ProductValidation, SupplierOffer, User
-from app.schemas.validation import AssumptionsIn
+from app.schemas.validation import AssumptionsIn, DecisionIn
 from app.services.audit import record_audit
 from app.validation.pricing import (
     PRICING_VERSION,
@@ -183,3 +183,33 @@ def list_validations(db: Session, product_id: uuid.UUID) -> list[ProductValidati
             .order_by(ProductValidation.created_at.desc(), ProductValidation.id.desc())
         )
     )
+
+
+def override_decision(
+    db: Session, product: Product, decision: DecisionIn, *, actor: User, request_id: str | None
+) -> Product:
+    """Admin override of the product status, with a reason (caller commits). The audit
+    event links the latest validation, if any, so the override can be traced back."""
+    latest = db.scalars(
+        select(ProductValidation.id)
+        .where(ProductValidation.product_id == product.id)
+        .order_by(ProductValidation.created_at.desc(), ProductValidation.id.desc())
+    ).first()
+    old = product.status
+    product.status = decision.status
+    db.flush()
+    record_audit(
+        db,
+        action="product.decision_overridden",
+        actor_user_id=actor.id,
+        request_id=request_id,
+        entity_type="product",
+        entity_id=str(product.id),
+        details={
+            "old": old,
+            "new": decision.status,
+            "reason": decision.reason,
+            "validation_id": str(latest) if latest else None,
+        },
+    )
+    return product

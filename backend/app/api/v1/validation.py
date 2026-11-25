@@ -9,9 +9,11 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from app.api.deps import DbSession, require_roles
 from app.models import Product, ProductValidation, SupplierOffer, User
+from app.schemas.catalog import ProductOut
 from app.schemas.validation import (
     AssumptionsIn,
     AssumptionsOut,
+    DecisionIn,
     ValidationIn,
     ValidationOfferOut,
     ValidationOut,
@@ -112,3 +114,15 @@ def list_validations(product_id: uuid.UUID, db: DbSession, user: Reader) -> list
     """Earlier calculations for this product, newest first, exactly as they were made."""
     _product(db, product_id)
     return [_out(db, v) for v in validation.list_validations(db, product_id)]
+
+
+@router.post("/products/{product_id}/decision")
+def decide(
+    product_id: uuid.UUID, body: DecisionIn, request: Request, db: DbSession, user: Admin
+) -> ProductOut:
+    """Admins only: set the product status yourself (approved, needs review, rejected),
+    with a reason that is kept in the audit log."""
+    product = _product(db, product_id)
+    validation.override_decision(db, product, body, actor=user, request_id=_request_id(request))
+    db.commit()
+    return ProductOut.model_validate(product)

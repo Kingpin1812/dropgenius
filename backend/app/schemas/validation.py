@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -82,3 +82,12 @@ class ValidationOut(BaseModel):
     reasons: list[str]
     recommendation: str
     created_at: datetime
+
+
+class DecisionIn(BaseModel):
+    """Admin decision that replaces the recommendation. The reason goes to the audit log."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["approved", "needs_review", "rejected"]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=5, max_length=500)]
