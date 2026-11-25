@@ -79,6 +79,9 @@ class PricingResult:
     break_even_roas: Decimal | None
     break_even_price: Decimal | None
     missing: list[str]
+    # Every input is known, but no price can break even (k <= 0) or contribution before
+    # ads is not positive: shown as "Not reachable", never as "Unknown".
+    unreachable: list[str] = field(default_factory=list)
     formulas: dict[str, str] = field(default_factory=lambda: dict(FORMULAS))
     version: str = PRICING_VERSION
 
@@ -156,6 +159,7 @@ def calculate(i: PricingInputs) -> PricingResult:
         )
         cm_rate = cm / net if cm is not None and net else None
         roas = gross / cb if gross is not None and cb is not None and cb > 0 else None
+        unreachable: list[str] = []
 
         break_even = None
         if _known(
@@ -172,6 +176,10 @@ def calculate(i: PricingInputs) -> PricingResult:
             if k > 0:
                 raw = (landed + i.payment_fee_fixed + i.ad_cost_per_order) / k  # type: ignore[operator]
                 break_even = raw.quantize(CENT, rounding=ROUND_CEILING)
+            else:
+                unreachable.append("break_even_price")
+        if gross is not None and cb is not None and cb <= 0:
+            unreachable.append("break_even_roas")
 
         return PricingResult(
             gross_price=_money(gross),
@@ -188,6 +196,7 @@ def calculate(i: PricingInputs) -> PricingResult:
             break_even_roas=_money(roas),
             break_even_price=break_even,
             missing=missing,
+            unreachable=unreachable,
         )
 
 

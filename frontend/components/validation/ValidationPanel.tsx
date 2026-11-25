@@ -44,7 +44,8 @@ const INPUT_LABELS: Record<string, string> = {
 };
 
 /** Display only: the backend calculated these exactly. */
-function show(value: unknown, kind: Kind, currency: string | null): string {
+function show(value: unknown, kind: Kind, currency: string | null, unreachable: boolean): string {
+  if (unreachable) return "Not reachable";
   if (value === null || value === undefined) return "Unknown";
   const text = String(value);
   if (kind === "money") return formatMoney(text, currency);
@@ -52,16 +53,23 @@ function show(value: unknown, kind: Kind, currency: string | null): string {
   return `${text}×`;
 }
 
-function Result({ v }: { v: Validation }) {
+function Result({ v, productStatus }: { v: Validation; productStatus: string }) {
   const currency = typeof v.inputs.store_currency === "string" ? v.inputs.store_currency : null;
   return (
     <section aria-label="Latest calculation" className={`${CARD} flex flex-col gap-3`}>
       <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm font-medium">Recommendation:</span>
         <StatusBadge status={v.recommendation} />
         <span className="text-sm text-stone-600">
           at {formatMoney(v.selling_price, currency)} · calculated <Time iso={v.created_at} />
         </span>
       </div>
+      {v.override_kept && (
+        <p className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          An admin decision ({statusLabel(productStatus)}) stands: this calculation did not change the
+          product status.
+        </p>
+      )}
       {v.reasons.length > 0 && (
         <ul className="list-disc pl-5 text-sm text-amber-900">
           {v.reasons.map((r) => (
@@ -85,7 +93,9 @@ function Result({ v }: { v: Validation }) {
             {ROWS.map((row) => (
               <tr key={row.key} className="align-top">
                 <td className="py-2 pr-4 font-medium">{row.label}</td>
-                <td className="py-2 pr-4 tabular-nums">{show(v.results[row.key], row.kind, currency)}</td>
+                <td className="py-2 pr-4 tabular-nums">
+                  {show(v.results[row.key], row.kind, currency, (v.unreachable ?? []).includes(row.key))}
+                </td>
                 <td className="py-2 text-xs text-stone-500">{v.formulas[row.key] ?? ""}</td>
               </tr>
             ))}
@@ -97,7 +107,21 @@ function Result({ v }: { v: Validation }) {
 }
 
 /** Work out a product's economics at a selling price (plain calculation, no AI). */
-export function ValidationPanel({ productId, canAct, isAdmin }: { productId: string; canAct: boolean; isAdmin: boolean }) {
+export function ValidationPanel({
+  productId,
+  canAct,
+  isAdmin,
+  productStatus,
+  onChanged,
+}: {
+  productId: string;
+  canAct: boolean;
+  isAdmin: boolean;
+  /** The product's real status (it can differ from a calculation's recommendation). */
+  productStatus: string;
+  /** Called after a calculation or override, so the page can reload the product. */
+  onChanged?: () => void;
+}) {
   const history = useLoad(() => apiGet<Validation[]>(`products/${productId}/validations`));
   const [latest, setLatest] = useState<Validation | null>(null);
   const [busy, setBusy] = useState(false);
@@ -124,6 +148,7 @@ export function ValidationPanel({ productId, canAct, isAdmin }: { productId: str
     try {
       setLatest(await apiPost<Validation>(`products/${productId}/validations`, { selling_price: price }));
       history.retry();
+      onChanged?.();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
     } finally {
@@ -171,7 +196,7 @@ export function ValidationPanel({ productId, canAct, isAdmin }: { productId: str
           {notice}
         </p>
       )}
-      {shown && <Result v={shown} />}
+      {shown && <Result v={shown} productStatus={productStatus} />}
       {older.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-stone-600">Earlier calculations ({older.length})</summary>
@@ -189,11 +214,16 @@ export function ValidationPanel({ productId, canAct, isAdmin }: { productId: str
       {overriding && shown && (
         <OverrideDialog
           productId={productId}
-          current={shown.recommendation as "approved" | "needs_review" | "rejected"}
+          current={
+            (["approved", "needs_review", "rejected"].includes(productStatus)
+              ? productStatus
+              : shown.recommendation) as "approved" | "needs_review" | "rejected"
+          }
           onCancel={() => setOverriding(false)}
           onDone={(status) => {
             setOverriding(false);
             setNotice(`Status set to ${statusLabel(status)}. The reason is in the audit log.`);
+            onChanged?.();
           }}
         />
       )}

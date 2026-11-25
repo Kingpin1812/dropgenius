@@ -263,7 +263,7 @@ def test_currency_mismatch_is_not_calculated(
     assert body["recommendation"] == "needs_review"
     expected = "Offer is in USD but your store sells in INR; prices are never converted"
     assert expected in body["reasons"]
-    assert all(v is None for v in body["results"].values())
+    assert all(v is None for k, v in body["results"].items() if k != "unreachable")
 
 
 def test_validation_is_audited(
@@ -279,6 +279,8 @@ def test_validation_is_audited(
         "validation_id": body["id"],
         "offer_id": str(offered["offer"].id),
         "recommendation": "approved",
+        "previous_status": "shortlisted",
+        "override_kept": False,
     }
 
 
@@ -370,3 +372,53 @@ def test_override_unknown_product_404(api_client: TestClient, admin: dict[str, s
 
     r = decide(api_client, admin, uuid.uuid4(), status="approved", reason="Some good reason")
     assert r.status_code == 404
+
+
+# --- final review fixes ----------------------------------------------------------------
+
+
+def test_unreachable_is_returned_and_kept_in_the_snapshot(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any]
+) -> None:
+    pid = offered["product"].id
+    api_client.put(ASSUMPTIONS, headers=admin, json={**SETTINGS, "return_rate": "1.00"})
+    body = validate(api_client, admin, pid).json()
+    assert body["unreachable"] == ["break_even_price", "break_even_roas"]
+    assert history_of(api_client, admin, pid)[0]["unreachable"] == body["unreachable"]
+
+
+def test_operator_calculate_does_not_undo_admin_override(
+    api_client: TestClient,
+    admin: dict[str, str],
+    op: dict[str, str],
+    offered: dict[str, Any],
+    db_session: Session,
+) -> None:
+    # Review I-3: re-running Calculate silently replaced an audited admin decision.
+    pid = offered["product"].id
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    assert validate(api_client, op, pid).json()["recommendation"] == "approved"
+    decide(api_client, admin, pid, status="rejected", reason="Owner does not want it")
+    again = validate(api_client, op, pid).json()
+    assert again["recommendation"] == "approved"
+    assert again["override_kept"] is True
+    db_session.refresh(offered["product"])
+    assert offered["product"].status == "rejected"
+    events = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "product.validated")
+    ).all()
+    last = next(e for e in events if e.details["validation_id"] == again["id"])
+    assert last.details["override_kept"] is True
+    assert last.details["previous_status"] == "rejected"
+
+
+def test_admin_calculate_replaces_their_own_override(
+    api_client: TestClient, admin: dict[str, str], offered: dict[str, Any], db_session: Session
+) -> None:
+    pid = offered["product"].id
+    api_client.put(ASSUMPTIONS, headers=admin, json=SETTINGS)
+    decide(api_client, admin, pid, status="rejected", reason="Owner does not want it")
+    again = validate(api_client, admin, pid).json()
+    assert again["override_kept"] is False
+    db_session.refresh(offered["product"])
+    assert offered["product"].status == "approved"

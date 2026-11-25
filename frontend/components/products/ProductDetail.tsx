@@ -104,7 +104,13 @@ export function ProductDetail({
         )}
       </section>
 
-      <ValidationPanel productId={id} canAct={canAct} isAdmin={isAdmin} />
+      <ValidationPanel
+        productId={id}
+        canAct={canAct}
+        isAdmin={isAdmin}
+        productStatus={product.data.status}
+        onChanged={product.retry}
+      />
 
       {canAct && (
         <div className="grid gap-6 lg:grid-cols-2">

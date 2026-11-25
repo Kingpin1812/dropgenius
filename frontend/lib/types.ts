@@ -156,7 +156,11 @@ export type Validation = {
   results: Record<string, string | null>;
   formulas: Record<string, string>;
   missing: string[];
+  /** Every input known, but no price can break even: shown as "Not reachable". */
+  unreachable: string[];
   reasons: string[];
   recommendation: string;
+  /** An admin decision was kept: this calculation did not change the product status. */
+  override_kept: boolean;
   created_at: string;
 };

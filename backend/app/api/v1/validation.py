@@ -76,8 +76,10 @@ def _out(db: DbSession, v: ProductValidation) -> ValidationOut:
         results=v.results,
         formulas=FORMULAS,
         missing=v.missing,
+        unreachable=list(v.results.get("unreachable", [])),
         reasons=v.reasons,
         recommendation=v.recommendation,
+        override_kept=bool(v.inputs.get("override_kept", False)),
         created_at=v.created_at,
     )
 

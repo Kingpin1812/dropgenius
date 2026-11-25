@@ -79,8 +79,11 @@ class ValidationOut(BaseModel):
     results: dict[str, Any]
     formulas: dict[str, str]
     missing: list[str]
+    unreachable: list[str]
     reasons: list[str]
     recommendation: str
+    # True when an admin decision was kept: this calculation did not change the status.
+    override_kept: bool
     created_at: datetime
 
 

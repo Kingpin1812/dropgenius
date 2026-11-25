@@ -40,8 +40,10 @@ const VALIDATION: Validation = {
   results: RESULTS,
   formulas: { contribution: "Contribution before ads - advertising per order" },
   missing: [],
+  unreachable: [],
   reasons: [],
   recommendation: "approved",
+  override_kept: false,
   created_at: "2026-11-25T10:00:00Z",
 };
 
@@ -57,7 +59,7 @@ async function calculate(price = "999.00") {
 describe("ValidationPanel", () => {
   it("shows the result with formulas and where the inputs came from", async () => {
     routeFetch({ [LIST]: { body: [] }, [RUN]: { status: 201, body: VALIDATION } });
-    render(<ValidationPanel productId={PID} canAct isAdmin={false} />);
+    render(<ValidationPanel productId={PID} canAct isAdmin={false} productStatus="shortlisted" />);
     await calculate();
     const result = await screen.findByRole("region", { name: "Latest calculation" });
     expect(within(result).getByText("Approved")).toBeInTheDocument();
@@ -79,7 +81,7 @@ describe("ValidationPanel", () => {
       recommendation: "needs_review",
     };
     routeFetch({ [LIST]: { body: [] }, [RUN]: { status: 201, body: unknown } });
-    render(<ValidationPanel productId={PID} canAct isAdmin={false} />);
+    render(<ValidationPanel productId={PID} canAct isAdmin={false} productStatus="shortlisted" />);
     await calculate();
     const result = await screen.findByRole("region", { name: "Latest calculation" });
     expect(within(result).getByText("Needs review")).toBeInTheDocument();
@@ -93,14 +95,14 @@ describe("ValidationPanel", () => {
       [LIST]: { body: [] },
       [RUN]: { status: 409, body: { detail: "Mark a preferred supplier offer first" } },
     });
-    render(<ValidationPanel productId={PID} canAct isAdmin={false} />);
+    render(<ValidationPanel productId={PID} canAct isAdmin={false} productStatus="shortlisted" />);
     await calculate();
     expect(await screen.findByRole("alert")).toHaveTextContent("Mark a preferred supplier offer first");
   });
 
   it("refuses a badly typed price without a request", async () => {
     const fetchMock = routeFetch({ [LIST]: { body: [] } });
-    render(<ValidationPanel productId={PID} canAct isAdmin={false} />);
+    render(<ValidationPanel productId={PID} canAct isAdmin={false} productStatus="shortlisted" />);
     await calculate("9,99");
     expect(await screen.findByRole("alert")).toHaveTextContent("Use a price like 999.00");
     expect(callsTo(fetchMock, RUN)).toBe(0);
@@ -116,7 +118,7 @@ describe("ValidationPanel", () => {
         }),
     });
     const user = userEvent.setup();
-    render(<ValidationPanel productId={PID} canAct isAdmin={false} />);
+    render(<ValidationPanel productId={PID} canAct isAdmin={false} productStatus="shortlisted" />);
     await user.type(await screen.findByLabelText("Selling price"), "999.00");
     await user.dblClick(screen.getByRole("button", { name: "Calculate" }));
     release();
@@ -126,7 +128,7 @@ describe("ValidationPanel", () => {
 
   it("shows earlier calculations from history", async () => {
     routeFetch({ [LIST]: { body: [VALIDATION] } });
-    render(<ValidationPanel productId={PID} canAct={false} isAdmin={false} />);
+    render(<ValidationPanel productId={PID} canAct={false} isAdmin={false} productStatus="shortlisted" />);
     expect(await screen.findByRole("region", { name: "Latest calculation" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Calculate" })).not.toBeInTheDocument();
   });
@@ -136,13 +138,13 @@ describe("ValidationPanel", () => {
       [LIST]: { body: [VALIDATION] },
       [DECIDE]: { body: { id: PID, status: "rejected" } },
     });
-    const { unmount } = render(<ValidationPanel productId={PID} canAct isAdmin={false} />);
+    const { unmount } = render(<ValidationPanel productId={PID} canAct isAdmin={false} productStatus="shortlisted" />);
     await screen.findByRole("region", { name: "Latest calculation" });
     expect(screen.queryByRole("button", { name: "Override decision" })).not.toBeInTheDocument();
     unmount();
 
     const user = userEvent.setup();
-    render(<ValidationPanel productId={PID} canAct isAdmin />);
+    render(<ValidationPanel productId={PID} canAct isAdmin productStatus="approved" />);
     await user.click(await screen.findByRole("button", { name: "Override decision" }));
     const dialog = screen.getByRole("dialog");
     await user.selectOptions(within(dialog).getByLabelText("New status"), "rejected");
@@ -156,5 +158,57 @@ describe("ValidationPanel", () => {
       status: "rejected",
       reason: "ok not now, too risky",
     });
+  });
+});
+
+
+describe("ValidationPanel after the final review", () => {
+  it("shows Not reachable, not Unknown, when no price can break even", async () => {
+    // Review I-1: every input known, but break-even is impossible (e.g. 100% returns).
+    const impossible = {
+      ...VALIDATION,
+      results: { ...RESULTS, break_even_price: null, break_even_roas: null },
+      unreachable: ["break_even_price", "break_even_roas"],
+    };
+    routeFetch({ [LIST]: { body: [impossible] } });
+    render(<ValidationPanel productId={PID} canAct={false} isAdmin={false} productStatus="rejected" />);
+    const result = await screen.findByRole("region", { name: "Latest calculation" });
+    for (const label of ["Break-even price", "Break-even ROAS"]) {
+      const row = within(result).getByText(label).closest("tr") as HTMLElement;
+      expect(row).toHaveTextContent("Not reachable");
+      expect(row).not.toHaveTextContent("Unknown");
+    }
+  });
+
+  it("labels the card as the recommendation and says when an admin decision stands", async () => {
+    // Review I-2/I-3: the card shows the recommendation, which may differ from the status.
+    routeFetch({ [LIST]: { body: [{ ...VALIDATION, override_kept: true }] } });
+    render(<ValidationPanel productId={PID} canAct isAdmin={false} productStatus="rejected" />);
+    const result = await screen.findByRole("region", { name: "Latest calculation" });
+    expect(within(result).getByText("Recommendation:")).toBeInTheDocument();
+    expect(within(result).getByText(/An admin decision \(Rejected\) stands/)).toBeInTheDocument();
+  });
+
+  it("refreshes the product after Calculate and after an override", async () => {
+    routeFetch({
+      [LIST]: { body: [VALIDATION] },
+      [RUN]: { status: 201, body: VALIDATION },
+      [DECIDE]: { body: { id: PID, status: "rejected" } },
+    });
+    const onChanged = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ValidationPanel productId={PID} canAct isAdmin productStatus="approved" onChanged={onChanged} />,
+    );
+    await user.type(await screen.findByLabelText("Selling price"), "999.00");
+    await user.click(screen.getByRole("button", { name: "Calculate" }));
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("button", { name: "Override decision" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByLabelText("New status")).toHaveValue("approved"); // the real status
+    await user.selectOptions(within(dialog).getByLabelText("New status"), "rejected");
+    await user.type(within(dialog).getByLabelText(/Reason/), "Not this season");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
   });
 });

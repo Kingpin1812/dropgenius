@@ -143,6 +143,17 @@ def test_no_float_anywhere() -> None:
     r = calculate(BASE)
     for f in fields(PricingResult):
         value = getattr(r, f.name)
-        if f.name not in ("missing", "formulas", "version"):
+        if f.name not in ("missing", "unreachable", "formulas", "version"):
             assert value is None or isinstance(value, Decimal), f.name
     assert set(r.formulas) >= {"landed_cost", "contribution", "break_even_price", "break_even_roas"}
+
+
+def test_unreachable_break_even_is_marked_not_unknown() -> None:
+    # Review I-1: with every input known, "no price breaks even" must not look like a
+    # missing input ("Unknown"); it is reported as unreachable.
+    r = calculate(replace(BASE, return_rate=D("1.00")))
+    assert r.missing == []
+    assert r.unreachable == ["break_even_price", "break_even_roas"]
+    assert calculate(BASE).unreachable == []
+    # Unknown inputs are "missing", never "unreachable".
+    assert calculate(replace(BASE, return_rate=None)).unreachable == []

@@ -22,7 +22,9 @@ from app.validation.pricing import (
 from app.validation.risk import RISK_VERSION, recommend
 
 RESULT_FIELDS = [
-    f.name for f in fields(PricingResult) if f.name not in ("missing", "formulas", "version")
+    f.name
+    for f in fields(PricingResult)
+    if f.name not in ("missing", "unreachable", "formulas", "version")
 ]
 
 
@@ -148,15 +150,25 @@ def validate_product(
         pricing_version=PRICING_VERSION,
         risk_version=RISK_VERSION,
         inputs=snapshot_inputs,
-        results={name: _text(getattr(result, name)) for name in RESULT_FIELDS},
+        results={
+            **{name: _text(getattr(result, name)) for name in RESULT_FIELDS},
+            "unreachable": list(result.unreachable),
+        },
         missing=list(result.missing),
         reasons=list(rec.reasons),
         recommendation=rec.status,
         created_by_id=actor.id,
         created_at=now,  # wall clock: history order is unambiguous
     )
+    # A newer admin decision stands against an operator's calculation; an admin's own
+    # calculation replaces it.
+    previous_status = product.status
+    override_kept = product.decided_by_admin and actor.role != "admin"
+    if not override_kept:
+        product.status = rec.status
+        product.decided_by_admin = False
+    validation.inputs = {**snapshot_inputs, "override_kept": override_kept}
     db.add(validation)
-    product.status = rec.status
     db.flush()
     db.refresh(validation)
     record_audit(
@@ -170,6 +182,8 @@ def validate_product(
             "validation_id": str(validation.id),
             "offer_id": str(offer.id),
             "recommendation": rec.status,
+            "previous_status": previous_status,
+            "override_kept": override_kept,
         },
     )
     return validation
@@ -197,6 +211,7 @@ def override_decision(
     ).first()
     old = product.status
     product.status = decision.status
+    product.decided_by_admin = True
     db.flush()
     record_audit(
         db,
