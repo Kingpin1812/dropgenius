@@ -191,6 +191,7 @@ def test_restart_resumes_from_postgres_without_rerunning(
     scope = lambda: nullcontext(db_session)  # noqa: E731
 
     first = Checkpoints(test_database_url)
+    first.setup()  # what the backend does at startup
     run_pipeline(
         run.id,
         resume=False,

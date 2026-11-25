@@ -175,11 +175,15 @@ def test_app_starts_tracing_and_flushes_on_shutdown(monkeypatch: pytest.MonkeyPa
 
     calls: list[str] = []
     monkeypatch.setattr("app.main.shutdown_tracing", lambda t: calls.append("shutdown"))
+    # Startup creates LangGraph's checkpoint tables (never inside a request); no DB here.
+    monkeypatch.setattr(
+        "app.workflows.runner.Checkpoints.setup", lambda self: calls.append("setup")
+    )
     app = create_app(Settings(_env_file=None, app_env="test"))
     assert app.state.tracing.enabled is False
     with TestClient(app):  # runs startup and shutdown
         pass
-    assert calls == ["shutdown"]
+    assert calls == ["setup", "shutdown"]
 
 
 def test_workflow_is_a_root_even_inside_a_framework_span() -> None:

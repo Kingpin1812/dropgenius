@@ -9,9 +9,10 @@ import threading
 import uuid
 from typing import Any
 
+import psycopg
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -35,20 +36,70 @@ def _conninfo(database_url: str) -> str:
     return database_url.replace("postgresql+psycopg://", "postgresql://", 1)
 
 
+class CheckpointsUnavailable(RuntimeError):
+    """LangGraph's checkpoint tables are not set up, so workflows cannot run."""
+
+
+UNAVAILABLE = (
+    "Workflows are unavailable: the database was not ready when the backend started. "
+    "Check that PostgreSQL is running, then restart the backend."
+)
+CONNECT_TIMEOUT = 5  # seconds
+
+
 class Checkpoints:
-    """A lazily opened connection pool + PostgresSaver. `setup()` (which creates the
-    library's own checkpoint tables) runs once, on first use, so the app still starts
-    when the database is briefly unavailable."""
+    """LangGraph's Postgres checkpoints: a connection pool + PostgresSaver.
+
+    `setup()` creates the library's own tables. It runs at startup, never inside a request:
+    its CREATE INDEX CONCURRENTLY waits for every open transaction holding a snapshot,
+    including the calling request's own session, so inside a request it waits forever.
+    `saver()` never changes the schema; it only checks that the setup is complete.
+    """
 
     def __init__(self, database_url: str) -> None:
         self._conninfo = _conninfo(database_url)
         self._pool: ConnectionPool[Any] | None = None
         self._saver: PostgresSaver | None = None
+        self._ready = False
         self._lock = threading.Lock()
+
+    def _connect(self) -> psycopg.Connection[DictRow]:
+        return psycopg.connect(
+            self._conninfo,
+            autocommit=True,
+            row_factory=dict_row,
+            prepare_threshold=0,
+            connect_timeout=CONNECT_TIMEOUT,
+        )
+
+    def setup(self) -> None:
+        """Create or upgrade LangGraph's tables. Call once at startup, before requests."""
+        with self._connect() as conn:
+            PostgresSaver(conn).setup()
+        with self._lock:
+            self._ready = True
+
+    def _is_set_up(self) -> bool:
+        """Read-only: have all of LangGraph's migrations been applied (by any process)?"""
+        with self._connect() as conn:
+            exists = conn.execute(
+                "SELECT to_regclass('checkpoint_migrations') IS NOT NULL AS present"
+            ).fetchone()
+            if not exists or not exists["present"]:
+                return False
+            row = conn.execute("SELECT max(v) AS v FROM checkpoint_migrations").fetchone()
+        return row is not None and row["v"] == len(PostgresSaver.MIGRATIONS) - 1
 
     def saver(self) -> PostgresSaver:
         with self._lock:
             if self._saver is None:
+                if not self._ready:
+                    try:
+                        self._ready = self._is_set_up()
+                    except psycopg.OperationalError as exc:
+                        raise CheckpointsUnavailable(UNAVAILABLE) from exc
+                    if not self._ready:
+                        raise CheckpointsUnavailable(UNAVAILABLE)
                 pool: ConnectionPool[Any] = ConnectionPool(
                     self._conninfo,
                     min_size=1,
@@ -56,9 +107,7 @@ class Checkpoints:
                     kwargs={"autocommit": True, "row_factory": dict_row, "prepare_threshold": 0},
                     open=True,
                 )
-                saver = PostgresSaver(pool)
-                saver.setup()
-                self._pool, self._saver = pool, saver
+                self._pool, self._saver = pool, PostgresSaver(pool)
             return self._saver
 
     def close(self) -> None:

@@ -1,9 +1,12 @@
 """FastAPI application factory."""
 
+import asyncio
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import psycopg
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -48,12 +51,25 @@ async def _validation_error_handler(request: Request, exc: Exception) -> JSONRes
     )
 
 
+logger = logging.getLogger(__name__)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Build the app. Tests pass their own settings; production uses the environment."""
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # LangGraph's checkpoint tables are created here, before any request: inside a
+        # request the setup would wait forever for that request's own transaction.
+        try:
+            await asyncio.to_thread(app.state.checkpoints.setup)
+        except psycopg.Error as exc:  # the rest of the app still starts; /ready reports the DB
+            logger.error(
+                "Workflow checkpoints not set up (%s); workflows stay unavailable until the "
+                "backend restarts with the database reachable.",
+                type(exc).__name__,
+            )
         yield
         shutdown_tracing(app.state.tracing)  # send buffered traces before exit
         app.state.checkpoints.close()
@@ -82,7 +98,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rate_limiter = _make_rate_limiter(settings)
     # One HTTP client shared by all research connectors (no request is made here).
     app.state.research_http = make_http_client(settings)
-    # LangGraph checkpoints in PostgreSQL; the pool opens on first use.
+    # LangGraph checkpoints in PostgreSQL: tables set up at startup, pool opened on first use.
     app.state.checkpoints = Checkpoints(settings.database_url.get_secret_value())
     app.state.research_connectors = ResearchConnectors(
         trends=GoogleTrendsConnector(app.state.research_http),

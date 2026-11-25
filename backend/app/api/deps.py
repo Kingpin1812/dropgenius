@@ -14,6 +14,7 @@ from app.models import User
 from app.research.service import ResearchConnectors, SessionScope
 from app.services.auth import resolve_session
 from app.services.rate_limit import RateLimiter
+from app.workflows.runner import CheckpointsUnavailable
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -112,8 +113,13 @@ def get_research_connectors(request: Request) -> ResearchConnectors:
 
 
 def get_checkpointer(request: Request) -> Any:
-    """LangGraph's Postgres checkpointer (opened on first use)."""
-    return request.app.state.checkpoints.saver()
+    """LangGraph's Postgres checkpointer, or 503 when its tables were not set up at startup."""
+    try:
+        return request.app.state.checkpoints.saver()
+    except CheckpointsUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)
+        ) from exc
 
 
 DbSession = Annotated[Session, Depends(get_db)]
