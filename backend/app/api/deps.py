@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -109,6 +109,11 @@ def get_session_scope(request: Request) -> SessionScope:
 def get_research_connectors(request: Request) -> ResearchConnectors:
     connectors: ResearchConnectors = request.app.state.research_connectors
     return connectors
+
+
+def get_checkpointer(request: Request) -> Any:
+    """LangGraph's Postgres checkpointer (opened on first use)."""
+    return request.app.state.checkpoints.saver()
 
 
 DbSession = Annotated[Session, Depends(get_db)]

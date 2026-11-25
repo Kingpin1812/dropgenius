@@ -27,6 +27,7 @@ from app.research.connectors.youtube import YouTubeConnector
 from app.research.http import make_http_client
 from app.research.service import ResearchConnectors
 from app.services.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
+from app.workflows.runner import Checkpoints
 
 
 def _make_rate_limiter(settings: Settings) -> RateLimiter:
@@ -55,6 +56,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
         shutdown_tracing(app.state.tracing)  # send buffered traces before exit
+        app.state.checkpoints.close()
         app.state.research_http.close()
 
     # The interactive docs list every route: handy locally, needless exposure in production.
@@ -80,6 +82,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rate_limiter = _make_rate_limiter(settings)
     # One HTTP client shared by all research connectors (no request is made here).
     app.state.research_http = make_http_client(settings)
+    # LangGraph checkpoints in PostgreSQL; the pool opens on first use.
+    app.state.checkpoints = Checkpoints(settings.database_url.get_secret_value())
     app.state.research_connectors = ResearchConnectors(
         trends=GoogleTrendsConnector(app.state.research_http),
         searxng=SearxngConnector(app.state.research_http, base_url=settings.searxng_base_url),
