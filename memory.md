@@ -159,8 +159,7 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
     - `components/workflows/workflows.test.tsx`, `WorkflowPanel.tsx`, `ApprovalsList.tsx`, and `wire.py`.
     - Run `wire.py tests` first (copies the tests and adds allowlist/proxy tests) and see them fail, then `wire.py code` (allowlist, proxy query filters `product_id`/`status`, types, nav "Approvals", `/approvals` page, WorkflowPanel on the product page).
     - If the scratchpad was wiped, rebuild them from the plan's Tasks 5–6.
-  - A `/run` app check (`scratchpad
-un-app.ps1`: login, pages, workflow, **backend restart while waiting**, wrong hash refused, approve) was running when this was saved.
+  - A `/run` app check (`scratchpad/run-app.ps1`: login, pages, workflow, **backend restart while waiting**, wrong hash refused, approve) was **paused by the owner** (stopped part-way; no results printed; no servers left running). Re-run it when resuming.
   - **Next:** Tasks 5–6, Task 7 (docs + live check), the fresh review, then merge.
   - **LangGraph gotchas:**
     - A node that calls `interrupt()` loses its return value, so create first and wait in a separate node.
