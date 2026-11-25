@@ -203,5 +203,5 @@ LangGraph Workflow Orchestrator ............................. Phase 6
 48. **Fees on what the customer pays.** Payment and store fees apply to the amount charged (price, or price + tax when prices exclude tax); break-even ROAS = customer payment / contribution before ads.
 49. **Unknown means unknown.** A missing input makes every result that needs it null and forces "needs review"; offers in another currency are not calculated at all. No AI reads or writes any financial value.
 50. **Versioned settings, frozen results.** Settings are never updated in place; each validation stores the settings version, the offer id, and every input and result as text, so later changes never alter what was shown. "Newest" is ordered by wall-clock time (not the transaction's `now()`).
-51. **Recommendation sets status; admins can override with a reason.** The override is audited with old/new status, the reason, and the latest validation id.
+51. **Recommendation sets status; admins can override with a reason.** The override is audited with old/new status, the reason, and the latest validation id. After an override (`products.decided_by_admin`, migration 0006) an operator's calculation records its recommendation but keeps the admin decision; an admin's own calculation replaces it. Break-even that no price can reach is reported as `unreachable`, distinct from unknown inputs.
 

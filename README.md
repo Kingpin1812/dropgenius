@@ -663,7 +663,9 @@ including 18% tax, fees 2% + 3 and 1%, returns 5%, ads 150 → contribution **25
 - **Approved:** everything known, margin at or above your target, verified (or partly verified) supplier, fresh quote.
 
 The product's status becomes the recommendation. **Admins** can press **Override decision** and choose another
-status; a reason is required and kept in the audit log.
+status; a reason is required and kept in the audit log. After an override, **the admin decision stands**: an
+operator's later Calculate is saved and shown, but does not change the status (an admin's own Calculate does).
+"Not reachable" means every input is known but no price can break even (for example 100% returns).
 
 ## 11. Running the checks
 

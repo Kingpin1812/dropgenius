@@ -48,6 +48,24 @@ The real backend (port 8010) was run with the built dashboard (port 3000), as ad
 - **"Newest settings" could be ambiguous** inside one transaction (the same kind of flaky test seen in Phase 4). Saves now record the wall-clock time.
 - **The settings page could not tell "still loading" from "nothing saved yet"** (found while drafting it). Fixed.
 
+## Final review (fresh reviewer, whole branch)
+
+0 critical, 3 important, 7 minor. The reviewer re-derived both fixtures independently, using 40-digit arithmetic, and got the same numbers. It also confirmed there is no floating-point maths on the money path and that the snapshots and auditing are sound.
+
+**Fixed, each with a test that failed first:**
+- **"Not reachable" showed as "Unknown".** For example, with 100% returns no price can break even, yet the page said "Unknown", which suggested a missing setting. It now says **"Not reachable"**.
+- **The page showed a stale, contradictory status after Calculate or Override.** It now reloads the product. The result card is labelled **"Recommendation"**, and the override dialog starts from the real status.
+- **An operator's Calculate silently replaced an admin's override.** The plan allowed it; now **the admin decision stands**. The calculation is still saved, and the page says "An admin decision (…) stands". An admin's own Calculate replaces it. Migration **0006** adds this flag.
+
+**Deferred minors** (listed in `memory.md`):
+- A sub-cent loss rounds to 0.00 and can be approved when the target margin is 0.
+- A 0.1% display rounding difference.
+- An offer with no currency gives a vague message.
+- A loss before advertising is not called out.
+- Supplier names on old results update live.
+- A failed history load is silent.
+- A "-0.0000" rate.
+
 ## Tests
 
 | Suite | Result |
@@ -72,7 +90,7 @@ The real backend (port 8010) was run with the built dashboard (port 3000), as ad
 ## How to use it
 
 README §10.
-1. **Once after pulling:** run `alembic upgrade head` in `backend` (migration 0005). The development database is already done.
+1. **Once after pulling:** run `alembic upgrade head` in `backend` (migrations 0005 and 0006). The development database is already done.
 2. An admin opens **Pricing** and saves the settings.
 3. On a product with a preferred offer, open **Costs and margin**, enter a price and press **Calculate**.
 
