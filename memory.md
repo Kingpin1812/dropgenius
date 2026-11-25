@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-25 (Phase 6: backend tasks 1–4 done; dashboard tasks 5–6 staged)_
+_Last updated: 2026-11-25 (Phase 6: all 7 tasks done; fresh review and merge next)_
 
 ---
 
@@ -21,7 +21,7 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ✅ **Done**, merged to `main` |
-| 6 | LangGraph workflows + human-approval interrupts + checkpoints | 🟡 **in progress**: 4 of 7 tasks (backend done) |
+| 6 | LangGraph workflows + human-approval interrupts + checkpoints | 🟡 **all 7 tasks done** on `phase-6-workflows`; fresh review + merge pending |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ⏳ |
@@ -155,15 +155,22 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
     - `app/api/v1/workflows.py`: `/workflows` (start single-flight, get, list, resume input-only) and `/approvals` (list, get, decision: admin only, must quote `payload_hash`, then resume);
     - 15 tests, including a restart from real Postgres and every bypass case.
   - **Dev DB is at 0007** (`alembic upgrade head` done). The dashboard was rebuilt.
-  - **Tasks 5–6 (dashboard) are staged, not yet in the repo**, in `scratchpad/t56/`:
-    - `components/workflows/workflows.test.tsx`, `WorkflowPanel.tsx`, `ApprovalsList.tsx`, and `wire.py`.
-    - Run `wire.py tests` first (copies the tests and adds allowlist/proxy tests) and see them fail, then `wire.py code` (allowlist, proxy query filters `product_id`/`status`, types, nav "Approvals", `/approvals` page, WorkflowPanel on the product page).
-    - If the scratchpad was wiped, rebuild them from the plan's Tasks 5–6.
-  - A `/run` app check (`scratchpad/run-app.ps1`: login, pages, workflow, **backend restart while waiting**, wrong hash refused, approve) was **paused by the owner** (stopped part-way; no results printed; no servers left running). Re-run it when resuming.
-  - **Next:** Tasks 5–6, Task 7 (docs + live check), the fresh review, then merge.
+  - **Tasks 5–6 (`49c42fe`):** Workflow panel on the product page and an **Approvals** page (nav link). Proxy allows the workflow/approval routes and forwards `product_id`/`status` filters only in their expected shape.
+  - **Bug fixed (`d7b3444`), found by the live check:**
+    - The first workflow start on a fresh DB hung forever, because `PostgresSaver.setup()`'s `CREATE INDEX CONCURRENTLY` waited for the request's own snapshot.
+    - Setup now runs at startup (lifespan). `saver()` only checks the migrations, else 503.
+    - 5 regression tests in `tests/integration/test_checkpoints.py`.
+    - This overturns the Task 3 ruling "setup on first use".
+  - **Task 7:**
+    - Docs: README §11 (later sections renumbered), architecture decisions 52–56, threat model T32/T33, safety.md, `docs/phase-reports/phase-6.md`.
+    - Live check passed every step: restart while waiting, wrong hash 409, approve → ready for listing, price change → stale, 0 log errors. Script: `scratchpad/run-app.ps1`.
+  - **Checks:** backend 453 passed; dashboard 187 passed; lint/types/build clean.
+  - **Next:** fresh opus final review of the whole branch (`main..phase-6-workflows`), one fix pass, `--no-ff` merge to main, mark Phase 6 ✅, then Phase 7.
   - **LangGraph gotchas:**
     - A node that calls `interrupt()` loses its return value, so create first and wait in a separate node.
     - `Command(resume=None)` crashes in 1.2.20, so always resume with `"continue"`.
+    - Never run `PostgresSaver.setup()` inside a request (it waits for the request's own transaction).
+    - A parameterized read leaves a snapshot (`backend_xmin`) until the transaction ends; a plain `SELECT 1` does not.
 
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 

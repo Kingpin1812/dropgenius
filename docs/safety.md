@@ -61,7 +61,7 @@ External Web / User Input
         │                          research score                                            ✅
         │                          Deterministic margin maths                                🔜 Phase 5
         ▼
-[ 5. Human Approval Gate ]     ─── LangGraph interrupt bound to the exact action payload     🔜 Phase 6
+[ 5. Human Approval Gate ]     ─── LangGraph interrupt bound to the exact action payload     ✅ Phase 6
         │                          (today: no write actions exist; DRY_RUN=true,
         │                           EXTERNAL_WRITES_ENABLED=false are the defaults)
         ▼
@@ -89,7 +89,7 @@ External Web / User Input
 ### 4.3 Financial & Operational Protection
 * ✅ **Safe Defaults:** `DRY_RUN=true` and `EXTERNAL_WRITES_ENABLED=false` are the defaults. *Note:* no feature writes to an outside service yet, so these flags do not gate anything today. They will gate the first write paths (🔜 Phases 6–7).
 * ✅ **Emergency Kill Switch:** `AGENTS_ENABLED=false` makes the AI endpoints and **new research runs** refuse with HTTP 503 ("AI features are disabled"), The setting is read **at startup**: after changing `.env` you must **restart the API server** (see §5). The restart also ends any run in progress; it then shows as "Interrupted (server restarted)".
-* 🔜 **Payload-Bound Human Approval (Phase 6):** Consequential actions will wait in a LangGraph interrupt. Approval will be recorded (who, what, when) and bound to a hash of the exact action payload; any change to the payload invalidates the approval.
+* ✅ **Payload-Bound Human Approval (Phase 6):** Marking a product ready for listing waits in a LangGraph interrupt. The approval is recorded (who, what, when, why) and bound to a SHA-256 hash of the exact action payload; the admin must quote that hash, and any change to the payload makes the approval stale. Outside actions (Phase 7) will use the same gate.
 * 🔜 **Idempotency Keys (Phase 6–7):** Every external write will carry a unique idempotency key to prevent duplicate orders or charges.
 * ✅ **Single Active Research Run:** Only one research run may be active at a time (HTTP 409 otherwise), which bounds quota use (e.g., the YouTube daily quota).
 
@@ -133,7 +133,7 @@ External Web / User Input
 * ✅ **PostgreSQL as System of Record:** Users, products, suppliers, research runs, candidates, evidence, and audit events live in PostgreSQL. Schema changes go through Alembic migrations.
 * ✅ **Transient Redis:** Redis is used only for login rate-limit counters today. It is never the authoritative store.
 * 🔜 **Caching (Phase 10):** No business data is cached yet.
-* 🔜 **Pre-Action Database Verification (Phase 6–7):** When write actions exist, they will re-read state from PostgreSQL immediately before executing.
+* ✅ **Pre-Action Database Verification (Phase 6):** An approved action re-reads its data from PostgreSQL and re-hashes it immediately before executing; a difference stops it as stale. Outside writes (Phase 7) will do the same.
 * 🔜 **Duplicate-Click Protection (Phase 3b):** Two simultaneous "start run" or "shortlist" clicks can, in a rare race, both succeed. A database lock fixes this with the dashboard.
 
 ---

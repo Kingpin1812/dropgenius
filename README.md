@@ -667,7 +667,52 @@ status; a reason is required and kept in the audit log. After an override, **the
 operator's later Calculate is saved and shown, but does not change the status (an admin's own Calculate does).
 "Not reachable" means every input is known but no price can break even (for example 100% returns).
 
-## 11. Running the checks
+## 11. Workflows and approvals (Phase 6)
+
+### a) What it does, in plain words
+
+A **workflow** runs the product steps for you, in order, and **stops for a human** before anything consequential:
+
+1. Collect **supplier leads** (search results, never stored as offers; section 9e).
+2. Check there is a **preferred offer**. If not, it waits: add and prefer an offer, then press **Continue**.
+3. Work out **costs and margin** at your selling price (section 10).
+4. If the calculation says **rejected**, it stops there. Otherwise it asks an **admin to approve** marking the product
+   **ready for listing**.
+
+Approving only changes the product's status in your database. Nothing is published, bought or sent anywhere.
+
+### b) Start one
+
+Open a product → **Workflow** → type a selling price → **Start workflow**. The box shows the current step
+("Working…", "Waiting for you", "Waiting for an admin", "Finished") and the result. One workflow per product at a
+time; a second start says "A workflow is already active for this product".
+
+### c) Approve or reject (admins)
+
+Open **Approvals** in the top menu. Each request shows exactly what would happen: product, supplier and its
+verification, selling price, landed cost, contribution, break-even price, what the calculation says and its reasons,
+and a short **version** code. Press **Approve** or **Reject** and give a reason (kept in the audit log). Operators can
+see the list but not decide.
+
+### d) The safety rules (each one is tested)
+
+- **Exactly what you saw.** Your decision carries the version code of what was shown. If anything changed in the
+  meantime, the server refuses: "This approval does not match what you saw. Reload and check it again."
+- **Re-checked before it runs.** Just before acting, the workflow rebuilds the request from the database. If the
+  price, offer, supplier or settings changed after you approved, it stops as **"Details changed after approval;
+  approve again"** and does nothing.
+- **Once only.** An approved action runs once, even if two things try to run it at the same time. Deciding twice is
+  refused.
+- **No shortcuts.** "Continue" cannot skip an approval; only an admin decision moves it on.
+
+### e) Restarts
+
+Workflows are saved in PostgreSQL after every step. If the backend stops while a workflow waits, it is still waiting
+after the restart, and approving it then works normally. The backend prepares the workflow tables when it starts; if
+the database was not running at that moment, workflow buttons answer "Workflows are unavailable … restart the
+backend". Start Docker, then restart the backend.
+
+## 12. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -686,7 +731,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 12. Configuration
+## 13. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -723,7 +768,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 13. Project layout
+## 14. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -737,7 +782,7 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 14. Known limitations
+## 15. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
@@ -746,7 +791,9 @@ PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering r
   (CJdropshipping, Alibaba) is connected: offers come from you (form or CSV).
 - A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
   same-name companies apart (a different website or country always creates a new, unverified supplier).
-- Research runs execute inside the server process. Use one server process (the default); several `--workers` would
+- Workflows can only mark a product **ready for listing**; nothing is published to a store yet (Phase 7).
+- A workflow does not restart by itself after you add an offer: press **Continue**.
+- Research runs and workflows execute inside the server process. Use one server process (the default); several `--workers` would
   interrupt each other's runs.
 - Google Trends topics are mostly news. On many days a trends-only run finds no products, which is a valid result.
 - The AI model is small (`llama3.2`, 3B) and slow on this CPU (about 35–50 s). It sometimes leaves the product name empty.

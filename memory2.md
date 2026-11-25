@@ -89,6 +89,29 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - Never turn on `LANGSMITH_TRACING`.
   - Test scripts make random passwords and never print them.
 
-## 6. How to resume
+## 6. Resume log
+
+- **Resumed (2026-11-25), owner said "resume the task":** the staged files were still there. Docker was not running (after a reboot), so Docker Desktop was started. Working on Phase 6 Tasks 5–6.
+- **Phase 6 Tasks 5–6 done (`49c42fe`):**
+  - Added the Workflow panel on the product page and a new **Approvals** page (menu link "Approvals").
+  - The new tests failed first, then passed. Existing product page tests needed their fake backend to answer the new `workflows` request.
+  - Full check passed: backend 448, dashboard 187, plus lint, type check and build. Ledger updated.
+- **Bug found by the live app check, fixed (`d7b3444`):**
+  - **Symptom:** the first "Start workflow" on a fresh database hung forever. This was also why the earlier paused run stopped after 13 requests.
+  - **Cause:** LangGraph's one-time table setup ran inside that request. Its `CREATE INDEX CONCURRENTLY` waits for every open transaction holding a snapshot, including the request's own session. Postgres (`pg_blocking_pids`) confirmed it.
+  - **Fix:** the setup now runs at backend startup. A request never creates tables; if the setup didn't happen, the request answers 503 ("restart the backend").
+  - **Tests:** 5 new regression tests. Full check: backend 453, dashboard 187.
+  - The dev DB was checked: no broken index was left behind.
+- **Live app check re-run, passed every step:**
+  - login and all pages, including **Approvals**;
+  - the workflow waits for approval and is still waiting after a backend restart;
+  - a wrong version is refused (409);
+  - approving marks the product ready for listing;
+  - changing the price while it waits gives **stale**;
+  - 0 errors in the logs.
+- **Task 7 docs done:** README §11 "Workflows and approvals", architecture decisions 52–56, threat model T32/T33, safety.md, the phase report `docs/phase-reports/phase-6.md`, and the `memory.md` update.
+- **Now:** fresh code review of the whole Phase 6 branch, one fix pass, merge to `main`.
+
+## 7. How to resume
 
 Say **"resume"**. Claude will read `memory.md` and this file, check the staged files still exist, and start Phase 6 Tasks 5–6.
