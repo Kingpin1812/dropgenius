@@ -147,6 +147,17 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
 - **Deps** pinned and installed: langgraph 1.2.20, checkpoint 4.3.1, checkpoint-postgres 3.2.0, langchain-core 1.8.0. The lock file is updated.
 - The spike confirmed interrupt/resume, a Postgres checkpoint surviving a restart without re-running nodes, and RetryPolicy.
 - `langsmith` (pulled in by langchain-core) stays OFF: never set `LANGSMITH_TRACING`.
+- **Progress (2026-11-25):**
+  - Task 1 done: migration 0007 (`workflow_runs` + `approvals`), and `app/workflows/approvals.py` (hash, idempotent request, guarded decide, claim-once, stale).
+  - Task 2 committed: `app/workflows/pipeline.py`. Its 11 tests pass, including the bypass cases; the full check is running.
+  - **Next:**
+    - Task 3: runner (PostgresSaver + ConnectionPool) and `/workflows` API.
+    - Task 4: approvals API (admin decides with the hash, then resume).
+    - Tasks 5–6: dashboard panels.
+    - Task 7: docs and live check.
+  - **LangGraph gotchas:**
+    - A node that calls `interrupt()` loses its return value, so create first and wait in a separate node.
+    - `Command(resume=None)` crashes in 1.2.20, so always resume with `"continue"`.
 
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 
