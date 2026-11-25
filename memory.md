@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-24 (Phase 4 merged; Phase 5 next)_
+_Last updated: 2026-11-24 (Phase 5: tasks 1–4 committed; Task 4 full check pending)_
 
 ---
 
@@ -20,7 +20,7 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
-| 5 | Product validation: deterministic Decimal cost/margin calculator | ▶️ **next** (plan written) |
+| 5 | Product validation: deterministic Decimal cost/margin calculator | 🟡 **in progress**: 7 of 8 tasks done |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
@@ -106,7 +106,23 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
   - **Left as a ruling:** a name-only supplier match is still reused with its status.
 - **Optional keys** (not needed): CJdropshipping API key, Alibaba Open Platform app (needs approval).
 
-### ▶ NEXT: Phase 5, product validation
+### ▶ IN PROGRESS: Phase 5, product validation (branch `phase-5-product-validation`)
+
+- **Progress (2026-11-25):** Tasks 1–7 of 8 are done and recorded in the ledger.
+  - Backend: `pricing-v1`, `risk-rules-v1`, versioned settings, validation snapshot, admin override `POST /products/{id}/decision`.
+  - Dashboard: `/settings/pricing` (string-based % ↔ rate), and a "Costs and margin" panel on the product page with an Override dialog for admins.
+  - Dashboard tests: 166 pass.
+- **Next:** Task 8. Run `alembic upgrade head` (0005), the live check, docs and the report; then the fresh review and merge.
+- **Ledger** (commits and Rulings): `.superpowers/sdd/2026-11-24-phase-5-product-validation/progress.md`.
+- **Next:**
+  - Task 5: admin override, `POST /products/{id}/decision` with a reason.
+  - Task 6: pricing settings page (percent to rate via string maths; the proxy gets PUT for that one path).
+  - Task 7: validation panel.
+  - Task 8: docs and live check.
+- **Dev DB needs `alembic upgrade head` (0005)** before the live check.
+- **Shell tip:** bash heredocs break when the text contains apostrophes. Write the script with the Write tool and run it as a file.
+
+(Original plan notes:)
 
 - **Plan written:** `docs/superpowers/plans/2026-11-24-phase-5-product-validation.md` (already on main), 8 tasks:
   1. `pricing-v1` calculator with hand-worked fixtures.

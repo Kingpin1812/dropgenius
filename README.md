@@ -5,7 +5,7 @@ products, compare suppliers, calculate margins with plain (non-AI) code, draft
 store listings and marketing, and **always wait for your approval** before
 anything spends money or publishes.
 
-> **Current status: Phase 4 — supplier discovery, with a web dashboard.**
+> **Current status: Phase 5 — product validation (costs and margin), with a web dashboard.**
 > What works today:
 > - Login with roles, user admin, an audit log, products and suppliers (Phase 1).
 > - The local AI model with safety checks and Langfuse tracing (Phase 2).
@@ -18,6 +18,9 @@ anything spends money or publishes.
 > - **Suppliers (Phase 4):** for each shortlisted product, record supplier offers by hand or from a CSV file, compare
 >   them side by side (missing details shown as "Unknown", never guessed), mark a preferred offer, and find supplier
 >   leads on the web. Only an admin can mark a supplier verified. See section 9.
+> - **Validation (Phase 5):** set your pricing settings once, then enter a selling price on a product to see landed
+>   cost, margins, break-even price and break-even ROAS, worked out exactly (no AI), with every formula shown. The
+>   result is approved / needs review / rejected with reasons; an admin can override with a reason. See section 10.
 > See `PRD.md` for the roadmap, `memory.md` for progress, and `docs/phase-reports/` for what each phase built.
 
 ---
@@ -609,7 +612,62 @@ change verification.
 | Add / import offers, mark preferred, find leads | — | ✅ | ✅ |
 | Change supplier verification | — | — | ✅ |
 
-## 10. Running the checks
+## 10. Validation: costs and margin (Phase 5)
+
+### a) What it does, in plain words
+
+For a product with a **preferred supplier offer** (section 9d), you type a selling price. The dashboard works out what
+you would really earn per order, using plain arithmetic (no AI), and says **approved**, **needs review** or
+**rejected**, with the reasons. Every number shows its formula. Nothing is published or bought.
+
+### b) Pricing settings (once; admins)
+
+Open **Pricing** in the top menu. These apply to every product:
+
+| Setting | Example | Notes |
+|---|---|---|
+| Currency | INR | Offers in another currency are **not** calculated (never converted) |
+| Selling prices include tax | yes | Most Indian retail prices include GST |
+| Tax (GST) % | 18 | Blank = unknown → needs review |
+| Import duty % | 10 | On the product cost. Blank = unknown → needs review |
+| Expected returns % | 5 | Blank = unknown → needs review |
+| Payment fee % + fixed | 2 + 3.00 | Your payment gateway |
+| Store fee % | 1 | Marketplace or platform fee |
+| Packaging, fulfilment per order | 15.00, 20.00 | 0 if none |
+| Advertising per order | 150.00 | Blank = unknown (then no final margin, but break-even ROAS is still shown) |
+| Target contribution margin % | 15 | Below this, the product needs review |
+
+Saving creates a **new version**. Earlier calculations keep the settings they were made with.
+
+### c) Calculate
+
+Open a product → **Costs and margin** → type a selling price → **Calculate**. You see:
+
+- **Customer pays / net revenue:** with "prices include tax", net revenue = price ÷ (1 + tax).
+- **Landed cost** = unit cost + shipping + unit cost × duty + packaging + fulfilment.
+- **Fees:** payment and store fees are charged on what the customer pays.
+- **Returns allowance** = net revenue × return rate.
+- **Contribution** = net revenue − landed cost − fees − returns − advertising: what is left per order.
+- **Break-even price:** the lowest price that does not lose money (rounded up to the cent).
+- **Break-even ROAS:** how many rupees of sales each rupee of ads must bring before you lose money.
+
+Worked example (what the tests check): unit cost 250, shipping 60, duty 10%, packaging 15, fulfilment 20, price 999
+including 18% tax, fees 2% + 3 and 1%, returns 5%, ads 150 → contribution **251.31** (29.7%), break-even price
+**674.77**, break-even ROAS **2.49**.
+
+### d) When it says what
+
+- **Rejected:** loses money on every order.
+- **Needs review:** any unknown input (tax, duty, returns, shipping, price), offer in another currency, margin below
+  your target, supplier not verified, or a quote that is expired, undated or older than 30 days.
+- **Approved:** everything known, margin at or above your target, verified (or partly verified) supplier, fresh quote.
+
+The product's status becomes the recommendation. **Admins** can press **Override decision** and choose another
+status; a reason is required and kept in the audit log. After an override, **the admin decision stands**: an
+operator's later Calculate is saved and shown, but does not change the status (an admin's own Calculate does).
+"Not reachable" means every input is known but no price can break even (for example 100% returns).
+
+## 11. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -628,7 +686,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 11. Configuration
+## 12. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -665,7 +723,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 12. Project layout
+## 13. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -679,11 +737,12 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 13. Known limitations
+## 14. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
-- Supplier offers can't be edited or deleted yet: add a corrected offer instead. No live supplier marketplace
+- Supplier offers can't be edited or deleted yet: add a corrected offer instead.
+- Validation uses one store-wide set of pricing settings and one currency; there are no per-product settings yet. No live supplier marketplace
   (CJdropshipping, Alibaba) is connected: offers come from you (form or CSV).
 - A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
   same-name companies apart (a different website or country always creates a new, unverified supplier).

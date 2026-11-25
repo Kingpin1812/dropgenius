@@ -190,3 +190,18 @@ LangGraph Workflow Orchestrator ............................. Phase 6
 45. **Preferred offer under a product row lock.** Without the lock, two simultaneous choices clear each other's rows and then deadlock; a two-thread test proves the failure without the lock and the success with it. A partial unique index also guarantees at most one preferred offer per product.
 46. **Leads are not offers.** Supplier leads are SearXNG results returned live with the source's real status, never stored. No live marketplace connector (CJdropshipping, Alibaba) is built without real account access (CLAUDE.md §8).
 
+## What Phase 5 added
+
+- `app/validation/pricing.py` (`pricing-v1`) and `app/validation/risk.py` (`risk-rules-v1`): pure, Decimal-only.
+- Migration `0005`: `pricing_assumptions` (append-only versions) and `product_validations` (frozen snapshots).
+- Routes: `GET/PUT /pricing/assumptions` (PUT admin-only), `POST/GET /products/{id}/validations`, `POST /products/{id}/decision` (admin-only).
+- Dashboard: `/settings/pricing` and a "Costs and margin" panel with an admin override on the product page.
+
+## Phase 5 decisions
+
+47. **Deterministic money, hand-checked fixtures.** All arithmetic is Decimal at full precision, rounded once per result (money half-up to the cent, rates to 4 places, break-even price rounded **up**). The test fixtures were worked out by hand before the code existed; the code matches them to the cent.
+48. **Fees on what the customer pays.** Payment and store fees apply to the amount charged (price, or price + tax when prices exclude tax); break-even ROAS = customer payment / contribution before ads.
+49. **Unknown means unknown.** A missing input makes every result that needs it null and forces "needs review"; offers in another currency are not calculated at all. No AI reads or writes any financial value.
+50. **Versioned settings, frozen results.** Settings are never updated in place; each validation stores the settings version, the offer id, and every input and result as text, so later changes never alter what was shown. "Newest" is ordered by wall-clock time (not the transaction's `now()`).
+51. **Recommendation sets status; admins can override with a reason.** The override is audited with old/new status, the reason, and the latest validation id. After an override (`products.decided_by_admin`, migration 0006) an operator's calculation records its recommendation but keeps the admin decision; an admin's own calculation replaces it. Break-even that no price can reach is reported as `unreachable`, distinct from unknown inputs.
+

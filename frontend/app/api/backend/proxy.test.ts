@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GET, POST } from "./[...path]/route";
+import { GET, POST, PUT } from "./[...path]/route";
 
 const ORIGIN = "http://127.0.0.1:3000";
 const TOKEN = "cookie-token-xyz";
@@ -9,7 +9,7 @@ const TOKEN = "cookie-token-xyz";
 afterEach(() => vi.unstubAllGlobals());
 
 function call(
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PUT",
   path: string,
   opts: { origin?: string; cookie?: string | null; headers?: Record<string, string>; body?: string } = {},
 ) {
@@ -22,7 +22,7 @@ function call(
     body: opts.body,
   });
   const ctx = { params: Promise.resolve({ path: path.split("?")[0].split("/") }) };
-  return (method === "GET" ? GET : POST)(request, ctx);
+  return ({ GET, POST, PUT }[method])(request, ctx);
 }
 
 function stubBackend(status = 200, data: unknown = { ok: true }) {
@@ -107,6 +107,17 @@ describe("backend proxy", () => {
       body: JSON.stringify({ csv: "x".repeat(250 * 1024), preview: true }),
     });
     expect(tooBig.status).toBe(413);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards a same-origin PUT for pricing settings and refuses a cross-site one", async () => {
+    const fetchMock = stubBackend(200, { id: "a1" });
+    const ok = await call("PUT", "pricing/assumptions", { origin: ORIGIN, body: '{"currency":"INR"}' });
+    expect(ok.status).toBe(200);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe("PUT");
+    const evil = await call("PUT", "pricing/assumptions", { origin: "https://evil.example.com", body: "{}" });
+    expect(evil.status).toBe(403);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 

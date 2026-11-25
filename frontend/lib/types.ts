@@ -124,3 +124,43 @@ export type ImportResult = {
   errors: RowError[];
   preview: Record<string, unknown>[];
 };
+
+/** Pricing settings. Rates are exact fraction strings ("0.1800" = 18%); null = unknown. */
+export type Assumptions = {
+  id: string;
+  currency: string;
+  price_includes_tax: boolean;
+  tax_rate: string | null;
+  duty_rate: string | null;
+  return_rate: string | null;
+  payment_fee_rate: string;
+  payment_fee_fixed: string;
+  store_fee_rate: string;
+  packaging_cost: string;
+  fulfillment_cost: string;
+  ad_cost_per_order: string | null;
+  target_margin: string;
+  created_at: string;
+};
+
+/** A frozen calculation from the backend. Values are exact strings; null = unknown. */
+export type Validation = {
+  id: string;
+  product_id: string;
+  offer: { id: string; supplier_name: string; product_match: string };
+  assumptions_id: string;
+  selling_price: string;
+  pricing_version: string;
+  risk_version: string;
+  inputs: Record<string, string | boolean | null>;
+  results: Record<string, string | null>;
+  formulas: Record<string, string>;
+  missing: string[];
+  /** Every input known, but no price can break even: shown as "Not reachable". */
+  unreachable: string[];
+  reasons: string[];
+  recommendation: string;
+  /** An admin decision was kept: this calculation did not change the product status. */
+  override_kept: boolean;
+  created_at: string;
+};
