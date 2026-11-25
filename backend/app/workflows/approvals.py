@@ -9,6 +9,7 @@ Callers commit.
 
 import hashlib
 import json
+import uuid
 from datetime import UTC, datetime
 from typing import Any, Literal
 
@@ -17,6 +18,10 @@ from sqlalchemy.orm import Session
 
 from app.models import Approval, User, WorkflowRun
 from app.services.audit import record_audit
+
+STALE = "Details changed after approval; approve again"
+STOPPED = "The workflow stopped before a decision"
+REJECTED = "Rejected by an admin"
 
 
 class HashMismatch(Exception):
@@ -88,7 +93,11 @@ def decide(
     *,
     actor: User,
 ) -> Approval:
-    """Record the human decision. Raises HashMismatch or AlreadyDecided."""
+    """Record the human decision. Raises HashMismatch or AlreadyDecided.
+
+    The row is locked and re-read first: a second admin deciding at the same moment waits
+    for the first, then sees it already decided (instead of overwriting it)."""
+    lock(db, approval)
     if approval.status != "pending":
         raise AlreadyDecided
     if quoted_hash != approval.payload_hash:
@@ -97,6 +106,8 @@ def decide(
     approval.decided_by_id = actor.id
     approval.decided_at = datetime.now(UTC)
     approval.reason = reason
+    if decision == "reject":
+        approval.outcome = REJECTED
     db.flush()
     _audit(db, "approval.decided", approval, actor, decision=approval.status, reason=reason)
     return approval
@@ -121,10 +132,49 @@ def claim_execution(db: Session, approval: Approval) -> bool:
     return won
 
 
-def mark_stale(db: Session, approval: Approval, *, actor: User | None) -> Approval:
-    """The approved details no longer match current data: a new approval is needed."""
-    approval.status = "stale"
-    approval.outcome = "Details changed after approval; approve again"
+def mark_stale(db: Session, approval: Approval, *, actor: User | None) -> bool:
+    """The approved details no longer match current data: a new approval is needed.
+    Never touches an approval that already executed. True if it was marked."""
+    result = db.execute(
+        update(Approval)
+        .where(
+            Approval.id == approval.id,
+            Approval.status == "approved",
+            Approval.executed_at.is_(None),
+        )
+        .values(status="stale", outcome=STALE)
+        .execution_options(synchronize_session=False)
+    )
     db.flush()
-    _audit(db, "approval.stale", approval, actor)
+    db.refresh(approval)
+    marked = bool(result.rowcount)  # type: ignore[attr-defined]
+    if marked:
+        _audit(db, "approval.stale", approval, actor)
+    return marked
+
+
+def close_pending(db: Session, run_id: uuid.UUID) -> int:
+    """The run ended (or stopped) before a decision: its pending approvals can no longer
+    do anything, so they leave the admin's list as stale. Returns how many."""
+    pending = db.scalars(
+        select(Approval)
+        .where(Approval.run_id == run_id, Approval.status == "pending")
+        .with_for_update()
+    ).all()
+    for approval in pending:
+        approval.status = "stale"
+        approval.outcome = STOPPED
+        _audit(db, "approval.closed", approval, None)
+    db.flush()
+    return len(pending)
+
+
+def lock(db: Session, approval: Approval) -> Approval:
+    """Lock the approval row and refresh it from the database (callers commit)."""
+    db.execute(
+        select(Approval)
+        .where(Approval.id == approval.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one()
     return approval

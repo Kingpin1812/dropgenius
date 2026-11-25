@@ -28,6 +28,14 @@ const STEPS: Record<string, string> = {
   failed: "Stopped",
 };
 
+/** Stop polling only when the latest run has ended (or there is none). A waiting run keeps
+ * refreshing: an admin may decide on the Approvals page, or a Continue may still be
+ * starting, and the panel must not keep showing the old step. */
+export function runSettled(list: WorkflowRun[]): boolean {
+  const latest = list[0];
+  return !latest || latest.status === "completed" || latest.status === "failed";
+}
+
 /** The supervised pipeline for one product: leads → preferred offer → costs and margin →
  * human approval. Nothing outside your database is changed. */
 export function WorkflowPanel({
@@ -41,7 +49,7 @@ export function WorkflowPanel({
 }) {
   const runs = usePolling(() => apiGet<WorkflowRun[]>(`workflows?product_id=${productId}&limit=5`), {
     intervalMs: 3000,
-    stopWhen: (list) => !list[0] || list[0].status !== "running",
+    stopWhen: runSettled,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

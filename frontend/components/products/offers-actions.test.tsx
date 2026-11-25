@@ -270,6 +270,16 @@ describe("product page actions", () => {
     ).toBeInTheDocument();
   });
 
+  it("says when an admin-approved action made the product ready for listing", async () => {
+    routeFetch({
+      [PRODUCT]: { body: { ...product, status: "approved", ready_for_listing_at: NOW } },
+      [WORKFLOWS]: { body: [] },
+      [COMPARISON]: { body: comparisonWith(offer) },
+    });
+    render(<ProductDetail id={PID} canAct />);
+    expect(await screen.findByText(/Ready for listing/)).toBeInTheDocument();
+  });
+
   it("actions hidden for viewers", async () => {
     routeFetch({ [PRODUCT]: { body: product }, [WORKFLOWS]: { body: [] }, [COMPARISON]: { body: comparisonWith(offer) } });
     render(<ProductDetail id={PID} canAct={false} />);

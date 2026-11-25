@@ -163,6 +163,9 @@ def validate_product(
     # A newer admin decision stands against an operator's calculation; an admin's own
     # calculation replaces it.
     previous_status = product.status
+    was_ready = product.ready_for_listing_at is not None
+    product.ready_for_listing_at = None  # the approved numbers no longer apply
+    product.ready_approval_id = None
     override_kept = product.decided_by_admin and actor.role != "admin"
     if not override_kept:
         product.status = rec.status
@@ -184,6 +187,7 @@ def validate_product(
             "recommendation": rec.status,
             "previous_status": previous_status,
             "override_kept": override_kept,
+            "ready_cleared": was_ready,
         },
     )
     return validation
@@ -210,8 +214,11 @@ def override_decision(
         .order_by(ProductValidation.created_at.desc(), ProductValidation.id.desc())
     ).first()
     old = product.status
+    was_ready = product.ready_for_listing_at is not None
     product.status = decision.status
     product.decided_by_admin = True
+    product.ready_for_listing_at = None  # a new decision needs a new approval
+    product.ready_approval_id = None
     db.flush()
     record_audit(
         db,
@@ -225,6 +232,7 @@ def override_decision(
             "new": decision.status,
             "reason": decision.reason,
             "validation_id": str(latest) if latest else None,
+            "ready_cleared": was_ready,
         },
     )
     return product

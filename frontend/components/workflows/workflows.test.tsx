@@ -7,7 +7,7 @@ import type { ApprovalRow, WorkflowRun } from "@/lib/types";
 import { callsTo, routeFetch } from "@/test/fetch";
 
 import { ApprovalsList } from "./ApprovalsList";
-import { WorkflowPanel } from "./WorkflowPanel";
+import { runSettled, WorkflowPanel } from "./WorkflowPanel";
 
 const PID = "0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f";
 const RID = "11111111-2222-4333-8444-555555555555";
@@ -157,7 +157,7 @@ describe("ApprovalsList", () => {
   });
 
   it("shows the mismatch message", async () => {
-    routeFetch({
+    const fetchMock = routeFetch({
       [APPROVALS]: { body: [APPROVAL] },
       [DECIDE]: {
         status: 409,
@@ -171,5 +171,20 @@ describe("ApprovalsList", () => {
     await user.type(within(dialog).getByLabelText(/Reason/), "Not this season");
     await user.click(within(dialog).getByRole("button", { name: "Confirm rejection" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("does not match what you saw");
+    // The list reloads behind the dialog, so closing it shows the current version.
+    await vi.waitFor(() => expect(callsTo(fetchMock, APPROVALS)).toBe(2));
+  });
+});
+
+describe("runSettled", () => {
+  it("keeps polling while a run works or waits, stops when it has ended", () => {
+    const at = (status: string) => [{ ...RUN, status }];
+    expect(runSettled([])).toBe(true);
+    for (const status of ["running", "waiting_input", "waiting_approval"]) {
+      expect(runSettled(at(status))).toBe(false);
+    }
+    for (const status of ["completed", "failed"]) {
+      expect(runSettled(at(status))).toBe(true);
+    }
   });
 });

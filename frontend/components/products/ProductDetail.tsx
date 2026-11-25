@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ErrorPanel } from "@/components/ui/ErrorPanel";
 import { StatusBadge } from "@/components/ui/StatusBadge";
+import { Time } from "@/components/ui/Time";
 import { ApiError, apiGet, apiPost } from "@/lib/api";
 import type { Comparison, Offer, Product } from "@/lib/types";
 import { BUTTON_PRIMARY, BUTTON_SECONDARY } from "@/lib/ui";
@@ -72,6 +73,11 @@ export function ProductDetail({
           {product.data.name}
         </h1>
         <StatusBadge status={product.data.status} />
+        {product.data.ready_for_listing_at && (
+          <span className="text-sm text-emerald-800">
+            Ready for listing (approved by an admin, <Time iso={product.data.ready_for_listing_at} />)
+          </span>
+        )}
       </header>
 
       <section className="flex flex-col gap-3">

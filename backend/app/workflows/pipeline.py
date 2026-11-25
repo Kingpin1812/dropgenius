@@ -29,12 +29,13 @@ from app.models import Approval, Product, ProductValidation, SupplierOffer, User
 from app.research.service import ResearchConnectors, SessionScope
 from app.services import validation as validation_service
 from app.services.audit import record_audit
+from app.validation.risk import quote_is_current
 from app.workflows import approvals
 
 ACTION = "mark_ready_for_listing"
 MAX_OFFER_WAITS = 3
 LEADS_LIMIT = 10
-STALE = "Details changed after approval; approve again"
+STALE = approvals.STALE
 
 
 class PipelineState(TypedDict, total=False):
@@ -63,12 +64,15 @@ def _latest_validation(db: Session, product_id: uuid.UUID) -> ProductValidation 
     ).first()
 
 
-def build_payload(db: Session, product_id: uuid.UUID) -> dict[str, Any] | None:
-    """The exact action a human approves, built from the product's latest validation and
-    its current preferred offer. Any later change gives a different hash."""
+def build_payload(db: Session, product_id: uuid.UUID, *, now: datetime) -> dict[str, Any] | None:
+    """The exact action a human approves: the product's latest validation plus the live
+    facts it depends on (current settings version, supplier verification, quote still
+    current, product status and admin decision). Any change to these gives a different
+    hash, so an approval never covers details that changed after it was requested."""
     product = db.get(Product, product_id)
     latest = _latest_validation(db, product_id)
     preferred = validation_service.preferred_offer(db, product_id)
+    settings_now = validation_service.current_assumptions(db)
     if product is None or latest is None:
         return None
     offer = db.get(SupplierOffer, latest.offer_id)
@@ -78,10 +82,17 @@ def build_payload(db: Session, product_id: uuid.UUID) -> dict[str, Any] | None:
         "product_name": product.name,
         "validation_id": str(latest.id),
         "assumptions_id": str(latest.assumptions_id),
+        "current_assumptions_id": str(settings_now.id) if settings_now else None,
         "offer_id": str(latest.offer_id),
         "preferred_offer_id": str(preferred.id) if preferred else None,
         "supplier_name": offer.supplier.name if offer else None,
-        "supplier_verification": latest.inputs.get("supplier_verification"),
+        "supplier_verification": offer.supplier.verification_status if offer else None,
+        "quote_current": bool(offer)
+        and quote_is_current(
+            offer.quoted_at if offer else None, offer.expires_at if offer else None, now
+        ),
+        "product_status": product.status,
+        "decided_by_admin": product.decided_by_admin,
         "selling_price": str(latest.selling_price),
         "currency": latest.inputs.get("store_currency"),
         "landed_cost": latest.results.get("landed_cost"),
@@ -175,7 +186,7 @@ def build_pipeline(
         with session_scope() as db:
             run = db.get(WorkflowRun, uuid.UUID(state["run_id"]))
             actor = db.get(User, uuid.UUID(state["actor_id"]))
-            payload = build_payload(db, uuid.UUID(state["product_id"]))
+            payload = build_payload(db, uuid.UUID(state["product_id"]), now=clock())
             if run is None or payload is None:
                 return {"outcome": "failed", "error": "Nothing to approve"}
             approval = approvals.request_approval(db, run, ACTION, payload, actor=actor)
@@ -215,17 +226,21 @@ def build_pipeline(
         with session_scope() as db:
             approval = db.get(Approval, uuid.UUID(state["approval_id"]))
             assert approval is not None  # noqa: S101 - read a moment ago in this run
-            current = build_payload(db, uuid.UUID(state["product_id"]))
+            current = build_payload(db, uuid.UUID(state["product_id"]), now=clock())
             if current is None or approvals.payload_hash(current) != approval.payload_hash:
-                approvals.mark_stale(db, approval, actor=None)
+                marked = approvals.mark_stale(db, approval, actor=None)
                 db.commit()
-                return {"outcome": "stale", "error": STALE}
+                if marked or approval.executed_at is None:
+                    return {"outcome": "stale", "error": STALE}
+                return {"outcome": "ready_for_listing"}  # executed meanwhile: no repeat
             if not approvals.claim_execution(db, approval):
                 db.commit()
                 return {"outcome": "ready_for_listing"}  # already executed once: no repeat
             product = db.get(Product, uuid.UUID(state["product_id"]))
             if product is not None:
                 product.status = "approved"
+                product.ready_for_listing_at = approval.executed_at
+                product.ready_approval_id = approval.id
             approval.outcome = "Product marked ready for listing"
             record_audit(
                 db,

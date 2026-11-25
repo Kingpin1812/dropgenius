@@ -39,6 +39,8 @@ class ProductOut(BaseModel):
     description: str | None
     status: str
     created_at: datetime
+    # Set only by an admin-approved, executed "mark ready for listing" action.
+    ready_for_listing_at: datetime | None = None
 
 
 class SupplierCreate(BaseModel):

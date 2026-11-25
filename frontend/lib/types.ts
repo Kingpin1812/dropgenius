@@ -60,6 +60,8 @@ export type Product = {
   description: string | null;
   status: string;
   created_at: string;
+  /** Set only when an admin-approved "mark ready for listing" action ran. */
+  ready_for_listing_at?: string | null;
 };
 
 export type VerificationStatus = "unverified" | "partially_verified" | "verified";

@@ -29,11 +29,13 @@ function DecisionDialog({
   decision,
   onDone,
   onCancel,
+  onRefused,
 }: {
   approval: ApprovalRow;
   decision: Decision;
   onDone: () => void;
   onCancel: () => void;
+  onRefused: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -63,6 +65,8 @@ function DecisionDialog({
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong");
       setBusy(false);
+      // Refused (changed or already decided): reload the list behind the dialog.
+      if (err instanceof ApiError && err.status === 409) onRefused();
     }
   }
 
@@ -154,8 +158,8 @@ export function ApprovalsList({ isAdmin }: { isAdmin: boolean }) {
             </dl>
             {reasons.length > 0 && (
               <ul className="list-disc pl-5 text-sm text-amber-900">
-                {reasons.map((r) => (
-                  <li key={r}>{r}</li>
+                {reasons.map((r, i) => (
+                  <li key={`${i}-${r}`}>{r}</li>
                 ))}
               </ul>
             )}
@@ -177,6 +181,7 @@ export function ApprovalsList({ isAdmin }: { isAdmin: boolean }) {
           approval={deciding.approval}
           decision={deciding.decision}
           onCancel={() => setDeciding(null)}
+          onRefused={retry}
           onDone={() => {
             setDeciding(null);
             retry();

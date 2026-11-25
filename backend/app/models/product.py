@@ -1,6 +1,17 @@
 import uuid
+from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, String, Text, Uuid, false, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    Text,
+    Uuid,
+    false,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin
@@ -31,4 +42,16 @@ class Product(TimestampMixin, Base):
     )
     created_by_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Set only when an admin-approved "mark ready for listing" action executes; cleared by
+    # any later calculation or override (the approved numbers no longer apply).
+    ready_for_listing_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    ready_approval_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey(
+            "approvals.id", ondelete="SET NULL", name="fk_products_ready_approval_id_approvals"
+        ),
+        nullable=True,
     )

@@ -14,18 +14,21 @@ from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.types import Command
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import ConnectionPool
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import Approval, WorkflowRun
 from app.research.service import ResearchConnectors, SessionScope
+from app.workflows import approvals
 from app.workflows.pipeline import build_pipeline
 
 logger = logging.getLogger(__name__)
 
 RECURSION_LIMIT = 25
 RESUME = "continue"  # never None: LangGraph 1.2.20 fails on Command(resume=None)
+MAX_PASSES = 3  # a decision that arrived while a pass was recording is picked up
+INTERRUPTED = "Interrupted: the server restarted. Start the workflow again."
 WAITING_MESSAGES = {
     "approval": "Waiting for an admin to approve.",
 }
@@ -135,6 +138,75 @@ def _apply(run: WorkflowRun, result: dict[str, Any]) -> None:
     run.status = "failed" if outcome in ("failed", "stale") else "completed"
 
 
+def claim_run(db: Session, run_id: uuid.UUID, *, expected: str, executor_id: str) -> bool:
+    """Atomically move a run from `expected` to running (caller commits). True for exactly
+    one caller: a second Continue (double click, two tabs) gets False."""
+    result = db.execute(
+        update(WorkflowRun)
+        .where(WorkflowRun.id == run_id, WorkflowRun.status == expected)
+        .values(status="running", executor_id=executor_id)
+        .execution_options(synchronize_session=False)
+    )
+    db.flush()
+    return bool(result.rowcount)  # type: ignore[attr-defined]
+
+
+def lock_run(db: Session, run_id: uuid.UUID) -> WorkflowRun | None:
+    """Lock the run row and refresh it. The runner and the decision endpoint both lock the
+    run first, so "recording a pause" and "deciding" cannot interleave."""
+    return db.execute(
+        select(WorkflowRun)
+        .where(WorkflowRun.id == run_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+
+
+def record_pass(db: Session, run_id: uuid.UUID, result: dict[str, Any]) -> bool:
+    """Copy where the graph stopped onto the run (caller commits). Returns True when the
+    run must continue at once: it paused for an approval that was already decided."""
+    run = lock_run(db, run_id)
+    if run is None:
+        return False
+    _apply(run, result)
+    if run.status == "waiting_approval":
+        approval = latest_approval(db, run.id)
+        if approval is not None and approval.status != "pending":
+            run.status = "running"
+            run.resume_count += 1
+            db.flush()
+            return True
+    elif run.status in ("completed", "failed"):
+        approvals.close_pending(db, run.id)
+    db.flush()
+    return False
+
+
+def is_orphaned(run: WorkflowRun, *, boot_id: str) -> bool:
+    """Marked running by an earlier server process, so nothing will ever finish it."""
+    return run.status == "running" and run.executor_id not in (None, boot_id)
+
+
+def recover_orphaned_runs(db: Session, product_id: uuid.UUID, *, boot_id: str) -> int:
+    """Fail this product's runs orphaned by a restart and close their approvals
+    (caller commits). Assumes a single server process, as research runs do."""
+    orphans = db.scalars(
+        select(WorkflowRun)
+        .where(
+            WorkflowRun.product_id == product_id,
+            WorkflowRun.status == "running",
+            WorkflowRun.executor_id.is_not(None),
+            WorkflowRun.executor_id != boot_id,
+        )
+        .with_for_update()
+    ).all()
+    for run in orphans:
+        run.status, run.error = "failed", INTERRUPTED
+        approvals.close_pending(db, run.id)
+    db.flush()
+    return len(orphans)
+
+
 def run_pipeline(
     run_id: uuid.UUID,
     *,
@@ -143,9 +215,10 @@ def run_pipeline(
     checkpointer: Any,
     connectors: ResearchConnectors,
     settings: Settings,
+    executor_id: str,
 ) -> None:
     """Start (resume=False) or continue (resume=True) a run. Never raises: an unexpected
-    failure is recorded on the run."""
+    failure is recorded on the run, and its pending approval is closed."""
     graph = build_pipeline(
         checkpointer=checkpointer,
         session_scope=session_scope,
@@ -159,6 +232,7 @@ def run_pipeline(
             if run is None:
                 return
             run.status = "running"
+            run.executor_id = executor_id
             if resume:
                 run.resume_count += 1
             state = {
@@ -168,12 +242,15 @@ def run_pipeline(
                 "actor_id": str(run.created_by_id),
             }
             db.commit()
-        result = graph.invoke(Command(resume=RESUME) if resume else state, config)
-        with session_scope() as db:
-            run = db.get(WorkflowRun, run_id)
-            if run is not None:
-                _apply(run, result)
+        command: Any = Command(resume=RESUME) if resume else state
+        for _ in range(MAX_PASSES):
+            result = graph.invoke(command, config)
+            with session_scope() as db:
+                again = record_pass(db, run_id, result)
                 db.commit()
+            if not again:
+                break
+            command = Command(resume=RESUME)
     except Exception as exc:  # noqa: BLE001 - background task: record, never propagate
         logger.warning("Workflow %s failed (%s)", run_id, type(exc).__name__)
         with session_scope() as db:
@@ -182,6 +259,7 @@ def run_pipeline(
             if run is not None:
                 run.status = "failed"
                 run.error = f"Unexpected error ({type(exc).__name__})"
+                approvals.close_pending(db, run.id)
                 db.commit()
 
 
