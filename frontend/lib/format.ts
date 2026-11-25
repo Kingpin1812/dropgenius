@@ -17,6 +17,10 @@ const STATUS_LABELS: Record<string, string> = {
   new: "New",
   shortlisted: "Shortlisted",
   dismissed: "Dismissed",
+  approved: "Approved",
+  needs_review: "Needs review",
+  rejected: "Rejected",
+  candidate: "Candidate",
 };
 
 export function statusLabel(status: string): string {

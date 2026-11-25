@@ -15,8 +15,17 @@ import { AddOfferForm } from "./AddOfferForm";
 import { ComparisonTable } from "./ComparisonTable";
 import { CsvImport } from "./CsvImport";
 import { LeadsPanel } from "./LeadsPanel";
+import { ValidationPanel } from "@/components/validation/ValidationPanel";
 
-export function ProductDetail({ id, canAct }: { id: string; canAct: boolean }) {
+export function ProductDetail({
+  id,
+  canAct,
+  isAdmin = false,
+}: {
+  id: string;
+  canAct: boolean;
+  isAdmin?: boolean;
+}) {
   const product = useLoad(() => apiGet<Product>(`products/${id}`));
   const comparison = useLoad(() => apiGet<Comparison>(`products/${id}/comparison`));
   const [adding, setAdding] = useState(false);
@@ -94,6 +103,8 @@ export function ProductDetail({ id, canAct }: { id: string; canAct: boolean }) {
           <ComparisonTable comparison={comparison.data} actions={canAct ? preferButton : undefined} />
         )}
       </section>
+
+      <ValidationPanel productId={id} canAct={canAct} isAdmin={isAdmin} />
 
       {canAct && (
         <div className="grid gap-6 lg:grid-cols-2">

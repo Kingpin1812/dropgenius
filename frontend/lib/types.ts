@@ -142,3 +142,21 @@ export type Assumptions = {
   target_margin: string;
   created_at: string;
 };
+
+/** A frozen calculation from the backend. Values are exact strings; null = unknown. */
+export type Validation = {
+  id: string;
+  product_id: string;
+  offer: { id: string; supplier_name: string; product_match: string };
+  assumptions_id: string;
+  selling_price: string;
+  pricing_version: string;
+  risk_version: string;
+  inputs: Record<string, string | boolean | null>;
+  results: Record<string, string | null>;
+  formulas: Record<string, string>;
+  missing: string[];
+  reasons: string[];
+  recommendation: string;
+  created_at: string;
+};
