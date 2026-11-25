@@ -6,7 +6,7 @@ import { isSameOrigin } from "@/lib/server/origin";
 import { isHttps, SESSION_COOKIE, sessionCookieOptions } from "@/lib/server/session";
 
 type Context = { params: Promise<{ path: string[] }> };
-type Method = "GET" | "POST";
+type Method = "GET" | "POST" | "PUT";
 
 const MAX_BODY_BYTES = 16 * 1024;
 // CSV import carries a file of up to 200 KiB (as JSON text); still below the backend cap.
@@ -54,14 +54,14 @@ async function proxy(request: NextRequest, context: Context, method: Method) {
   const { path } = await context.params;
   const joined = path.join("/");
   if (!isAllowed(method, joined)) return reply({ detail: "Not found" }, 404);
-  if (method === "POST" && !isSameOrigin(request)) {
+  if (method !== "GET" && !isSameOrigin(request)) {
     return reply({ detail: "Cross-site request refused" }, 403);
   }
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   if (!token) return reply({ detail: "Not logged in" }, 401);
 
   let body: unknown;
-  if (method === "POST") {
+  if (method !== "GET") {
     const read = await readBody(request, IMPORT_PATH.test(joined) ? MAX_IMPORT_BODY_BYTES : MAX_BODY_BYTES);
     if (read.error) return read.error;
     body = read.body;
@@ -82,4 +82,8 @@ export function GET(request: NextRequest, context: Context) {
 
 export function POST(request: NextRequest, context: Context) {
   return proxy(request, context, "POST");
+}
+
+export function PUT(request: NextRequest, context: Context) {
+  return proxy(request, context, "PUT");
 }

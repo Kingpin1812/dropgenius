@@ -5,7 +5,7 @@ import { backendUrl } from "./config";
 export type BackendResult = { status: number; data: unknown };
 
 export type BackendInit = {
-  method: "GET" | "POST";
+  method: "GET" | "POST" | "PUT";
   token?: string;
   body?: unknown;
   /** Query string including the leading "?", already filtered by the caller. */

@@ -28,6 +28,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Link href="/suppliers" className="text-sm text-stone-700 hover:text-stone-950">
             Suppliers
           </Link>
+          <Link href="/settings/pricing" className="text-sm text-stone-700 hover:text-stone-950">
+            Pricing
+          </Link>
           <span className="ml-auto truncate text-sm text-stone-500" title={user.email}>
             {user.email} · {user.role}
           </span>

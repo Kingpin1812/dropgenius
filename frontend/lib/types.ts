@@ -124,3 +124,21 @@ export type ImportResult = {
   errors: RowError[];
   preview: Record<string, unknown>[];
 };
+
+/** Pricing settings. Rates are exact fraction strings ("0.1800" = 18%); null = unknown. */
+export type Assumptions = {
+  id: string;
+  currency: string;
+  price_includes_tax: boolean;
+  tax_rate: string | null;
+  duty_rate: string | null;
+  return_rate: string | null;
+  payment_fee_rate: string;
+  payment_fee_fixed: string;
+  store_fee_rate: string;
+  packaging_cost: string;
+  fulfillment_cost: string;
+  ad_cost_per_order: string | null;
+  target_margin: string;
+  created_at: string;
+};
