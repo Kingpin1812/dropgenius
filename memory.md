@@ -5,13 +5,13 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-24 (Phase 5: tasks 1–4 committed; Task 4 full check pending)_
+_Last updated: 2026-11-25 (Phase 5 merged; Phase 6 next)_
 
 ---
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier discovery was merged 2026-11-24. Phase 5 is next; phases 6–11 are pending.
+The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product validation was merged 2026-11-25. Phase 6 is next; phases 7–11 are pending.
 
 | Phase | What it builds | Status |
 |---|---|---|
@@ -20,8 +20,8 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
 | 2 | LLM provider (Ollama, vLLM-compatible), structured output + validation, guardrails, tool registry, Langfuse tracing, first AI feature `POST /api/v1/ai/extract-product` | ✅ **Done**, merged to `main` (`5d7c3a8`) |
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
-| 5 | Product validation: deterministic Decimal cost/margin calculator | 🟡 **in progress**: 7 of 8 tasks done |
-| 6 | LangGraph workflows + human-approval interrupts + checkpoints | ⏳ |
+| 5 | Product validation: deterministic Decimal cost/margin calculator | ✅ **Done**, merged to `main` |
+| 6 | LangGraph workflows + human-approval interrupts + checkpoints | ▶️ **next** |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ⏳ |
@@ -106,36 +106,36 @@ The PRD has **12 phases (0–11)**. **5 are done (0–4)**: Phase 4 supplier dis
   - **Left as a ruling:** a name-only supplier match is still reused with its status.
 - **Optional keys** (not needed): CJdropshipping API key, Alibaba Open Platform app (needs approval).
 
-### ▶ IN PROGRESS: Phase 5, product validation (branch `phase-5-product-validation`)
+### ✅ DONE (2026-11-25): Phase 5, product validation, merged to `main`
 
-- **Progress (2026-11-25):** Tasks 1–7 of 8 are done and recorded in the ledger.
-  - Backend: `pricing-v1`, `risk-rules-v1`, versioned settings, validation snapshot, admin override `POST /products/{id}/decision`.
-  - Dashboard: `/settings/pricing` (string-based % ↔ rate), and a "Costs and margin" panel on the product page with an Override dialog for admins.
-  - Dashboard tests: 166 pass.
-- **Next:** Task 8. Run `alembic upgrade head` (0005), the live check, docs and the report; then the fresh review and merge.
-- **Ledger** (commits and Rulings): `.superpowers/sdd/2026-11-24-phase-5-product-validation/progress.md`.
-- **Next:**
-  - Task 5: admin override, `POST /products/{id}/decision` with a reason.
-  - Task 6: pricing settings page (percent to rate via string maths; the proxy gets PUT for that one path).
-  - Task 7: validation panel.
-  - Task 8: docs and live check.
-- **Dev DB needs `alembic upgrade head` (0005)** before the live check.
-- **Shell tip:** bash heredocs break when the text contains apostrophes. Write the script with the Write tool and run it as a file.
+- **Report:** `docs/phase-reports/phase-5.md`. Usage: README §10.
+- **Run once after pulling:** `alembic upgrade head` (0005, 0006). The dev DB is already at 0006.
+- **What it does:**
+  - `pricing-v1` calculator, Decimal only, matching hand-worked fixtures: 251.31 / 674.77 / 2.49 with tax included; 390.69 / 571.84 / 2.18 with tax excluded.
+  - `risk-rules-v1` recommendations.
+  - Versioned settings (`/settings/pricing`; admins edit).
+  - Validation snapshots ("Costs and margin" panel).
+  - Admin override with a reason; **an admin decision stands** against operator calculations.
+- **Checks:** live check 17/17. Fresh review: 0 critical, 3 important (all fixed), 7 minor.
+- **Deferred minors (Phase 5 review):**
+  - The rules see rounded CM, so a sub-cent loss can be approved at target 0.
+  - Display `toFixed` can differ from the reason text by 0.1%.
+  - An offer with no currency gives a vague message.
+  - A loss before ads is not called out.
+  - Supplier names on old results are read live.
+  - A failed history load is silent.
+  - `_rate` can return -0.0000.
 
-(Original plan notes:)
+### ▶ NEXT: Phase 6, LangGraph workflows and approvals
 
-- **Plan written:** `docs/superpowers/plans/2026-11-24-phase-5-product-validation.md` (already on main), 8 tasks:
-  1. `pricing-v1` calculator with hand-worked fixtures.
-  2. `risk-rules-v1`.
-  3. Versioned `pricing_assumptions` plus the `product_validations` tables (migration 0005).
-  4. Validate against the preferred offer, storing a snapshot.
-  5. Admin override with a reason.
-  6. Pricing settings page.
-  7. Validation panel.
-  8. Docs and live check.
-- **Start:** branch `phase-5-product-validation` off main, then executing-plans (Native).
-- **Task 1 rule:** hand-calculate the fixture numbers first, and verify them by hand before trusting the code.
-- No keys needed.
+- **PRD exit criterion:** the "end-to-end research workflow is resumable and cannot bypass required approvals".
+- **Scope:**
+  - Typed state; nodes research → supplier → validation → approval.
+  - A Postgres checkpointer with resume.
+  - Bounded retries, timeouts and idempotency.
+  - Human-approval interrupts bound to a payload hash (CLAUDE.md §7).
+- **New dependencies:** `langgraph` plus `langgraph-checkpoint-postgres`, pinned. Free; no keys.
+- **Start:** write the plan, then branch `phase-6-workflows`.
 
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 
