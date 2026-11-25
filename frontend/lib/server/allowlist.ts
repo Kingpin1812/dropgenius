@@ -18,6 +18,10 @@ const RULES: Record<string, RegExp[]> = {
     new RegExp(`^products/${ID}/(offers|comparison|supplier-leads|validations)$`),
     /^suppliers$/,
     /^pricing\/assumptions$/,
+    /^workflows$/,
+    new RegExp(`^workflows/${ID}$`),
+    /^approvals$/,
+    new RegExp(`^approvals/${ID}$`),
   ],
   POST: [
     /^research\/runs$/,
@@ -26,6 +30,9 @@ const RULES: Record<string, RegExp[]> = {
     new RegExp(`^offers/${ID}/prefer$`),
     new RegExp(`^suppliers/${ID}/verification$`),
     new RegExp(`^products/${ID}/(validations|decision)$`),
+    /^workflows\/product-pipeline$/,
+    new RegExp(`^workflows/${ID}/resume$`),
+    new RegExp(`^approvals/${ID}/decision$`),
   ],
   PUT: [/^pricing\/assumptions$/],
 };

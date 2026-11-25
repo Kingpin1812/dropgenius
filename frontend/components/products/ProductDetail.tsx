@@ -16,6 +16,7 @@ import { ComparisonTable } from "./ComparisonTable";
 import { CsvImport } from "./CsvImport";
 import { LeadsPanel } from "./LeadsPanel";
 import { ValidationPanel } from "@/components/validation/ValidationPanel";
+import { WorkflowPanel } from "@/components/workflows/WorkflowPanel";
 
 export function ProductDetail({
   id,
@@ -103,6 +104,8 @@ export function ProductDetail({
           <ComparisonTable comparison={comparison.data} actions={canAct ? preferButton : undefined} />
         )}
       </section>
+
+      <WorkflowPanel productId={id} canAct={canAct} onChanged={product.retry} />
 
       <ValidationPanel
         productId={id}

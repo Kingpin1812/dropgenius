@@ -12,7 +12,13 @@ const MAX_BODY_BYTES = 16 * 1024;
 // CSV import carries a file of up to 200 KiB (as JSON text); still below the backend cap.
 const MAX_IMPORT_BODY_BYTES = 240 * 1024;
 const IMPORT_PATH = /^products\/[0-9a-f-]{36}\/offers\/import$/;
-const FORWARDED_QUERY = ["limit", "offset"] as const;
+// Only these query parameters pass, each only in its expected shape.
+const FORWARDED_QUERY: Record<string, RegExp> = {
+  limit: /^\d{1,4}$/,
+  offset: /^\d{1,4}$/,
+  product_id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  status: /^(pending|approved|rejected|stale)$/,
+};
 
 function reply(data: unknown, status: number): NextResponse {
   const response =
@@ -23,9 +29,9 @@ function reply(data: unknown, status: number): NextResponse {
 
 function forwardedSearch(request: NextRequest): string {
   const params = new URLSearchParams();
-  for (const key of FORWARDED_QUERY) {
+  for (const [key, shape] of Object.entries(FORWARDED_QUERY)) {
     const value = request.nextUrl.searchParams.get(key);
-    if (value !== null && /^\d{1,4}$/.test(value)) params.set(key, value);
+    if (value !== null && shape.test(value)) params.set(key, value);
   }
   const query = params.toString();
   return query ? `?${query}` : "";

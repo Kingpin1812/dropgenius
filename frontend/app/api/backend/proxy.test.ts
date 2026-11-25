@@ -121,6 +121,18 @@ describe("backend proxy", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards only well-formed product_id and status filters", async () => {
+    const fetchMock = stubBackend(200, []);
+    const id = "0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f";
+    await call("GET", `workflows?product_id=${id}&limit=5`);
+    await call("GET", "approvals?status=pending");
+    await call("GET", "approvals?status=everything&product_id=not-a-uuid");
+    const urls = fetchMock.mock.calls.map((c) => String((c as unknown as [string])[0]));
+    expect(urls[0]).toMatch(new RegExp(`/workflows\\?limit=5&product_id=${id}$`));
+    expect(urls[1]).toMatch(/\/approvals\?status=pending$/);
+    expect(urls[2]).toMatch(/\/approvals$/);
+  });
+
   it("clears cookie on backend 401", async () => {
     stubBackend(401, { detail: "Not authenticated" });
     const res = await call("GET", "auth/me");
