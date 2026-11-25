@@ -56,6 +56,8 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T27 | Hostile or oversized CSV (formula cells, huge cells, 10k rows, odd encodings) | 200 rows / 200 KiB (proxy 240 KiB, backend 256 KiB); each cell validated by the offer schema with length limits; cells stored as text, never evaluated or exported; errors are fixed text with the row number, never the cell value; nothing is written unless every row is valid | 4 |
 | T28 | Supplier marked "verified" without evidence (by a user, a CSV, or the AI) | Only the admin-only verification endpoint changes it, with a required reason, audited with old/new status; schemas reject `verification_status` anywhere else (`extra="forbid"`); no AI tool can reach it | 4 |
 | T29 | Fabricated supplier data (invented prices, shipping, exchange rates) | Unknown fields stay NULL and are shown as "Unknown"; landed cost only when both inputs are known; no currency conversion; leads are search results that are never stored as offers | 4 |
+| T30 | AI or user input silently altering financial numbers | Calculations are pure Decimal code with fixed versions; no AI path touches money; inputs are validated (ranges, 2/4 decimals); percent → rate conversion is done on digits, never floats | 5 |
+| T31 | Stale or changed settings making old results misleading; unapproved status changes | Settings are append-only versions; every validation stores its inputs and results as a snapshot; overrides are admin-only with a reason, audited | 5 |
 
 ## Already enforced in Phase 0
 
@@ -117,6 +119,10 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 ## Enforced in Phase 4
 
 - **T27, T28, T29** as listed above. Tests: `backend/tests/unit/test_csv_import.py`, `test_supplier_compare.py`, `test_offer_schemas.py`, `backend/tests/integration/test_offers_api.py`, `test_offer_models.py`, `test_offer_concurrency.py`, and `frontend/components/products/*.test.tsx`, `frontend/components/suppliers/suppliers.test.tsx`.
+
+## Enforced in Phase 5
+
+- **T30, T31** as listed above. Tests: `backend/tests/unit/test_pricing.py` (hand-worked fixtures), `test_risk_rules.py`, `backend/tests/integration/test_validation_api.py`, `frontend/lib/percent.test.ts`, `frontend/components/validation/*.test.tsx`.
 
 ## Not yet addressed (by design: later phases)
 
