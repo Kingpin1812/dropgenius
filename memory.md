@@ -5,13 +5,13 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-25 (Phase 6: all 7 tasks done; fresh review and merge next)_
+_Last updated: 2026-11-26 (Phase 6 merged; Phase 7a DropShop next)_
 
 ---
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product validation was merged 2026-11-25. Phase 6 is next; phases 7–11 are pending.
+The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows and approvals was merged 2026-11-26. Phase 7 is next, split into 7a/7b/7c (owner decision: our own shop, **DropShop**, instead of a paid WooCommerce store; see `memory2.md`); phases 8–11 are pending.
 
 | Phase | What it builds | Status |
 |---|---|---|
@@ -21,8 +21,8 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ✅ **Done**, merged to `main` |
-| 6 | LangGraph workflows + human-approval interrupts + checkpoints | 🟡 **all 7 tasks done** on `phase-6-workflows`; fresh review + merge pending |
-| 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
+| 6 | LangGraph workflows + human-approval interrupts + checkpoints | ✅ **Done**, merged to `main` (`15e1f24`) |
+| 7 | Store + marketing drafts, approval-gated. Owner's call: **7a** DropShop (own shop: admin CRUD, storefront, cart, test-mode orders), **7b** DropGenius ↔ DropShop adapter (read-only → drafts → approved writes), **7c** marketing drafts + guardrails | ⏳ **7a next** (plan written) |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ⏳ |
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
@@ -126,7 +126,7 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
   - A failed history load is silent.
   - `_rate` can return -0.0000.
 
-### ▶ NEXT: Phase 6, LangGraph workflows and approvals
+### ✅ DONE (2026-11-26): Phase 6, LangGraph workflows and approvals, merged to `main` (`15e1f24`)
 
 - **PRD exit criterion:** the "end-to-end research workflow is resumable and cannot bypass required approvals".
 - **Scope:**
@@ -165,12 +165,28 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
     - Docs: README §11 (later sections renumbered), architecture decisions 52–56, threat model T32/T33, safety.md, `docs/phase-reports/phase-6.md`.
     - Live check passed every step: restart while waiting, wrong hash 409, approve → ready for listing, price change → stale, 0 log errors. Script: `scratchpad/run-app.ps1`.
   - **Checks:** backend 453 passed; dashboard 187 passed; lint/types/build clean.
-  - **Next:** fresh opus final review of the whole branch (`main..phase-6-workflows`), one fix pass, `--no-ff` merge to main, mark Phase 6 ✅, then Phase 7.
+  - **Final review:** not ready at first (2 critical, 6 important). All fixed in `36320f8`, each with a test that failed first; migration **0008** (`products.ready_for_listing_at`/`ready_approval_id`, `workflow_runs.executor_id`) is applied to the dev DB.
+    - Checks: backend **469**, dashboard **189**.
+    - The live check after the fixes passed every step, including reject-then-approve (200, 409) and ready_for_listing only after execution.
+  - **For Phase 7b:** use `products.ready_for_listing_at IS NOT NULL` (never `status == 'approved'`) as "may be listed".
   - **LangGraph gotchas:**
     - A node that calls `interrupt()` loses its return value, so create first and wait in a separate node.
     - `Command(resume=None)` crashes in 1.2.20, so always resume with `"continue"`.
     - Never run `PostgresSaver.setup()` inside a request (it waits for the request's own transaction).
     - A parameterized read leaves a snapshot (`backend_xmin`) until the transaction ends; a plain `SELECT 1` does not.
+
+### ▶ NEXT: Phase 7a, DropShop (our own shop)
+
+- **Owner decision (2026-11-25):** build our own e-commerce site instead of a paid WooCommerce store. It needs admin CRUD, a storefront, cart and orders with a pretend payment. DropGenius connects to it.
+- **Plan:** `docs/superpowers/plans/2026-11-25-phase-7a-dropshop.md`, 9 tasks.
+  - DropShop API: FastAPI, port 8020, DB `dropshop`, package `dropshop`, venv `shop/api/.venv`, installed with `-c backend/requirements-lock.txt`.
+  - DropShop web: Next.js, port 3100.
+  - Test-mode payment only: no card fields.
+  - Integration API keys `dsk_…`, scope read or read_write.
+- **Branch:** `phase-7a-dropshop`.
+- **Then:**
+  - **7b:** a DropGenius store adapter for DropShop. Read-only first; then listing drafts with a preview; then an approval-gated create as a **draft** in DropShop, only for products with `ready_for_listing_at`.
+  - **7c:** marketing drafts and content guardrails.
 
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 
@@ -184,6 +200,12 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
 - Plan it like a phase: writing-plans, then TDD for any behaviour change, then a visual check in the browser.
 
 ### Deferred minor items (known, accepted for now)
+
+- Phase 6:
+  - The first-ever startup's checkpoint setup can wait for another open DB session. A timeout is not used because it would leave an invalid index.
+  - The `gather_leads` RetryPolicy never fires, because the SearXNG connector handles its own errors.
+  - The approvals list shows only the first 50 pending (no paging).
+  - Decision audits record `request_id=None`.
 
 - Phase 0:
   - Readiness failures aren't logged server-side.
