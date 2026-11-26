@@ -59,6 +59,9 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T30 | AI or user input silently altering financial numbers | Calculations are pure Decimal code with fixed versions; no AI path touches money; inputs are validated (ranges, 2/4 decimals); percent → rate conversion is done on digits, never floats | 5 |
 | T31 | Stale or changed settings making old results misleading; unapproved status changes | Settings are append-only versions; every validation stores its inputs and results as a snapshot; overrides are admin-only with a reason, audited | 5 |
 | T32 | Approval bypass (a workflow, an operator, a crafted resume, or the AI moving a protected action on without an admin) | Approval is a LangGraph interrupt backed by an `approvals` row; only the admin-only decision endpoint changes it; the decision must quote the SHA-256 hash of the exact payload shown (else 409); `resume` refuses runs waiting for approval and the resume value is ignored; no AI node can reach the decision | 6 |
+| T34 | Overselling or price tampering in DropShop (a shopper edits prices, two buy the last unit) | Orders accept only product ids and quantities (extra fields 422); prices come from the database; stock is locked and decremented in one transaction; quantities 1–10 per product; tested with two real connections | 7a |
+| T35 | Order enumeration or someone else's order (guessed id) | Each order has its own random token (only its SHA-256 stored), kept in an httpOnly cookie; without it the order is 404 for viewing and paying; order creation limited to 10 a minute per address | 7a |
+| T36 | A stolen or over-powerful integration key | Keys are hashed, shown once, scoped (read or read_write), revocable, and can never delete; integration-created products are drafts; admin tokens and keys are not interchangeable | 7a |
 | T33 | Replay, double execution, or approving one thing and running another | Decisions lock the approval and its run (two admins at once: the second gets 409; a run that is over or a superseded approval: 409); the payload includes live settings, supplier verification, quote freshness and product status; only an executed approval sets `ready_for_listing_at`; Before executing, the payload is rebuilt from the database and re-hashed; a change marks the approval stale and stops; execution is claimed once with a conditional UPDATE; decisions are one-time (409 on a second); single active workflow per product under a row lock; who/what/when/reason audited | 6 |
 
 ## Already enforced in Phase 0
@@ -125,6 +128,10 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 ## Enforced in Phase 5
 
 - **T30, T31** as listed above. Tests: `backend/tests/unit/test_pricing.py` (hand-worked fixtures), `test_risk_rules.py`, `backend/tests/integration/test_validation_api.py`, `frontend/lib/percent.test.ts`, `frontend/components/validation/*.test.tsx`.
+
+## Enforced in Phase 7a
+
+- **T34, T35, T36** as listed above. Tests: `shop/api/tests/` (`test_store.py`, `test_concurrency.py`, `test_integration_api.py`, `test_admin_*.py`) and `shop/web` (`route.test.ts`, `proxy.test.ts`, `allowlist.test.ts`, component tests).
 
 ## Enforced in Phase 6
 

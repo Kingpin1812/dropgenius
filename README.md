@@ -722,7 +722,74 @@ after the restart, and approving it then works normally. If it stops while a wor
 the database was not running at that moment, workflow buttons answer "Workflows are unavailable … restart the
 backend". Start Docker, then restart the backend.
 
-## 12. Running the checks
+## 12. DropShop: your own shop (Phase 7a)
+
+### a) What it is
+
+**DropShop** is a small online shop that belongs to you. It is a separate app from DropGenius, with its own
+database (`dropshop`):
+
+- a **storefront** where shoppers browse products, use a cart, check out and pay;
+- an **admin area** where you add, edit and delete products, see orders, ship or cancel them, and create API keys;
+- an **API** that DropGenius will use (Phase 7b) to put approved products into the shop as drafts.
+
+**Payments are test mode only.** The "Pay (test mode)" button marks an order paid. There are no card or bank fields
+anywhere, and no money moves.
+
+### b) First-time setup (once)
+
+In the project folder, in PowerShell (Docker must be running):
+
+```powershell
+cd shop\api
+py -3.11 -m venv .venv
+..\..\backend\.venv\Scripts\python.exe -m pip --python "$PWD\.venv\Scripts\python.exe" install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -c ..\..\backend\requirements-lock.txt -e ".[dev]"
+.\.venv\Scripts\python.exe -m dropshop.cli create-db
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m dropshop.cli create-admin --email you@example.com
+cd ..\web
+$env:NODE_OPTIONS="--use-system-ca"; npm ci
+cd ..\..
+```
+
+The third line upgrades the new environment's pip with the backend's pip. A fresh pip cannot get past the antivirus
+HTTPS check on this laptop (section 4 of `memory.md`). `create-admin` asks for a password twice (at least 12
+characters). The shop uses the database password already in your `.env`; there is nothing new to configure.
+
+### c) Start and stop
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\start-dropshop.ps1
+powershell -ExecutionPolicy Bypass -File scripts\stop-dropshop.ps1
+```
+
+- **Shop:** http://127.0.0.1:3100
+- **Admin:** http://127.0.0.1:3100/admin
+- **API:** http://127.0.0.1:8020
+
+Logs are in `shop\logs\`.
+
+### d) Using it
+
+1. **Admin, Products, Add a product.** New products are **Draft** (hidden from shoppers). Choose **Published** to sell
+   them.
+2. **Shop.** Open a product, add it to the cart, check out, then press **Pay (test mode)** on the order page.
+3. **Admin, Orders.** Paid orders can be marked **shipped**. Pending or paid orders can be **cancelled**, and their
+   stock goes back.
+4. **Admin, API keys.** Create a key for DropGenius. **Read only** can look at products. **Read and write** can also
+   add and update them, but never delete. The key is shown **once**: copy it then.
+
+### e) Safety rules (each one is tested)
+
+- **Prices come only from the shop's database.** The cart holds product ids and quantities, never prices.
+- **Two shoppers can never buy the same last item.** Stock is locked and counted in one step.
+- **Each order can only be opened in the browser that placed it.** Every other browser gets "Not found".
+- **Products added through the API start as drafts.** Adding the same SKU twice returns the first product, never a
+  copy.
+- **The admin area only accepts requests from its own site,** and only the calls it needs.
+
+## 13. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -741,7 +808,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 13. Configuration
+## 14. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -778,21 +845,24 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 14. Project layout
+## 15. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
 backend/migrations/ database migrations (Alembic)
 backend/tests/      unit/ (no Docker needed) and integration/ (needs Docker)
 frontend/           the dashboard (Next.js): app/ (pages and server routes), components/, lib/
+shop/api/           DropShop API (FastAPI, package dropshop, its own database)
+shop/web/           DropShop website: storefront and /admin (Next.js)
 docs/               architecture, threat model, phase reports, plans
 scripts/check.ps1   run all quality checks
+scripts/start-dropshop.ps1, stop-dropshop.ps1   start or stop DropShop
 docker-compose.yml  local Postgres (pgvector) + Redis
 .env.example        configuration template (placeholders only)
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 15. Known limitations
+## 16. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
@@ -801,7 +871,10 @@ PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering r
   (CJdropshipping, Alibaba) is connected: offers come from you (form or CSV).
 - A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
   same-name companies apart (a different website or country always creates a new, unverified supplier).
-- Workflows can only mark a product **ready for listing**; nothing is published to a store yet (Phase 7).
+- Workflows can only mark a product **ready for listing**; DropGenius does not put products into DropShop yet (Phase 7b).
+- DropShop payments are test mode only. There are no real payments, no customer accounts, no emails, and no
+  automatic expiry of unpaid orders (an admin can cancel them).
+- DropShop's cart page prices at most the first 100 published products.
 - A workflow does not restart by itself after you add an offer: press **Continue**.
 - Research runs and workflows execute inside the server process. Use one server process (the default); several `--workers` would
   interrupt each other's runs.
