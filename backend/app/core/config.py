@@ -73,6 +73,11 @@ class Settings(BaseSettings):
     # Product research (Phase 3)
     searxng_base_url: str = "http://127.0.0.1:8080"
     youtube_api_key: SecretStr = SecretStr("")
+
+    # Store: DropShop, our own shop (Phase 7b). An empty key means "not connected".
+    dropshop_api_url: str = "http://127.0.0.1:8020"
+    dropshop_web_url: str = "http://127.0.0.1:3100"  # only for links in the dashboard
+    dropshop_api_key: SecretStr = SecretStr("")
     research_http_timeout_seconds: float = Field(10, ge=1, le=60)
     research_run_timeout_minutes: int = Field(30, ge=5, le=240)
     # Background research may wait longer for the model than an interactive request:
