@@ -64,17 +64,34 @@ The real backend (port 8010) was run with the built dashboard (port 3000):
 - **An approval id was lost** because LangGraph drops the return value of a step that pauses. Creating and waiting are now two steps.
 - **`Command(resume=None)` crashes in LangGraph 1.2.20** (reproduced on its own). Runs always resume with `"continue"`, and the value is ignored.
 
+## Final review (fresh reviewer, whole branch)
+
+Verdict before fixes: **not ready**: 2 critical, 6 important, 7 minor. The reviewer confirmed the hash binding, the execute-once claim, single-flight start, access control and the checkpoint fix as sound. **Fixed, each with a test that failed first:**
+
+- **Approval changed nothing you could see on the product (critical).** The calculation already set the status to "approved", so rejecting did nothing. Now only an executed approval sets **Ready for listing** (`ready_for_listing_at`, migration 0008); rejecting leaves it unset; a later calculation or override clears it.
+- **Two admins deciding at once both succeeded (critical, reproduced).** The approval and its run are now locked; the second gets "This approval was already decided".
+- **A decision in the moment between "approval requested" and "run waiting" left the run stuck.** The runner re-checks under the same lock and continues by itself.
+- **A crash or restart while working blocked the product forever.** Runs record the server's boot id; orphaned runs are failed with "Interrupted: the server restarted. Start the workflow again."
+- **A double Continue resumed twice.** Continue is now an atomic switch; the second gets 409.
+- **The stale check missed changed settings, a supplier downgrade, an aged quote, or an admin override.** These are now part of the approved version.
+- **A run that failed left its approval in the admin list, where approving it did nothing.** Ending a run closes its approvals; deciding on one that no longer belongs to a waiting run is refused.
+- **Minors fixed:** an executed approval is never marked stale; rejections record "Rejected by an admin"; the restart test no longer hangs on a fresh database; the workflow box keeps refreshing while it waits; the approvals list reloads after a refused decision.
+
+**Deferred minors** (listed in `memory.md`):
+- The first-ever startup can wait if another session holds an open transaction. A timeout would leave a half-built index, so it is documented instead.
+- The leads step's retry policy never fires, because the SearXNG connector already handles its own errors.
+
 ## Tests
 
 | Suite | Result |
 |---|---|
-| Backend (`pytest`, Docker running) | **453 passed**, including approvals 7, pipeline 11, workflow API 15, checkpoints 5 |
-| Dashboard (`vitest`) | **187 passed**. Lint, type check and build are clean |
+| Backend (`pytest`, Docker running) | **469 passed**, including approvals 7, pipeline 11, workflow API 31 (16 from the final review), checkpoints 5 |
+| Dashboard (`vitest`) | **189 passed**. Lint, type check and build are clean |
 
 ## Files
 
 - **Created:**
-  - Backend: `app/models/workflow.py`, `migrations/versions/0007_workflows_approvals.py`, `app/workflows/{__init__,approvals,pipeline,runner}.py`, `app/schemas/workflows.py`, `app/api/v1/workflows.py`.
+  - Backend: `app/models/workflow.py`, `migrations/versions/0007_workflows_approvals.py`, `0008_ready_for_listing.py`, `app/workflows/{__init__,approvals,pipeline,runner}.py`, `app/schemas/workflows.py`, `app/api/v1/workflows.py`.
   - Backend tests: `tests/integration/{test_approvals,test_pipeline,test_workflows_api,test_checkpoints}.py`.
   - Dashboard: `frontend/components/workflows/{WorkflowPanel,ApprovalsList,workflows.test}.tsx`, `frontend/app/(app)/approvals/page.tsx`.
 - **Edited:**
@@ -87,7 +104,7 @@ The real backend (port 8010) was run with the built dashboard (port 3000):
 ## How to use it
 
 README §11.
-1. **Once after pulling:** in `backend`, run `.\.venv\Scripts\python.exe -m alembic upgrade head` (migration 0007). The development database is already done.
+1. **Once after pulling:** in `backend`, run `.\.venv\Scripts\python.exe -m alembic upgrade head` (migrations 0007 and 0008). The development database is already done.
 2. Start Docker **before** the backend, so that the backend can prepare the workflow tables when it starts.
 3. On a product with a preferred offer, open **Workflow**, type a price, and press **Start workflow**.
 4. As an admin, open **Approvals**, check the figures, and press **Approve** or **Reject** with a reason.

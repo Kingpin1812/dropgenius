@@ -111,6 +111,60 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - 0 errors in the logs.
 - **Task 7 docs done:** README §11 "Workflows and approvals", architecture decisions 52–56, threat model T32/T33, safety.md, the phase report `docs/phase-reports/phase-6.md`, and the `memory.md` update.
 - **Now:** fresh code review of the whole Phase 6 branch, one fix pass, merge to `main`.
+  - First review attempt stopped early on a network error (no results). Restarted it.
+  - **Review result: NOT ready to merge.** The fix pass is in progress on `phase-6-workflows`. Findings:
+    - **C1:** approval changes nothing on the product. Validation already sets status "approved"; reject doesn't undo it; operator re-validation resets it.
+      - Fix: a separate `products.ready_for_listing_at` + `ready_approval_id`, written only by execute_approved and cleared by any new validation or override.
+    - **C2:** two admins deciding at once both succeed. Fix: lock the approval row (and the run row) in decide.
+    - **I3:** a decision while the run is still `running` gets stuck. Fix: the runner re-checks the approval under the run lock after the interrupt and resumes itself.
+    - **I4:** an orphaned `running` run (crash or restart) blocks the product forever. Fix: `executor_id` (boot id) like research runs; orphans become failed.
+    - **I5:** "Continue" is not single-flight. Fix: a conditional UPDATE waiting_input → running in the request.
+    - **I6:** stale check misses settings / supplier verification / quote age / product status. Fix: build the payload from live data.
+    - **I7:** a pending approval is left when the run fails, and approving it does nothing. Fix: mark it stale when the run ends; decide refuses unless it is the run's current approval.
+    - **I8:** missing tests for all of the above.
+    - **Minors to fix:**
+      - the restart test hangs on a fresh DB (set up checkpoints in a session fixture);
+      - `mark_stale` should be conditional;
+      - the reject outcome is not recorded;
+      - WorkflowPanel stops polling while waiting;
+      - ApprovalsList key/reload.
+    - **Minors to defer:** the startup setup can wait on other open sessions (no lock_timeout: it would leave an invalid index); the RetryPolicy never fires because SearXNG catches its own errors.
+  - **Fix pass done (`36320f8`):**
+    - every finding above has a test that failed first (16 new backend tests, 3 new dashboard tests);
+    - migration **0008** was applied to the dev DB;
+    - full check: backend **469**, dashboard **189**, all green;
+    - docs updated (README §11 safety rules, decision 54, T33, phase report "Final review").
+  - **2026-11-26:**
+    - The owner stopped the first post-fix live check part-way.
+    - On "resume": Docker was down after a restart, so I started it, then re-ran the live check in the background. It now also checks "reject then approve" and ready_for_listing.
+  - **Next:** live check passes → commit docs → `--no-ff` merge to main → Phase 6 ✅ in memory.md → branch `phase-7a-dropshop` + commit the 7a plan.
+- **Phase 7a plan written** (not committed yet; untracked on the phase-6 branch): `docs/superpowers/plans/2026-11-25-phase-7a-dropshop.md`, 9 tasks. Commit it on a new `phase-7a-dropshop` branch after the Phase 6 merge.
+- **OWNER DECISION (2026-11-25): build our own shop instead of a paid WooCommerce store.**
+  - The owner said: "create own ecommerce website … admin page … CRUD … DropGenius works", with "cart and order with pretend payment", and "just dive in".
+  - My calls (stated to the owner):
+    - **DropShop** is a separate app: a FastAPI API on port 8020 with its own DB `dropshop` (same Postgres container), plus a Next.js storefront and `/admin` on port 3100.
+    - Pretend payment is a "Pay (test mode)" button. No card fields ever.
+    - DropGenius connects via a store adapter and a DropShop API key. Products are created as **draft**, only after approval.
+  - **Split:**
+    - **7a** DropShop (admin CRUD, storefront, cart, checkout, orders);
+    - **7b** DropGenius ↔ DropShop adapter (read-only first → listing drafts + preview → approval-gated publish);
+    - **7c** marketing drafts + content guardrails (no external posting).
+  - The WooCommerce adapter stays possible later (same adapter interface).
+  - Order of work: finish the Phase 6 review and merge first.
+- **Phase 7 prep (while the review runs; no code yet).** PRD Phase 7:
+  - Steps: WooCommerce read-only first → listing drafts + preview → approved product writes → marketing drafts + content guardrails → publishing adapters only after permission/approval tests.
+  - Exit criterion: "Approved listings can be created; marketing drafts can be reviewed; publishing remains approval-gated."
+- **WooCommerce REST API facts (official docs, checked 2026-11-25):**
+  - Base path and version: `/wp-json/wc/v3`.
+  - Auth over HTTPS: Basic auth, with the consumer key as username and the consumer secret as password. Plain HTTP needs OAuth 1.0a, so require HTTPS.
+  - Creating keys: WooCommerce → Settings → Advanced → REST API → Add key. Permission is Read, Write or Read/Write, and the key acts as the chosen WordPress user.
+  - Products:
+    - `GET /products` (`per_page`, `page`; totals in the `X-WP-Total` and `X-WP-TotalPages` headers), `GET /products/{id}`, `POST /products`, `PUT /products/{id}`.
+    - `status` is one of draft/pending/private/publish, and **create defaults to publish**, so always send `draft`.
+    - Prices come back as strings with 2 decimals.
+  - Errors are `{code, message, data:{status}}` with 400/401/404/500.
+  - The docs mention **no idempotency key** and **no rate limits**, so DropGenius must prevent duplicates itself (SKU + stored external ID + approval execute-once).
+  - Health check: `GET /wp-json/wc/v3` (no auth, reachability only), plus `GET /products?per_page=1` to check the key works.
 
 ## 7. How to resume
 

@@ -703,12 +703,22 @@ see the list but not decide.
   approve again"** and does nothing.
 - **Once only.** An approved action runs once, even if two things try to run it at the same time. Deciding twice is
   refused.
-- **No shortcuts.** "Continue" cannot skip an approval; only an admin decision moves it on.
+- **No shortcuts.** "Continue" cannot skip an approval; only an admin decision moves it on. A double click on
+  Continue resumes once.
+- **One decision.** If two admins decide at the same moment, the first one counts; the second is told it was
+  already decided.
+- **"Ready for listing" means approved.** The product page says **Ready for listing** only after an admin approved
+  and the action ran. Rejecting leaves it not ready. Any later **Calculate** or **Override decision** removes it
+  again: the approved numbers no longer apply, so start the workflow again.
+- **Live re-check.** The version covers the current pricing settings, the supplier's verification, whether the
+  quote is still current (not expired, at most 30 days old), and the product's status. A change to any of these
+  after approval stops the action.
 
 ### e) Restarts
 
 Workflows are saved in PostgreSQL after every step. If the backend stops while a workflow waits, it is still waiting
-after the restart, and approving it then works normally. The backend prepares the workflow tables when it starts; if
+after the restart, and approving it then works normally. If it stops while a workflow is **working**, that run shows
+"Interrupted: the server restarted. Start the workflow again." and no longer blocks the product. The backend prepares the workflow tables when it starts; if
 the database was not running at that moment, workflow buttons answer "Workflows are unavailable … restart the
 backend". Start Docker, then restart the backend.
 
