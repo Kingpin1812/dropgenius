@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     ai,
     auth,
+    listings,
     offers,
     products,
     research,
@@ -24,5 +25,6 @@ api_v1.include_router(offers.router)
 api_v1.include_router(validation.router)
 api_v1.include_router(workflows.router)
 api_v1.include_router(store.router)
+api_v1.include_router(listings.router)
 api_v1.include_router(ai.router)
 api_v1.include_router(research.router)
