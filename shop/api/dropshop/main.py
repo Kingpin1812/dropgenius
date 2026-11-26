@@ -1,0 +1,39 @@
+"""DropShop API application factory."""
+
+from typing import Any
+
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from dropshop.config import Settings, get_settings
+from dropshop.db import make_engine, make_session_factory
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    app = FastAPI(title="DropShop API", version="0.1.0")
+    app.state.settings = settings
+    app.state.engine = make_engine(settings.database_url)
+    app.state.session_factory = make_session_factory(app.state.engine)
+
+    @app.get("/health")
+    def health() -> dict[str, str]:
+        """The process is up (no dependencies checked)."""
+        return {"status": "ok"}
+
+    @app.get("/ready", response_model=None)
+    def ready() -> Any:
+        """The database answers."""
+        try:
+            with app.state.engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            return JSONResponse(
+                status_code=503,
+                content={"status": "not_ready", "checks": {"postgres": "unavailable"}},
+            )
+        return {"status": "ready", "checks": {"postgres": "ok"}}
+
+    return app
