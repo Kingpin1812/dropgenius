@@ -7,8 +7,10 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from dropshop.api import admin_auth
 from dropshop.config import Settings, get_settings
 from dropshop.db import make_engine, make_session_factory
+from dropshop.services.auth import LoginLimiter
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -17,6 +19,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = make_engine(settings.database_url)
     app.state.session_factory = make_session_factory(app.state.engine)
+    app.state.login_limiter = LoginLimiter()
+    app.include_router(admin_auth.router)
 
     @app.get("/health")
     def health() -> dict[str, str]:
