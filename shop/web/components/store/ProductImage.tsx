@@ -1,0 +1,21 @@
+/* eslint-disable @next/next/no-img-element -- product images are external links set by the
+   shop admin; next/image would need every host allow-listed in advance. */
+
+export function ProductImage({ src, alt }: { src: string | null; alt: string }) {
+  if (!src) {
+    return (
+      <div className="flex aspect-square w-full items-center justify-center rounded-md bg-stone-100 text-sm text-stone-500">
+        No image
+      </div>
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      className="aspect-square w-full rounded-md bg-stone-100 object-cover"
+    />
+  );
+}

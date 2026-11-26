@@ -1,0 +1,54 @@
+import Link from "next/link";
+
+import { formatPrice } from "@/lib/money";
+import { STATUS_LABEL } from "@/lib/orderStatus";
+import { loadAdmin } from "@/lib/server/adminData";
+import type { Order } from "@/lib/types";
+import { CARD } from "@/lib/ui";
+
+export const metadata = { title: "Orders · DropShop admin" };
+
+const FILTERS = ["all", "pending", "paid", "shipped", "cancelled"] as const;
+
+export default async function AdminOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  const { status } = await searchParams;
+  const filter = FILTERS.includes(status as (typeof FILTERS)[number]) && status !== "all" ? status : undefined;
+  const loaded = await loadAdmin<Order[]>(`orders?limit=200${filter ? `&status=${filter}` : ""}`);
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold tracking-tight">Orders</h1>
+      <nav aria-label="Filter by status" className="flex flex-wrap gap-3 text-sm">
+        {FILTERS.map((f) => (
+          <Link
+            key={f}
+            href={f === "all" ? "/admin/orders" : `/admin/orders?status=${f}`}
+            aria-current={(filter ?? "all") === f ? "page" : undefined}
+            className="rounded-md border border-stone-300 px-3 py-1 aria-[current=page]:bg-stone-900 aria-[current=page]:text-white"
+          >
+            {f === "all" ? "All" : STATUS_LABEL[f]}
+          </Link>
+        ))}
+      </nav>
+      {!loaded.ok && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{loaded.message}</p>}
+      {loaded.ok && loaded.data.length === 0 && <p className={CARD}>No orders here.</p>}
+      {loaded.ok && loaded.data.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {loaded.data.map((o) => (
+            <li key={o.id}>
+              <Link href={`/admin/orders/${o.id}`} className={`${CARD} flex flex-wrap justify-between gap-3 hover:border-stone-400`}>
+                <span className="font-medium [overflow-wrap:anywhere]">{o.customer_name}</span>
+                <span>{formatPrice(o.total, o.currency)}</span>
+                <span className="text-stone-600">{STATUS_LABEL[o.status]}</span>
+                <span className="text-stone-500">{new Date(o.created_at).toLocaleString("en-IN")}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

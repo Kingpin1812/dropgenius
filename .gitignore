@@ -17,6 +17,7 @@ __pycache__/
 node_modules/
 .next/
 frontend/next-env.d.ts
+shop/web/next-env.d.ts
 *.tsbuildinfo
 coverage/
 
@@ -37,3 +38,7 @@ infra/certs/
 # ...but keep SQL that belongs to the project (e.g. database init scripts)
 !infra/**/*.sql
 !backend/migrations/**/*.sql
+
+# DropShop run files (scripts/start-dropshop.ps1)
+shop/logs/
+shop/.dropshop-pids

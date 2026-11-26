@@ -89,6 +89,12 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - Never turn on `LANGSMITH_TRACING`.
   - Test scripts make random passwords and never print them.
 
+## 5b. OWNER INSTRUCTION (2026-11-26)
+
+- The owner said: **"complete all pending phase … in memory2.md file do in one shot"**. Work through every remaining phase continuously (7a → 7b → 7c → 8 → 9 → 10 → 11, then the Apple-style UI) without stopping to ask between tasks, and **log progress in this file** after each task/phase.
+- Still stop for: destructive or irreversible actions, security-sensitive actions, anything that costs money, and keys or accounts the owner must create (list them at the end of each phase).
+- Process per phase: plan (writing-plans) → inline TDD on a phase branch → fresh final review → one fix pass → `--no-ff` merge to main → memory.md + memory2.md update.
+
 ## 6. Resume log
 
 - **Resumed (2026-11-25), owner said "resume the task":** the staged files were still there. Docker was not running (after a reboot), so Docker Desktop was started. Working on Phase 6 Tasks 5–6.
@@ -165,6 +171,69 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - Errors are `{code, message, data:{status}}` with 400/401/404/500.
   - The docs mention **no idempotency key** and **no rate limits**, so DropGenius must prevent duplicates itself (SKU + stored external ID + approval execute-once).
   - Health check: `GET /wp-json/wc/v3` (no auth, reachability only), plus `GET /products?per_page=1` to check the key works.
+
+## 6b. Phase 7a progress (branch `phase-7a-dropshop`; ledger `.superpowers/sdd/2026-11-25-phase-7a-dropshop/progress.md`)
+
+- **Task 1 done (`1a6f847`):** `shop/api` skeleton:
+  - settings come from the POSTGRES_* keys in `.env`; `/health` and `/ready` (5 s connect timeout);
+  - `create-db` CLI; the dev DB `dropshop` is created; test DB `dropshop_test`;
+  - Alembic; shop API gates added to `scripts/check.ps1`.
+- **Env trap solved:** a new venv's pip (23.1) fails on AVG HTTPS. Fix: `backend\.venv\Scripts\python.exe -m pip --python "<ABSOLUTE path>\shop\api\.venv\Scripts\python.exe" install --upgrade pip`, then install with `-c ..\..\backend\requirements-lock.txt -e ".[dev]"`.
+- **Task 2 done (`156878b`):** admin accounts + login.
+  - Migration 0001 is applied to the dev `dropshop` DB.
+  - `/api/v1/admin/login`, `/logout` and `/me`; rate limit 10 per 15 min; `create-admin` CLI. 13 tests.
+- **Task 3 done (`41e754e`):** products + admin CRUD.
+  - Migration 0002 is applied to the dev DB. Duplicate SKU returns 409 with the existing id.
+  - Search escapes wildcards. 28 tests.
+- **Task 4 done (`9b345c0`):** API keys + integration API.
+  - Keys `dsk_…`, only the hash is stored, shown once, scope read / read_write, revoke. Migration 0003 is applied to the dev DB.
+  - `/api/v1/integration/{me,products}`: no delete; a duplicate SKU returns 409 with the existing id. 39 tests.
+- **Task 5 done (`ff2cd7b`):** storefront + orders + test-mode payment.
+  - Migration 0004 is applied to the dev DB.
+  - Stock is locked and decremented; prices come only from the DB.
+  - A token per order (404 without it); "Pay (test mode)"; 10 orders a minute per address.
+  - 56 tests, including the two-shoppers-last-unit race.
+- **Task 6 done (`db52c93`):** admin orders.
+  - List and filter; ship (paid only); cancel (pending or paid, restock).
+  - Deleting a product keeps order history. 63 tests. **The DropShop API is complete.**
+- **Task 7 done (`85ec6aa`):** shop website `shop/web` (port 3100).
+  - Product grid and page, cart (`useCart` on localStorage), checkout.
+  - The order page reads the httpOnly `ds_order_<id>` cookie; "Pay (test mode)". 21 tests.
+  - Deps copied from `frontend/` (package.json + lock), installed with `npm ci`.
+- **Task 8 done:** shop admin area.
+  - `/admin/login`; `/admin/products` (add, edit, delete); `/admin/orders` (ship, cancel); `/admin/api-keys` (create, shown once; revoke).
+  - Allow-listed `/api/admin/*` proxy. Shop web tests: 54.
+- **Task 9 in progress:**
+  - Done: `scripts/start-dropshop.ps1` and `stop-dropshop.ps1`; README §12 "DropShop" (later sections renumbered to 16); decisions 57–60; T34–T36.
+  - Live check: `scratchpad/run-dropshop.ps1`.
+  - **Found by the first live run:**
+    - (1) the venv's `python.exe` and `node` start the real server as a CHILD process, so stopping the recorded id left the server running. `stop-dropshop.ps1` now uses `taskkill /PID <id> /T /F`.
+    - (2) running the start script through a pipeline hangs, because the servers inherit and hold the pipe. The check now runs it via `Start-Process` + `WaitForExit`.
+- **Task 9 done (all 9 tasks of 7a complete):**
+  - The live check passed every step:
+    - admin login and pages; product → storefront;
+    - order and pay (test mode); another browser gets 404; stock 3 → 1; "Only 1 left" 409;
+    - ship and cancel with restock;
+    - read key 403 on write; read-write key creates a draft; duplicate SKU gives the same id; revoked key 401; cross-site 403;
+    - 0 servers left, 0 errors.
+  - Full `check.ps1`: backend 469, shop API 63, dashboard 189, shop web 54, **all green**.
+  - Also fixed: `check.ps1` had `shop\api` turned into a bell character (Python `\a`), and an older `memory.md` line had the same damage.
+  - **Lesson:** never write Windows paths inside Python string literals in helper scripts. Use `chr(92)` or forward slashes.
+- **Now:** fresh final review of `main..phase-7a-dropshop` is running (background). Then one fix pass and a `--no-ff` merge.
+- **Phase 7b Task 1 staged** (not in the repo yet), in `scratchpad/t7b1/`:
+  - `tests/unit/test_store_adapter.py` (13 tests, MockTransport);
+  - `app/stores/{base,dropshop,fake}.py`.
+  - On the 7b branch: copy the tests in, see them fail, then copy the code.
+- **Phase 7b Task 2 staged** in `scratchpad/t7b2/`:
+  - `tests/integration/test_listings_api.py` (about 17 tests);
+  - migration `0009_listings.py`; `app/models/listing.py`; `app/schemas/listings.py`; `app/services/listings.py`; `app/api/v1/listings.py`.
+  - Wiring still needed on the branch: export `Listing` from `app/models/__init__.py`, include the router in `app/api/v1/__init__.py`, and the settings from Task 1 (`dropshop_web_url`).
+- **Phase 7b plan written** (untracked, to commit on branch `phase-7b-store-listings`): `docs/superpowers/plans/2026-11-26-phase-7b-store-listings.md`, 5 tasks:
+  1. store adapter + settings `DROPSHOP_API_URL/WEB_URL/API_KEY` + `/store/status`;
+  2. `listings` table (0009) + draft API;
+  3. `publish_listing` workflow kind (Phase 6 approval gate; dry run unless `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`; idempotent by SKU; only for `ready_for_listing_at` products);
+  4. dashboard listing panel + preview;
+  5. docs + live check.
 
 ## 7. How to resume
 
