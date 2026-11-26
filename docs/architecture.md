@@ -222,6 +222,7 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 58. **Test-mode payment, no payment data.** "Pay (test mode)" only changes the order status. No card, bank or wallet fields exist in the API, the database or the UI (a test asserts this).
 59. **Prices and stock only from the database.** Orders carry product ids and quantities. Placing one locks the products in id order (no deadlocks), checks stock, decrements it and snapshots SKU, name and price in one transaction. Cancelling restocks products that still exist; deleted products leave past orders intact (`ON DELETE SET NULL`).
 60. **Three separate credentials.** Admin sessions (argon2 password, hashed token, 12 h, revocable), one token per order (hashed; 404 without it), and scoped integration keys (`dsk_…`, hashed, shown once, read or read_write, revocable, never delete). Admin tokens and API keys are not interchangeable. The website keeps tokens in httpOnly SameSite=Strict cookies and forwards only allow-listed calls with a same-site Origin.
+61. **Edits never lose newer data; unpaid orders do not hold stock.** Products carry a `version` (SQLAlchemy `version_id_col`, migration 0005) that every change, including an order taking stock, increases; a save must quote the version it loaded or gets 409. Pending orders expire after 30 minutes (swept in its own short transaction before each new order and on the admin list), giving their stock back.
 
 ## What Phase 6 added
 

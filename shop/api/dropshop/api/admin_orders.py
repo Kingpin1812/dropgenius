@@ -30,6 +30,8 @@ def list_orders(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=100_000)] = 0,
 ) -> list[OrderOut]:
+    orders.expire_pending(db)  # show expired unpaid orders as cancelled
+    db.commit()
     rows = orders.list_orders(db, status=status_filter, limit=limit, offset=offset)
     return [OrderOut.model_validate(o) for o in rows]
 

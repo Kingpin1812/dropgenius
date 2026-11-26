@@ -15,7 +15,10 @@ export async function POST(request: NextRequest) {
   if (body.length > MAX_BODY) {
     return NextResponse.json({ detail: "Request too large" }, { status: 413 });
   }
-  const result = await callShop("store/orders", { method: "POST", body });
+  // Every shopper reaches the API from this server: pass on who they are, so the order
+  // limit applies per shopper (uvicorn trusts X-Forwarded-For from 127.0.0.1).
+  const forwardedFor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim().slice(0, 64);
+  const result = await callShop("store/orders", { method: "POST", body, forwardedFor });
   if (result.status === 0) {
     return NextResponse.json({ detail: UNREACHABLE }, { status: 503 });
   }

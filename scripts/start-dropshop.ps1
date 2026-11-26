@@ -46,7 +46,10 @@ $env:DROPSHOP_API_URL = "http://127.0.0.1:8020"; $env:NEXT_TELEMETRY_DISABLED = 
 $webProc = Start-Process -FilePath "node" -WorkingDirectory $web -PassThru -WindowStyle Hidden `
     -ArgumentList "node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3100" `
     -RedirectStandardOutput (Join-Path $logs "web.out.log") -RedirectStandardError (Join-Path $logs "web.err.log")
-"$($apiProc.Id) $($webProc.Id)" | Set-Content -Encoding ascii $pidFile
+# Each line: process id and its start time. The stop script stops a process only if both
+# still match, so a leftover file (after a reboot) can never stop an unrelated program.
+@($apiProc, $webProc) | ForEach-Object { "$($_.Id) $($_.StartTime.ToUniversalTime().Ticks)" } |
+    Set-Content -Encoding ascii $pidFile
 
 $deadline = (Get-Date).AddSeconds(60)
 $up = $false

@@ -30,7 +30,9 @@ def test_crud_round_trip(client: TestClient, headers: dict[str, str]) -> None:
     pid = product["id"]
     assert client.get(f"{URL}/{pid}", headers=headers).json()["name"] == "Neck fan"
     updated = client.put(
-        f"{URL}/{pid}", headers=headers, json={**FAN, "price": "899.50", "status": "published"}
+        f"{URL}/{pid}",
+        headers=headers,
+        json={**FAN, "price": "899.50", "status": "published", "version": product["version"]},
     )
     assert updated.status_code == 200, updated.text
     assert (updated.json()["price"], updated.json()["status"]) == ("899.50", "published")
@@ -52,7 +54,9 @@ def test_duplicate_sku_409_with_existing_id(client: TestClient, headers: dict[st
         }
     }
     other = create(client, headers, sku="FAN-002").json()
-    clash = client.put(f"{URL}/{other['id']}", headers=headers, json=FAN)  # rename onto FAN-001
+    clash = client.put(
+        f"{URL}/{other['id']}", headers=headers, json={**FAN, "version": other["version"]}
+    )  # onto FAN-001
     assert clash.status_code == 409
     assert clash.json()["detail"]["product_id"] == first["id"]
 

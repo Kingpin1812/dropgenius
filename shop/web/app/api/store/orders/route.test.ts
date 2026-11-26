@@ -46,6 +46,15 @@ describe("POST /api/store/orders", () => {
     expect(cookie.toLowerCase()).toContain("samesite=strict");
   });
 
+  it("forwards the shopper's address, so the shop limits each shopper, not everyone", async () => {
+    const fetchMock = stubShop(201, { order: { id: OID }, token: "t" });
+    const req = request(`${SITE}/api/store/orders`);
+    req.headers.set("x-forwarded-for", "203.0.113.7");
+    await POST(req);
+    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect((init.headers as Record<string, string>)["X-Forwarded-For"]).toBe("203.0.113.7");
+  });
+
   it("passes the shop's message through on 409", async () => {
     const detail = { code: "out_of_stock", message: "Only 1 left of Neck fan" };
     stubShop(409, { detail });

@@ -68,6 +68,27 @@ describe("ProductForm", () => {
     });
   });
 
+  it("an edit sends the version it was loaded with, and explains a refused stale save", async () => {
+    const fetchMock = stub(() =>
+      Response.json(
+        { detail: "This product changed since you opened it. Reload and try again." },
+        { status: 409 },
+      ),
+    );
+    const product = {
+      id: PID, sku: "FAN-001", name: "Neck fan", description: "", price: "999.00", currency: "INR",
+      stock: 5, status: "published" as const, image_url: null, source: "admin" as const,
+      version: 4, created_at: "2026-11-26T10:00:00Z", updated_at: "2026-11-26T10:00:00Z",
+    };
+    const user = userEvent.setup();
+    render(<ProductForm product={product} />);
+    await user.click(screen.getByRole("button", { name: "Save product" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("changed since you opened it");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`/api/admin/products/${PID}`);
+    expect(JSON.parse(String(init.body)).version).toBe(4);
+  });
+
   it("a duplicate SKU links to the existing product", async () => {
     stub(() =>
       Response.json(

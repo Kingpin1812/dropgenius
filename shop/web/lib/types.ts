@@ -38,6 +38,8 @@ export type AdminProduct = StoreProduct & {
   sku: string;
   status: "draft" | "published";
   source: "admin" | "integration";
+  /** Sent back with an edit: a save made from an older copy is refused. */
+  version: number;
   created_at: string;
   updated_at: string;
 };

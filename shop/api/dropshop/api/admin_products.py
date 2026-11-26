@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 
 from dropshop.deps import CurrentAdmin, DbSession
 from dropshop.models import Product
-from dropshop.schemas import ProductIn, ProductOut
+from dropshop.schemas import ProductIn, ProductOut, ProductUpdate
 from dropshop.services import products
 
 router = APIRouter(prefix="/api/v1/admin/products", tags=["admin"])
@@ -30,6 +30,13 @@ def duplicate(exc: products.DuplicateSku) -> HTTPException:
             "message": "A product with this SKU already exists",
             "product_id": str(exc.existing_id),
         },
+    )
+
+
+def stale() -> HTTPException:
+    return HTTPException(
+        status.HTTP_409_CONFLICT,
+        "This product changed since you opened it. Reload and try again.",
     )
 
 
@@ -76,11 +83,13 @@ def get_product(
 
 @router.put("/{product_id}")
 def update_product(
-    product_id: uuid.UUID, body: ProductIn, request: Request, admin: CurrentAdmin, db: DbSession
+    product_id: uuid.UUID, body: ProductUpdate, request: Request, admin: CurrentAdmin, db: DbSession
 ) -> ProductOut:
     product = found(db, product_id)
     try:
-        products.update_product(db, product, body)
+        products.update_product(db, product, body, expected_version=body.version)
+    except products.StaleProduct:
+        raise stale() from None
     except products.DuplicateSku as exc:
         raise duplicate(exc) from None
     db.commit()

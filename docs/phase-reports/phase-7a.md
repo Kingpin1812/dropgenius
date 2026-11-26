@@ -45,18 +45,48 @@ Both apps were started with `scripts/start-dropshop.ps1`, driven like an admin a
 - **The stop script left the real servers running.** The venv's `python.exe` and `node` start the real server as a child process. It now stops the whole process tree.
 - **Environment:** a new virtual environment's pip (23.1) could not get past the antivirus HTTPS check. It is upgraded with the backend's pip first; TLS checking stays on.
 
+## Final review (fresh reviewer, whole branch)
+
+Verdict before fixes: **ready after fixes**: 0 critical, 6 important, 12 minor. The reviewer confirmed these were sound:
+- locked stock, including two cancels at once restocking only once;
+- order tokens;
+- order history after a product delete;
+- the cookie and proxy layer;
+- migrations matching the models.
+
+**Fixed, each with a test that failed first:**
+- **A read-and-write key could publish products, or change any product's price or stock.** Integration input now has no status (always draft), and a key may change only drafts it added.
+- **Saving a product from an older copy put sold stock back.** Products now carry a version; a stale save is refused with "This product changed since you opened it. Reload and try again."
+- **The duplicate-SKU race guard never ran**, so a truly simultaneous retry got a 500. The insert now happens inside the savepoint. Tested with two real database connections.
+- **The order limit applied to the whole shop**, because every shopper arrives through the website. The website now forwards the shopper's address. Next.js fills it in from the connection.
+- **Unpaid orders held stock forever.** They now expire after 30 minutes, and paying an expired order says so.
+- **The stop script could stop unrelated programs** if a leftover process-id file matched reused ids. It now checks each process's start time too.
+- **API validation errors echoed the input**, for example a too-long password. They no longer do.
+
+**Deferred minors** (in the ledger and `memory.md`):
+- a very large price gives a 500 on the order total;
+- checkout validation messages are generic;
+- the cart quantity select is wrong when stock is lower than the cart;
+- no paging (cart 100, storefront 48, admin 200 products);
+- error alerts appear behind open dialogs;
+- some double-click guards use state instead of refs;
+- the store body-size check counts characters, not bytes; login has no body limit;
+- one cookie per order (an issue only after about 180 orders in one browser);
+- the login limiter is per email only;
+- `order_items` has no timestamps.
+
 ## Tests
 
 | Suite | Result |
 |---|---|
-| DropShop API (`pytest`, Docker running) | **63 passed** (config, health, admin auth, products, integration, store, a two-shopper race on the last unit, admin orders) |
-| DropShop website (`vitest`) | **54 passed**. Lint, type check and build are clean |
+| DropShop API (`pytest`, Docker running) | **74 passed** (config, health, admin auth, products, integration, store, a two-shopper race on the last unit, admin orders) |
+| DropShop website (`vitest`) | **56 passed**. Lint, type check and build are clean |
 | DropGenius (unchanged) | backend and dashboard still green in `scripts/check.ps1` |
 
 ## Files
 
 - **Created:**
-  - `shop/api/`: `pyproject.toml`, `alembic.ini`, migrations 0001–0004, the `dropshop/` package (config, db, security, models, schemas, deps, services, api) and `tests/`.
+  - `shop/api/`: `pyproject.toml`, `alembic.ini`, migrations 0001–0005, the `dropshop/` package (config, db, security, models, schemas, deps, services, api) and `tests/`.
   - `shop/web/`: the Next.js app (pages, server routes, components, lib, tests). Its `package.json` and lock file were copied from `frontend/`.
   - `scripts/start-dropshop.ps1`, `scripts/stop-dropshop.ps1`, `docs/phase-reports/phase-7a.md`.
 - **Edited:**
@@ -76,7 +106,7 @@ For **Phase 7b**, create a DropShop API key in **Admin → API keys** ("Read and
 
 ## Known limitations
 
-- Payments are test mode only. There are no customer accounts, no emails, and no automatic expiry of unpaid orders (an admin can cancel them).
+- Payments are test mode only. There are no customer accounts and no emails. Unpaid orders expire after 30 minutes.
 - The cart page prices at most the first 100 published products.
 - Product images are links, not uploads.
 - One shop currency (INR by default).

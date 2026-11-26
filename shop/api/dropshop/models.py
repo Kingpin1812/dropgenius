@@ -84,6 +84,12 @@ class Product(TimestampMixin, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
+    # Bumped by SQLAlchemy on every change (edits and every stock change from an order), so
+    # a save made from an older copy can be refused instead of overwriting newer stock.
+    version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default=text("1")
+    )
+    __mapper_args__ = {"version_id_col": version}
 
 
 class ApiKey(TimestampMixin, Base):

@@ -2,7 +2,7 @@
 Callers commit."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -110,6 +110,9 @@ def pay(db: Session, order: Order) -> Order:
         return order
     if order.status != "pending":
         raise InvalidTransition
+    if is_expired(order):
+        cancel(db, order)
+        raise Expired
     order.status, order.paid_at = "paid", datetime.now(UTC)
     db.flush()
     return order
@@ -150,3 +153,32 @@ def list_orders(db: Session, *, status: str | None, limit: int, offset: int) -> 
     if status:
         query = query.where(Order.status == status)
     return list(db.scalars(query.limit(limit).offset(offset)))
+
+
+PENDING_MINUTES = 30  # an unpaid order keeps its stock this long
+
+
+class Expired(Exception):
+    """The order waited too long for payment; it was cancelled and its stock returned."""
+
+
+def _cutoff(now: datetime | None) -> datetime:
+    return (now or datetime.now(UTC)) - timedelta(minutes=PENDING_MINUTES)
+
+
+def expire_pending(db: Session, *, now: datetime | None = None) -> int:
+    """Cancel unpaid orders older than PENDING_MINUTES and give their stock back. Rows
+    another transaction is already handling are skipped (never waited on)."""
+    stale = db.scalars(
+        select(Order)
+        .where(Order.status == "pending", Order.created_at < _cutoff(now))
+        .order_by(Order.id)
+        .with_for_update(skip_locked=True)
+    ).all()
+    for order in stale:
+        cancel(db, order)
+    return len(stale)
+
+
+def is_expired(order: Order, *, now: datetime | None = None) -> bool:
+    return order.status == "pending" and order.created_at < _cutoff(now)

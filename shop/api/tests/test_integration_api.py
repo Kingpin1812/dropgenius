@@ -77,7 +77,9 @@ def test_integration_create_defaults_to_draft_and_marks_source(
     product = client.post(PRODUCTS, headers=key, json=FAN).json()
     assert (product["status"], product["source"]) == ("draft", "integration")
     updated = client.put(
-        f"{PRODUCTS}/{product['id']}", headers=key, json={**FAN, "price": "899.00"}
+        f"{PRODUCTS}/{product['id']}",
+        headers=key,
+        json={**FAN, "price": "899.00", "version": product["version"]},
     ).json()
     assert updated["price"] == "899.00"
 

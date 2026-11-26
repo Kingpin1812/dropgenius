@@ -58,7 +58,7 @@ export function ProductForm({ product }: { product?: AdminProduct }) {
     };
     try {
       const saved = product
-        ? await adminCall<AdminProduct>("PUT", `products/${product.id}`, body)
+        ? await adminCall<AdminProduct>("PUT", `products/${product.id}`, { ...body, version: product.version })
         : await adminCall<AdminProduct>("POST", "products", body);
       if (product) router.refresh();
       else router.push(`/admin/products/${saved.id}`);

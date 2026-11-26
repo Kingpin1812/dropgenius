@@ -61,6 +61,10 @@ def place_order(body: OrderIn, request: Request, db: DbSession) -> PlacedOrderOu
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS, "Too many orders. Try again in a minute."
         )
+    # Release stock held by expired unpaid orders first, in its own short transaction (so
+    # two shoppers never hold each other's locks).
+    orders.expire_pending(db)
+    db.commit()
     try:
         order, token = orders.place_order(db, body, currency=request.app.state.settings.currency)
     except orders.OutOfStock as exc:
@@ -94,6 +98,11 @@ def pay_order(order_id: uuid.UUID, db: DbSession, token: OrderToken = None) -> O
     order = owned(db, order_id, token)
     try:
         orders.pay(db, order)
+    except orders.Expired:
+        db.commit()  # keep the cancellation and the returned stock
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "This order expired. Please order again."
+        ) from None
     except orders.InvalidTransition:
         raise HTTPException(status.HTTP_409_CONFLICT, "This order can no longer be paid") from None
     db.commit()

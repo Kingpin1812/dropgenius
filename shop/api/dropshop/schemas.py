@@ -54,10 +54,36 @@ class ProductIn(BaseModel):
     image_url: ImageUrl = None
 
 
+class ProductUpdate(ProductIn):
+    """A full edit. `version` is the product's version when it was loaded: if the product
+    changed since (an order took stock), the save is refused instead of overwriting it."""
+
+    version: Annotated[int, Field(ge=1)]
+
+
+class IntegrationProductIn(BaseModel):
+    """What another app (DropGenius) may send: no status. Its products are always drafts;
+    only an admin publishes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sku: Sku
+    name: Name
+    description: Annotated[str, Field(max_length=5000)] = ""
+    price: Price
+    stock: Annotated[int, Field(ge=0, le=1_000_000)]
+    image_url: ImageUrl = None
+
+
+class IntegrationProductUpdate(IntegrationProductIn):
+    version: Annotated[int, Field(ge=1)]
+
+
 class ProductOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    version: int
     sku: str
     name: str
     description: str

@@ -785,8 +785,11 @@ Logs are in `shop\logs\`.
 - **Prices come only from the shop's database.** The cart holds product ids and quantities, never prices.
 - **Two shoppers can never buy the same last item.** Stock is locked and counted in one step.
 - **Each order can only be opened in the browser that placed it.** Every other browser gets "Not found".
-- **Products added through the API start as drafts.** Adding the same SKU twice returns the first product, never a
-  copy.
+- **Products added through the API are always drafts.** Only you publish them. An API key can change only its own
+  drafts, never your products or prices. Adding the same SKU twice returns the first product, never a copy.
+- **Unpaid orders expire after 30 minutes** and give their stock back.
+- **Saving a product never overwrites newer stock.** If an order changed it while you were editing, you are asked
+  to reload first.
 - **The admin area only accepts requests from its own site,** and only the calls it needs.
 
 ## 13. Running the checks
@@ -872,8 +875,8 @@ PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering r
 - A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
   same-name companies apart (a different website or country always creates a new, unverified supplier).
 - Workflows can only mark a product **ready for listing**; DropGenius does not put products into DropShop yet (Phase 7b).
-- DropShop payments are test mode only. There are no real payments, no customer accounts, no emails, and no
-  automatic expiry of unpaid orders (an admin can cancel them).
+- DropShop payments are test mode only. There are no real payments, no customer accounts and no emails. Unpaid
+  orders expire after 30 minutes.
 - DropShop's cart page prices at most the first 100 published products.
 - A workflow does not restart by itself after you add an offer: press **Continue**.
 - Research runs and workflows execute inside the server process. Use one server process (the default); several `--workers` would

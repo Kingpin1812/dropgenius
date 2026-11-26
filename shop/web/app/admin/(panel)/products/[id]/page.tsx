@@ -23,7 +23,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
         <>
           <h1 className="text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">{loaded.data.name}</h1>
           {loaded.data.source === "integration" && (
-            <p className="text-sm text-stone-600">Created by DropGenius after an admin approval there.</p>
+            <p className="text-sm text-stone-600">Added through the API (for example by DropGenius). It stays a draft until you publish it here.</p>
           )}
           <ProductForm key={loaded.data.updated_at} product={loaded.data} />
           <DeleteProduct id={loaded.data.id} name={loaded.data.name} />
