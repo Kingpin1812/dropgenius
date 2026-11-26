@@ -43,6 +43,15 @@ class Recommendation:
     version: str = RISK_VERSION
 
 
+def quote_is_current(
+    quoted_at: datetime | None, expires_at: datetime | None, now: datetime
+) -> bool:
+    """The same quote rules as `recommend`: dated, not expired, at most 30 days old."""
+    if expires_at is not None and expires_at < now:
+        return False
+    return quoted_at is not None and now - quoted_at <= QUOTE_MAX_AGE
+
+
 def _percent(rate: Decimal) -> str:
     return f"{(rate * 100).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP)}%"
 

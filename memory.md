@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-25 (Phase 5 merged; Phase 6 next)_
+_Last updated: 2026-11-25 (Phase 6: all 7 tasks done; fresh review and merge next)_
 
 ---
 
@@ -21,7 +21,7 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
 | 3 | Product research agent (Google Trends RSS, SearXNG, YouTube…) + first Next.js dashboard | ✅ **Done**: 3a (`b0e05c3`) + 3b dashboard merged to `main` |
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ✅ **Done**, merged to `main` |
-| 6 | LangGraph workflows + human-approval interrupts + checkpoints | ▶️ **next** |
+| 6 | LangGraph workflows + human-approval interrupts + checkpoints | 🟡 **all 7 tasks done** on `phase-6-workflows`; fresh review + merge pending |
 | 7 | Store (WooCommerce, read-only first) + marketing drafts, approval-gated | ⏳ |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ⏳ |
@@ -135,7 +135,42 @@ The PRD has **12 phases (0–11)**. **6 are done (0–5)**: Phase 5 product vali
   - Bounded retries, timeouts and idempotency.
   - Human-approval interrupts bound to a payload hash (CLAUDE.md §7).
 - **New dependencies:** `langgraph` plus `langgraph-checkpoint-postgres`, pinned. Free; no keys.
-- **Start:** write the plan, then branch `phase-6-workflows`.
+- **Plan:** `docs/superpowers/plans/2026-11-25-phase-6-workflows.md`, 7 tasks:
+  1. Tables plus the approval service.
+  2. Pipeline graph.
+  3. Runner and workflow API (Postgres checkpoints).
+  4. Approval gate API.
+  5. Workflow panel.
+  6. Approvals page.
+  7. Docs and live check.
+- **Branch** `phase-6-workflows`. Ledger: `.superpowers/sdd/2026-11-25-phase-6-workflows/progress.md`.
+- **Deps** pinned and installed: langgraph 1.2.20, checkpoint 4.3.1, checkpoint-postgres 3.2.0, langchain-core 1.8.0. The lock file is updated.
+- The spike confirmed interrupt/resume, a Postgres checkpoint surviving a restart without re-running nodes, and RetryPolicy.
+- `langsmith` (pulled in by langchain-core) stays OFF: never set `LANGSMITH_TRACING`.
+- **Progress (2026-11-25):** Tasks 1–4 of 7 are done and recorded in the ledger.
+  - Task 1: migration 0007 (`workflow_runs` + `approvals`), `app/workflows/approvals.py`.
+  - Task 2: `app/workflows/pipeline.py`, 11 tests.
+  - Tasks 3+4 (`b40a77c`):
+    - `app/workflows/runner.py` (`Checkpoints`: a lazy psycopg pool + PostgresSaver, `setup()` on first use; `run_pipeline`);
+    - `app/api/v1/workflows.py`: `/workflows` (start single-flight, get, list, resume input-only) and `/approvals` (list, get, decision: admin only, must quote `payload_hash`, then resume);
+    - 15 tests, including a restart from real Postgres and every bypass case.
+  - **Dev DB is at 0007** (`alembic upgrade head` done). The dashboard was rebuilt.
+  - **Tasks 5–6 (`49c42fe`):** Workflow panel on the product page and an **Approvals** page (nav link). Proxy allows the workflow/approval routes and forwards `product_id`/`status` filters only in their expected shape.
+  - **Bug fixed (`d7b3444`), found by the live check:**
+    - The first workflow start on a fresh DB hung forever, because `PostgresSaver.setup()`'s `CREATE INDEX CONCURRENTLY` waited for the request's own snapshot.
+    - Setup now runs at startup (lifespan). `saver()` only checks the migrations, else 503.
+    - 5 regression tests in `tests/integration/test_checkpoints.py`.
+    - This overturns the Task 3 ruling "setup on first use".
+  - **Task 7:**
+    - Docs: README §11 (later sections renumbered), architecture decisions 52–56, threat model T32/T33, safety.md, `docs/phase-reports/phase-6.md`.
+    - Live check passed every step: restart while waiting, wrong hash 409, approve → ready for listing, price change → stale, 0 log errors. Script: `scratchpad/run-app.ps1`.
+  - **Checks:** backend 453 passed; dashboard 187 passed; lint/types/build clean.
+  - **Next:** fresh opus final review of the whole branch (`main..phase-6-workflows`), one fix pass, `--no-ff` merge to main, mark Phase 6 ✅, then Phase 7.
+  - **LangGraph gotchas:**
+    - A node that calls `interrupt()` loses its return value, so create first and wait in a separate node.
+    - `Command(resume=None)` crashes in 1.2.20, so always resume with `"continue"`.
+    - Never run `PostgresSaver.setup()` inside a request (it waits for the request's own transaction).
+    - A parameterized read leaves a snapshot (`backend_xmin`) until the transaction ends; a plain `SELECT 1` does not.
 
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 

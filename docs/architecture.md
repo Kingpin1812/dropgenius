@@ -15,7 +15,7 @@ Next.js Admin Dashboard ..................................... Phase 3 (first UI)
 FastAPI API Layer ........................................... Phase 0: app factory, /health, /ready, request IDs
 (Auth / RBAC / Validation / Rate Limits) .................... Phase 1 ✅ session tokens, RBAC, validation, login rate limit
         |
-LangGraph Workflow Orchestrator ............................. Phase 6
+LangGraph Workflow Orchestrator ............................. Phase 6 ✅ product pipeline with a human approval gate
         +-- Product Research Agent .......................... Phase 3a ✅ Trends + SearXNG + YouTube, scored candidates
         +-- Supplier Discovery Agent ........................ Phase 4
         +-- Product Validation Agent (deterministic math) ... Phase 5
@@ -34,7 +34,7 @@ LangGraph Workflow Orchestrator ............................. Phase 6
         |      +-- PostgreSQL (pgvector image) .............. Phase 1 ✅ users, sessions, audit, products, suppliers (Alembic)
         |      +-- Redis .................................... Phase 1 ✅ login attempt counters; caching in Phase 10
         |      +-- pgvector ................................. Phase 10, only if justified
-        |      +-- LangGraph checkpointer ................... Phase 6
+        |      +-- LangGraph checkpointer ................... Phase 6 ✅ PostgresSaver (tables set up at startup)
         |
         +-- Observability
                +-- Langfuse (LLM traces / evals) ............ Phase 2 ✅ Langfuse Cloud, masked export
@@ -204,4 +204,21 @@ LangGraph Workflow Orchestrator ............................. Phase 6
 49. **Unknown means unknown.** A missing input makes every result that needs it null and forces "needs review"; offers in another currency are not calculated at all. No AI reads or writes any financial value.
 50. **Versioned settings, frozen results.** Settings are never updated in place; each validation stores the settings version, the offer id, and every input and result as text, so later changes never alter what was shown. "Newest" is ordered by wall-clock time (not the transaction's `now()`).
 51. **Recommendation sets status; admins can override with a reason.** The override is audited with old/new status, the reason, and the latest validation id. After an override (`products.decided_by_admin`, migration 0006) an operator's calculation records its recommendation but keeps the admin decision; an admin's own calculation replaces it. Break-even that no price can reach is reported as `unreachable`, distinct from unknown inputs.
+
+## What Phase 6 added
+
+- `app/workflows/pipeline.py`: a LangGraph `StateGraph` with typed state. Steps: load product → gather leads (retry policy) → require a preferred offer (interrupt, max 3 waits) → validate → finish rejected | request approval → await approval (interrupt) → execute approved.
+- `app/workflows/approvals.py`: payload hashing, request/decide, `claim_execution`, `mark_stale`.
+- `app/workflows/runner.py`: `Checkpoints` (psycopg pool + `PostgresSaver`) and `run_pipeline` (recursion limit 25; never raises; copies where the graph stopped onto `workflow_runs`).
+- Migration `0007`: `workflow_runs` and `approvals`.
+- Routes: `POST /workflows/product-pipeline`, `GET /workflows`, `GET /workflows/{id}`, `POST /workflows/{id}/resume`, `GET /approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/decision` (admin).
+- Dashboard: a Workflow panel on the product page and the `/approvals` page.
+
+## Phase 6 decisions
+
+52. **Two records, one truth each.** LangGraph checkpoints hold where a graph is; `workflow_runs` and `approvals` (PostgreSQL, Alembic) are the business record the API and dashboard read. The runner copies the graph's stop point onto `workflow_runs` after every step, so nothing outside the runner reads LangGraph internals.
+53. **Approval is a workflow state bound to a hash.** The action payload is canonical JSON (sorted keys, no spaces) hashed with SHA-256; `approvals` is unique per (run, action, hash). An admin decision must quote the hash it was shown; any other hash is refused with 409. The resume value is ignored: only the approval row's status moves the graph on.
+54. **Re-validate with live data, then execute once; only execution makes a product ready.** The payload also carries live facts (current settings version, supplier verification, quote still current, product status and admin decision). `products.ready_for_listing_at` / `ready_approval_id` (migration 0008) are written only by an executed approval and cleared by any later calculation or override. Decisions lock the run, then the approval (the runner locks in the same order and continues by itself if the decision came first); Continue is an atomic `waiting_input → running` switch; runs carry the server's boot id so ones orphaned by a restart are failed; a run that ends closes its pending approvals. Originally: **Re-validate, then execute once.** `execute_approved` rebuilds the payload from the database; a different hash marks the approval **stale** and stops. Execution is claimed with a conditional `UPDATE … WHERE status='approved' AND executed_at IS NULL`, so a second runner (or a retried resume) cannot run it again.
+55. **Interrupting nodes stay small.** A node that calls `interrupt()` loses its return value, so the approval is created in `request_approval` and awaited in `await_approval`. Runs always resume with `"continue"`: `Command(resume=None)` fails in LangGraph 1.2.20.
+56. **Checkpoint tables are created at startup, never in a request.** `PostgresSaver.setup()` runs `CREATE INDEX CONCURRENTLY`, which waits for every transaction holding a snapshot, including the calling request's own session, so the first workflow request on a fresh database hung forever (found by the live check). Setup now runs in the app lifespan; `saver()` only reads whether the migrations are complete and otherwise answers 503.
 

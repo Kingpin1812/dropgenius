@@ -8,8 +8,12 @@ from app.models.research import CandidateEvidence, ProductCandidate, ResearchRun
 from app.models.supplier import Supplier
 from app.models.user import User
 from app.models.validation import RECOMMENDATIONS, PricingAssumptions, ProductValidation
+from app.models.workflow import APPROVAL_STATUSES, RUN_STATUSES, Approval, WorkflowRun
 
 __all__ = [
+    "APPROVAL_STATUSES",
+    "RUN_STATUSES",
+    "Approval",
     "OFFER_SOURCES",
     "PRODUCT_STATUSES",
     "RECOMMENDATIONS",
@@ -24,4 +28,5 @@ __all__ = [
     "Supplier",
     "SupplierOffer",
     "User",
+    "WorkflowRun",
 ]

@@ -281,6 +281,7 @@ def test_validation_is_audited(
         "recommendation": "approved",
         "previous_status": "shortlisted",
         "override_kept": False,
+        "ready_cleared": False,
     }
 
 
@@ -329,6 +330,7 @@ def test_admin_override_with_reason_audited(
         "new": "approved",
         "reason": reason,
         "validation_id": v["id"],
+        "ready_cleared": False,
     }
 
 

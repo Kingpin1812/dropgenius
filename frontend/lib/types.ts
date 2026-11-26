@@ -60,6 +60,8 @@ export type Product = {
   description: string | null;
   status: string;
   created_at: string;
+  /** Set only when an admin-approved "mark ready for listing" action ran. */
+  ready_for_listing_at?: string | null;
 };
 
 export type VerificationStatus = "unverified" | "partially_verified" | "verified";
@@ -162,5 +164,35 @@ export type Validation = {
   recommendation: string;
   /** An admin decision was kept: this calculation did not change the product status. */
   override_kept: boolean;
+  created_at: string;
+};
+
+export type WorkflowRun = {
+  id: string;
+  kind: string;
+  product_id: string;
+  status: "running" | "waiting_input" | "waiting_approval" | "completed" | "failed" | string;
+  waiting_for: string | null;
+  message: string | null;
+  outcome: string | null;
+  error: string | null;
+  selling_price: string | null;
+  approval_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** A proposed action waiting for a human; the decision must quote `payload_hash`. */
+export type ApprovalRow = {
+  id: string;
+  run_id: string;
+  action_type: string;
+  payload: Record<string, unknown>;
+  payload_hash: string;
+  status: string;
+  decided_at: string | null;
+  reason: string | null;
+  executed_at: string | null;
+  outcome: string | null;
   created_at: string;
 };

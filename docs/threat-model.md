@@ -58,6 +58,8 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T29 | Fabricated supplier data (invented prices, shipping, exchange rates) | Unknown fields stay NULL and are shown as "Unknown"; landed cost only when both inputs are known; no currency conversion; leads are search results that are never stored as offers | 4 |
 | T30 | AI or user input silently altering financial numbers | Calculations are pure Decimal code with fixed versions; no AI path touches money; inputs are validated (ranges, 2/4 decimals); percent → rate conversion is done on digits, never floats | 5 |
 | T31 | Stale or changed settings making old results misleading; unapproved status changes | Settings are append-only versions; every validation stores its inputs and results as a snapshot; overrides are admin-only with a reason, audited | 5 |
+| T32 | Approval bypass (a workflow, an operator, a crafted resume, or the AI moving a protected action on without an admin) | Approval is a LangGraph interrupt backed by an `approvals` row; only the admin-only decision endpoint changes it; the decision must quote the SHA-256 hash of the exact payload shown (else 409); `resume` refuses runs waiting for approval and the resume value is ignored; no AI node can reach the decision | 6 |
+| T33 | Replay, double execution, or approving one thing and running another | Decisions lock the approval and its run (two admins at once: the second gets 409; a run that is over or a superseded approval: 409); the payload includes live settings, supplier verification, quote freshness and product status; only an executed approval sets `ready_for_listing_at`; Before executing, the payload is rebuilt from the database and re-hashed; a change marks the approval stale and stops; execution is claimed once with a conditional UPDATE; decisions are one-time (409 on a second); single active workflow per product under a row lock; who/what/when/reason audited | 6 |
 
 ## Already enforced in Phase 0
 
@@ -124,6 +126,10 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 
 - **T30, T31** as listed above. Tests: `backend/tests/unit/test_pricing.py` (hand-worked fixtures), `test_risk_rules.py`, `backend/tests/integration/test_validation_api.py`, `frontend/lib/percent.test.ts`, `frontend/components/validation/*.test.tsx`.
 
+## Enforced in Phase 6
+
+- **T32, T33** as listed above. Tests: `backend/tests/integration/test_approvals.py`, `test_pipeline.py`, `test_workflows_api.py` (wrong hash, operator 403, double decide, fake resume, change → stale, execute once, restart from Postgres), `test_checkpoints.py`, `frontend/components/workflows/workflows.test.tsx`.
+
 ## Not yet addressed (by design: later phases)
 
 - Content-Security-Policy for the dashboard (needs per-request nonces for Next.js scripts).
@@ -134,7 +140,6 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 - A general API rate limit (non-login).
 - CORS and HTTPS.
 - Password reset/change and account deactivation endpoints.
-- The approval workflow (Phase 6).
 - Backups (Phase 11).
 
 Don't expose this server beyond your own machine until HTTPS and the deployment review are done.
