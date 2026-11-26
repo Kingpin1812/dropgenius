@@ -20,7 +20,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from dropshop.db import Base, TimestampMixin
 
-__all__ = ["Admin", "AdminSession", "Base", "Product"]
+__all__ = ["Admin", "AdminSession", "ApiKey", "Base", "Product"]
 
 
 class Admin(TimestampMixin, Base):
@@ -81,6 +81,25 @@ class Product(TimestampMixin, Base):
     source: Mapped[str] = mapped_column(
         String(16), nullable=False, default="admin", server_default=text("'admin'")
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utcnow
+    )
+
+
+class ApiKey(TimestampMixin, Base):
+    """A key for another app (DropGenius). Only its SHA-256 is stored; the full key is shown
+    once. `read` keys only read; `read_write` keys may also create and update products."""
+
+    __tablename__ = "api_keys"
+    __table_args__ = (CheckConstraint("scope IN ('read','read_write')", name="scope_valid"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    prefix: Mapped[str] = mapped_column(String(12), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )
