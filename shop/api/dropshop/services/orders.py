@@ -113,3 +113,40 @@ def pay(db: Session, order: Order) -> Order:
     order.status, order.paid_at = "paid", datetime.now(UTC)
     db.flush()
     return order
+
+
+def ship(db: Session, order: Order) -> Order:
+    lock(db, order)
+    if order.status != "paid":
+        raise InvalidTransition("Cannot ship an order that is not paid")
+    order.status, order.shipped_at = "shipped", datetime.now(UTC)
+    db.flush()
+    return order
+
+
+def cancel(db: Session, order: Order) -> Order:
+    """Pending or paid only. Stock goes back for every product that still exists."""
+    lock(db, order)
+    if order.status not in ("pending", "paid"):
+        raise InvalidTransition("Cannot cancel a shipped or cancelled order")
+    ids = sorted({i.product_id for i in order.items if i.product_id is not None})
+    locked = {
+        p.id: p
+        for p in db.scalars(
+            select(Product).where(Product.id.in_(ids)).order_by(Product.id).with_for_update()
+        )
+    }
+    for line in order.items:
+        product = locked.get(line.product_id) if line.product_id else None
+        if product is not None:
+            product.stock += line.quantity
+    order.status, order.cancelled_at = "cancelled", datetime.now(UTC)
+    db.flush()
+    return order
+
+
+def list_orders(db: Session, *, status: str | None, limit: int, offset: int) -> list[Order]:
+    query = select(Order).order_by(Order.created_at.desc(), Order.id.desc())
+    if status:
+        query = query.where(Order.status == status)
+    return list(db.scalars(query.limit(limit).offset(offset)))
