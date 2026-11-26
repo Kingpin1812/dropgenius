@@ -5,6 +5,77 @@
 
 ---
 
+## 0. LATEST CHECKPOINT (2026-11-26, saved on the owner's request; read this first)
+
+### Done
+- **Phase 6** (workflows + approvals): merged to `main` (`15e1f24`).
+  - All final-review fixes were made: ready_for_listing, locks, orphan runs, live payload, migration 0008.
+- **Phase 7a** (DropShop, our own shop): merged to `main` (`8bc76c3`).
+  - Shop API `shop/api` (port 8020, DB `dropshop` at migration 0005) and shop website `shop/web` (port 3100, `/admin`).
+  - Start and stop with `scripts\start-dropshop.ps1` / `stop-dropshop.ps1`. README §12; report `docs/phase-reports/phase-7a.md`.
+  - Review fixes:
+    - integration keys always create drafts and can change only their own drafts;
+    - product `version` (a stale save gives 409);
+    - SKU race → 409;
+    - per-shopper order limit;
+    - unpaid orders expire after 30 minutes;
+    - the safe stop script;
+    - 422 responses don't echo input.
+  - Tests: shop API 74, shop web 56; DropGenius backend 469, dashboard 189; live check passed.
+- **Phase 7b** (DropGenius → DropShop listings), on branch **`phase-7b-store-listings`**:
+  - plan `docs/superpowers/plans/2026-11-26-phase-7b-store-listings.md` (`63179cb`);
+  - ledger `.superpowers/sdd/2026-11-26-phase-7b-store-listings/progress.md`.
+  - **Task 1 done (`486a4e4`):**
+    - `app/stores/` (base, dropshop adapter, fake); settings `DROPSHOP_API_URL/WEB_URL/API_KEY`; `GET /api/v1/store/status`.
+    - The adapter never sends `status`.
+  - **Task 2 done (`9a248f1`):**
+    - `listings` table (migration **0009**, applied to the dev DB `dropgenius`);
+    - `GET/PUT /api/v1/products/{id}/listing` (with a suggestion), 17 tests;
+    - the shared `product` fixture moved to `tests/integration/conftest.py`.
+
+### In progress: Phase 7b Task 3 (publish workflow); stopped here
+- **Written, NOT committed:** `backend/tests/integration/test_listing_workflow.py` (17 tests). It was run and **all 17 fail (RED seen)**.
+- **Still to write (the GREEN step):**
+  1. **`backend/app/workflows/listing.py`:**
+     - `build_listing_payload(db, product_id, *, settings)`: product, listing fields, `ready_approval_id`, `store:"dropshop"`, `writes: "live"|"dry_run"`.
+     - The graph `request_approval → await_approval → execute`. Execute:
+       - pending → wait;
+       - rejected → listing back to `draft`, outcome `rejected_by_admin`;
+       - stale or a hash mismatch → `mark_stale`, listing `draft`, outcome `stale`;
+       - product `ready_for_listing_at` None → outcome `not_ready`, error "The product is no longer ready for listing", listing `draft`;
+       - `claim_execution` once;
+       - dry run → listing `dry_run`, approval outcome "Dry run: DropShop was not called";
+       - live → `store.create_draft` → listing `published` (store_name, store_product_id, published_at), outcome `listed` or `already_in_store`, approval outcome "Created in DropShop as a draft";
+       - `StoreError` (or store None → "DropShop is not connected") → listing `failed` with the error, outcome `store_error`, audit `listing.publish_failed` (never the key).
+  2. **`runner.run_pipeline`:**
+     - read `run.kind` first and build the matching graph (product_pipeline → `build_pipeline`, publish_listing → the listing graph); add a `store` param;
+     - publish state is `{run_id, product_id, actor_id}`;
+     - `_apply`: outcomes `store_error` and `not_ready` also mean failed.
+  3. **`api/v1/workflows.py`:** `_continue` passes `request.app.state.store`; `GET /workflows` gets an optional `kind` filter.
+  4. **`api/v1/listings.py`:** `POST /products/{id}/listing/publish` (Writer).
+     - Lock the product; `recover_orphaned_runs`.
+     - 409s:
+       - "Approve the product first (it is not ready for listing)";
+       - "Save the listing first";
+       - "A workflow is already active for this product" (any kind);
+       - "This listing is already in the shop".
+     - Create a `WorkflowRun(kind="publish_listing")`, set the listing to `pending_approval`, commit, start it in the background → 202.
+     - Also: a `pending_approval` listing with no active run goes back to `draft` (orphan release).
+- Then: ruff + mypy + all backend tests, commit, `task-done 3`.
+
+### Pending after that
+- **7b Task 4:** dashboard listing panel.
+  - Store status line, form plus preview, save, "Request approval to publish", status line.
+  - ApprovalsList renders `publish_listing`; WorkflowPanel asks for `kind=product_pipeline`; proxy allowlist plus a `kind` query filter.
+- **7b Task 5:** docs (README section, decisions 62–65, T37–T38, `phase-7b.md`).
+  - Live check: both apps running; the key is passed by process env only, never written to `.env`.
+- **7b wrap-up:** fresh final review → one fix pass → `--no-ff` merge → memory.md.
+- **Then:**
+  - Phase **7c** (marketing drafts + content guardrails, nothing posted);
+  - Phases **8** (OpenTelemetry/Prometheus/Grafana/Observer), **9** (evaluation), **10** (cache/pgvector), **11** (analytics, backups, security, deployment);
+  - then the **Apple-style UI** redesign.
+- **Owner actions later (not needed yet):** to really send listings, create a DropShop API key (Admin → API keys → "Read and write"), set `DROPSHOP_API_KEY` in `.env`, and set `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`.
+
 ## 1. Where things stand
 
 - **Branch:** `phase-6-workflows`. Not merged to `main` yet.
@@ -224,7 +295,15 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - The review fix pass (`c35469c`) fixed all 6 important findings plus the 422 echo.
   - Shop API 74, shop web 56; the live check passed.
   - The dev DB `dropshop` is at 0005.
-- **Now:** Phase 7b on branch `phase-7b-store-listings` (plan committed there).
+- **Now:** Phase 7b on branch `phase-7b-store-listings` (plan committed there; ledger `.superpowers/sdd/2026-11-26-phase-7b-store-listings/progress.md`).
+  - **7b Task 1 done:**
+    - store adapter, `/store/status`, settings `DROPSHOP_API_URL/WEB_URL/API_KEY`;
+    - the adapter never sends `status` (DropShop refuses it).
+  - **7b Task 2 done:**
+    - listing drafts: migration 0009, applied to the dev DB `dropgenius`;
+    - `GET/PUT /products/{id}/listing` with a suggestion;
+    - 17 tests; the shared `product` fixture now lives in `tests/integration/conftest.py`.
+  - **Next:** Task 3: the `publish_listing` workflow (approval gate → dry run or a DropShop draft).
 - **Phase 7b Task 1 staged** (not in the repo yet), in `scratchpad/t7b1/`:
   - `tests/unit/test_store_adapter.py` (13 tests, MockTransport);
   - `app/stores/{base,dropshop,fake}.py`.
