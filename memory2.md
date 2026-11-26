@@ -220,6 +220,11 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - Also fixed: `check.ps1` had `shop\api` turned into a bell character (Python `\a`), and an older `memory.md` line had the same damage.
   - **Lesson:** never write Windows paths inside Python string literals in helper scripts. Use `chr(92)` or forward slashes.
 - **Now:** fresh final review of `main..phase-7a-dropshop` is running (background). Then one fix pass and a `--no-ff` merge.
+- **PHASE 7a MERGED to main (`8bc76c3`), 2026-11-26.**
+  - The review fix pass (`c35469c`) fixed all 6 important findings plus the 422 echo.
+  - Shop API 74, shop web 56; the live check passed.
+  - The dev DB `dropshop` is at 0005.
+- **Now:** Phase 7b on branch `phase-7b-store-listings` (plan committed there).
 - **Phase 7b Task 1 staged** (not in the repo yet), in `scratchpad/t7b1/`:
   - `tests/unit/test_store_adapter.py` (13 tests, MockTransport);
   - `app/stores/{base,dropshop,fake}.py`.

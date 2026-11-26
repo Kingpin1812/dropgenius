@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-26 (Phase 6 merged; Phase 7a DropShop next)_
+_Last updated: 2026-11-26 (Phase 7a DropShop merged; Phase 7b store listings next)_
 
 ---
 
@@ -22,7 +22,7 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ✅ **Done**, merged to `main` |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ✅ **Done**, merged to `main` (`15e1f24`) |
-| 7 | Store + marketing drafts, approval-gated. Owner's call: **7a** DropShop (own shop: admin CRUD, storefront, cart, test-mode orders), **7b** DropGenius ↔ DropShop adapter (read-only → drafts → approved writes), **7c** marketing drafts + guardrails | ⏳ **7a next** (plan written) |
+| 7 | Store + marketing drafts, approval-gated. Owner's call: **7a** DropShop (own shop: admin CRUD, storefront, cart, test-mode orders), **7b** DropGenius ↔ DropShop adapter (read-only → drafts → approved writes), **7c** marketing drafts + guardrails | 🟡 **7a ✅ merged** (`8bc76c3`); **7b next**; 7c after |
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ⏳ |
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
@@ -175,7 +175,7 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
     - Never run `PostgresSaver.setup()` inside a request (it waits for the request's own transaction).
     - A parameterized read leaves a snapshot (`backend_xmin`) until the transaction ends; a plain `SELECT 1` does not.
 
-### ▶ NEXT: Phase 7a, DropShop (our own shop)
+### ✅ DONE (2026-11-26): Phase 7a, DropShop (our own shop), merged to `main` (`8bc76c3`)
 
 - **Owner decision (2026-11-25):** build our own e-commerce site instead of a paid WooCommerce store. It needs admin CRUD, a storefront, cart and orders with a pretend payment. DropGenius connects to it.
 - **Plan:** `docs/superpowers/plans/2026-11-25-phase-7a-dropshop.md`, 9 tasks.
@@ -183,7 +183,23 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
   - DropShop web: Next.js, port 3100.
   - Test-mode payment only: no card fields.
   - Integration API keys `dsk_…`, scope read or read_write.
-- **Branch:** `phase-7a-dropshop`.
+- **Branch:** `phase-7a-dropshop` (merged).
+- **Result:**
+  - Checks: shop API 74 tests, shop web 56; DropGenius unchanged (backend 469, dashboard 189).
+  - The live check passed every step; report `docs/phase-reports/phase-7a.md`; README §12.
+  - Start and stop: `scripts\start-dropshop.ps1` / `stop-dropshop.ps1`.
+  - The dev DB `dropshop` is at migration 0005.
+- **Final review fixes:**
+  - Integration keys always create drafts and can change only their own drafts.
+  - Product `version` (a stale save gives 409).
+  - The SKU race returns 409, not 500.
+  - The order limit is per shopper (X-Forwarded-For).
+  - Unpaid orders expire after 30 minutes.
+  - The stop script checks process start times.
+  - 422 responses don't echo input.
+- **For 7b:**
+  - The integration PUT needs `version`.
+  - Integration create is always a draft. The store API contract is in `shop/api/dropshop/api/integration.py`.
 - **Then:**
   - **7b:** a DropGenius store adapter for DropShop. Read-only first; then listing drafts with a preview; then an approval-gated create as a **draft** in DropShop, only for products with `ready_for_listing_at`.
   - **7c:** marketing drafts and content guardrails.
@@ -200,6 +216,19 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 - Plan it like a phase: writing-plans, then TDD for any behaviour change, then a visual check in the browser.
 
 ### Deferred minor items (known, accepted for now)
+
+- Phase 7a (DropShop):
+  - Order total overflow gives a 500 for absurd prices (NUMERIC(12,2) totals).
+  - Checkout validation messages are generic (city 120 vs 100; `.local` emails; more than 20 lines).
+  - The cart quantity select is wrong when stock is lower than the cart.
+  - No paging (cart 100, storefront 48, admin 200).
+  - Alerts show behind open dialogs.
+  - Some double-click guards use state, not refs.
+  - The orders route counts characters, not bytes; the login route has no body limit.
+  - One cookie per order.
+  - The login limiter is per email only.
+  - `order_items` has no timestamps.
+  - X-Forwarded-For can be spoofed (fine locally; a trusted proxy comes in Phase 11).
 
 - Phase 6:
   - The first-ever startup's checkpoint setup can wait for another open DB session. A timeout is not used because it would leave an invalid index.
