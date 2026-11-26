@@ -61,4 +61,18 @@ foreach ($script in @("lint", "typecheck", "test")) {
         exit 1
     }
 }
+# DropShop website (shop\web). Needs `npm ci` in shop\web once.
+Set-Location (Join-Path $repoRoot "shop\web")
+if (-not (Test-Path "node_modules")) {
+    Write-Host "FAILED: shop website dependencies missing. Run: cd shop\web; npm ci" -ForegroundColor Red
+    exit 1
+}
+foreach ($script in @("lint", "typecheck", "test")) {
+    Write-Host "==> shop web $script" -ForegroundColor Cyan
+    & npm run --silent $script
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "FAILED: shop web $script" -ForegroundColor Red
+        exit 1
+    }
+}
 Write-Host "All checks passed." -ForegroundColor Green

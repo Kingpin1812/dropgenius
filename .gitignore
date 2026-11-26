@@ -17,6 +17,7 @@ __pycache__/
 node_modules/
 .next/
 frontend/next-env.d.ts
+shop/web/next-env.d.ts
 *.tsbuildinfo
 coverage/
 
