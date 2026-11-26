@@ -209,7 +209,31 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - **Found by the first live run:**
     - (1) the venv's `python.exe` and `node` start the real server as a CHILD process, so stopping the recorded id left the server running. `stop-dropshop.ps1` now uses `taskkill /PID <id> /T /F`.
     - (2) running the start script through a pipeline hangs, because the servers inherit and hold the pipe. The check now runs it via `Start-Process` + `WaitForExit`.
-  - Still to do: the phase report `docs/phase-reports/phase-7a.md`, a full check.ps1, commit, then the fresh review and merge.
+- **Task 9 done (all 9 tasks of 7a complete):**
+  - The live check passed every step:
+    - admin login and pages; product → storefront;
+    - order and pay (test mode); another browser gets 404; stock 3 → 1; "Only 1 left" 409;
+    - ship and cancel with restock;
+    - read key 403 on write; read-write key creates a draft; duplicate SKU gives the same id; revoked key 401; cross-site 403;
+    - 0 servers left, 0 errors.
+  - Full `check.ps1`: backend 469, shop API 63, dashboard 189, shop web 54, **all green**.
+  - Also fixed: `check.ps1` had `shop\api` turned into a bell character (Python `\a`), and an older `memory.md` line had the same damage.
+  - **Lesson:** never write Windows paths inside Python string literals in helper scripts. Use `chr(92)` or forward slashes.
+- **Now:** fresh final review of `main..phase-7a-dropshop` is running (background). Then one fix pass and a `--no-ff` merge.
+- **Phase 7b Task 1 staged** (not in the repo yet), in `scratchpad/t7b1/`:
+  - `tests/unit/test_store_adapter.py` (13 tests, MockTransport);
+  - `app/stores/{base,dropshop,fake}.py`.
+  - On the 7b branch: copy the tests in, see them fail, then copy the code.
+- **Phase 7b Task 2 staged** in `scratchpad/t7b2/`:
+  - `tests/integration/test_listings_api.py` (about 17 tests);
+  - migration `0009_listings.py`; `app/models/listing.py`; `app/schemas/listings.py`; `app/services/listings.py`; `app/api/v1/listings.py`.
+  - Wiring still needed on the branch: export `Listing` from `app/models/__init__.py`, include the router in `app/api/v1/__init__.py`, and the settings from Task 1 (`dropshop_web_url`).
+- **Phase 7b plan written** (untracked, to commit on branch `phase-7b-store-listings`): `docs/superpowers/plans/2026-11-26-phase-7b-store-listings.md`, 5 tasks:
+  1. store adapter + settings `DROPSHOP_API_URL/WEB_URL/API_KEY` + `/store/status`;
+  2. `listings` table (0009) + draft API;
+  3. `publish_listing` workflow kind (Phase 6 approval gate; dry run unless `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`; idempotent by SKU; only for `ready_for_listing_at` products);
+  4. dashboard listing panel + preview;
+  5. docs + live check.
 
 ## 7. How to resume
 
