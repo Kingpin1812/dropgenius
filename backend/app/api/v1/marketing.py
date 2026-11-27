@@ -1,0 +1,107 @@
+"""/api/v1/.../marketing: versioned marketing drafts, checked by content rules and reviewed by
+an admin. Drafts only: nothing is ever posted from here."""
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from pydantic import ValidationError
+
+from app.api.deps import DbSession, require_roles
+from app.models import MarketingDraft, Product, User
+from app.schemas.marketing import (
+    CHANNEL_MODELS,
+    Channel,
+    DraftIn,
+    DraftOut,
+    MarketingView,
+    ReviewIn,
+)
+from app.services import catalog, marketing
+
+router = APIRouter(tags=["marketing"])
+
+Admin = Annotated[User, Depends(require_roles("admin"))]
+Writer = Annotated[User, Depends(require_roles("admin", "operator"))]
+Reader = Annotated[User, Depends(require_roles("admin", "operator", "viewer"))]
+
+
+def _request_id(request: Request) -> str | None:
+    return getattr(request.state, "request_id", None)
+
+
+def _product(db: DbSession, product_id: uuid.UUID) -> Product:
+    product = catalog.get_product(db, product_id)
+    if product is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Product not found")
+    return product
+
+
+def draft_out(draft: MarketingDraft) -> DraftOut:
+    return DraftOut.model_validate(draft).model_copy(
+        update={"blocked": marketing.is_blocked(draft)}
+    )
+
+
+@router.get("/products/{product_id}/marketing")
+def get_marketing(product_id: uuid.UUID, db: DbSession, user: Reader) -> MarketingView:
+    product = _product(db, product_id)
+    latest = marketing.latest_by_channel(db, product)
+    return MarketingView(drafts={c: draft_out(d) for c, d in latest.items()})
+
+
+@router.get("/products/{product_id}/marketing/{channel}/history")
+def get_history(
+    product_id: uuid.UUID, channel: Channel, db: DbSession, user: Reader
+) -> list[DraftOut]:
+    return [draft_out(d) for d in marketing.history(db, _product(db, product_id), channel)]
+
+
+@router.post("/products/{product_id}/marketing/drafts", status_code=status.HTTP_201_CREATED)
+def save_draft(
+    product_id: uuid.UUID, body: DraftIn, request: Request, db: DbSession, user: Writer
+) -> DraftOut:
+    product = _product(db, product_id)
+    try:
+        content = CHANNEL_MODELS[body.channel].model_validate(body.content).model_dump()
+    except ValidationError as exc:
+        errors = [
+            {"type": e["type"], "loc": ["content", *e["loc"]], "msg": e["msg"]}
+            for e in exc.errors()
+        ]
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, errors) from None
+    draft = marketing.save_version(
+        db,
+        product,
+        body.channel,
+        content,
+        body.key_facts,
+        source="manual",
+        actor=user,
+        request_id=_request_id(request),
+    )
+    db.commit()
+    return draft_out(draft)
+
+
+@router.post("/marketing/drafts/{draft_id}/review")
+def review_draft(
+    draft_id: uuid.UUID, body: ReviewIn, request: Request, db: DbSession, user: Admin
+) -> DraftOut:
+    draft = db.get(MarketingDraft, draft_id)
+    if draft is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Draft not found")
+    try:
+        marketing.review(
+            db, draft, body.decision, body.reason, actor=user, request_id=_request_id(request)
+        )
+    except marketing.AlreadyReviewed:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This draft was already reviewed") from None
+    except marketing.NotLatest:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Only the latest version can be reviewed"
+        ) from None
+    except marketing.Blocked:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Fix the blocked findings first") from None
+    db.commit()
+    return draft_out(draft)
