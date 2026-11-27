@@ -3,11 +3,12 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Listing, Product, ProductValidation, User
+from app.models import Listing, Product, ProductValidation, User, WorkflowRun
 from app.schemas.listings import ListingIn, ListingSuggestion
 from app.services.audit import record_audit
 
 EDITABLE = ("draft", "failed", "dry_run")
+ACTIVE_RUN = ("running", "waiting_input", "waiting_approval")
 
 
 class ListingLocked(Exception):
@@ -16,6 +17,28 @@ class ListingLocked(Exception):
 
 class SkuTaken(Exception):
     pass
+
+
+def has_active_run(db: Session, product_id: object) -> bool:
+    """Any workflow (product pipeline or publish) still active for this product."""
+    return (
+        db.scalars(
+            select(WorkflowRun.id).where(
+                WorkflowRun.product_id == product_id, WorkflowRun.status.in_(ACTIVE_RUN)
+            )
+        ).first()
+        is not None
+    )
+
+
+def release_if_stuck(db: Session, product: Product) -> None:
+    """A listing waiting for approval whose run is gone (failed, or the server restarted)
+    goes back to draft, so it can be edited and published again (caller commits)."""
+    listing = get_listing(db, product)
+    if listing is not None and listing.status == "pending_approval":
+        if not has_active_run(db, product.id):
+            listing.status = "draft"
+            db.flush()
 
 
 def get_listing(db: Session, product: Product) -> Listing | None:

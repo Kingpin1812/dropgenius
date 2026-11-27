@@ -21,6 +21,8 @@ from app.core.config import Settings
 from app.models import Approval, WorkflowRun
 from app.research.service import ResearchConnectors, SessionScope
 from app.workflows import approvals
+from app.workflows.listing import KIND as LISTING_KIND
+from app.workflows.listing import build_listing_graph
 from app.workflows.pipeline import build_pipeline
 
 logger = logging.getLogger(__name__)
@@ -29,6 +31,7 @@ RECURSION_LIMIT = 25
 RESUME = "continue"  # never None: LangGraph 1.2.20 fails on Command(resume=None)
 MAX_PASSES = 3  # a decision that arrived while a pass was recording is picked up
 INTERRUPTED = "Interrupted: the server restarted. Start the workflow again."
+FAILED_OUTCOMES = ("failed", "stale", "store_error", "not_ready")
 WAITING_MESSAGES = {
     "approval": "Waiting for an admin to approve.",
 }
@@ -135,7 +138,7 @@ def _apply(run: WorkflowRun, result: dict[str, Any]) -> None:
     run.message = None
     run.outcome = str(outcome)[:40] if outcome else None
     run.error = str(result["error"])[:500] if result.get("error") else None
-    run.status = "failed" if outcome in ("failed", "stale") else "completed"
+    run.status = "failed" if outcome in FAILED_OUTCOMES else "completed"
 
 
 def claim_run(db: Session, run_id: uuid.UUID, *, expected: str, executor_id: str) -> bool:
@@ -216,15 +219,10 @@ def run_pipeline(
     connectors: ResearchConnectors,
     settings: Settings,
     executor_id: str,
+    store: Any = None,
 ) -> None:
-    """Start (resume=False) or continue (resume=True) a run. Never raises: an unexpected
-    failure is recorded on the run, and its pending approval is closed."""
-    graph = build_pipeline(
-        checkpointer=checkpointer,
-        session_scope=session_scope,
-        connectors=connectors,
-        settings=settings,
-    )
+    """Start (resume=False) or continue (resume=True) a run of any kind. Never raises: an
+    unexpected failure is recorded on the run, and its pending approval is closed."""
     config: Any = {"configurable": {"thread_id": str(run_id)}, "recursion_limit": RECURSION_LIMIT}
     try:
         with session_scope() as db:
@@ -235,13 +233,29 @@ def run_pipeline(
             run.executor_id = executor_id
             if resume:
                 run.resume_count += 1
-            state = {
+            kind = run.kind
+            state: dict[str, str] = {
                 "run_id": str(run.id),
                 "product_id": str(run.product_id),
-                "selling_price": str(run.selling_price),
                 "actor_id": str(run.created_by_id),
             }
+            if kind != LISTING_KIND:
+                state["selling_price"] = str(run.selling_price)
             db.commit()
+        if kind == LISTING_KIND:
+            graph = build_listing_graph(
+                checkpointer=checkpointer,
+                session_scope=session_scope,
+                settings=settings,
+                store=store,
+            )
+        else:
+            graph = build_pipeline(
+                checkpointer=checkpointer,
+                session_scope=session_scope,
+                connectors=connectors,
+                settings=settings,
+            )
         command: Any = Command(resume=RESUME) if resume else state
         for _ in range(MAX_PASSES):
             result = graph.invoke(command, config)

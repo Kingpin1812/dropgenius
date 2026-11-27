@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.api.deps import get_store, require_roles
 from app.models import User
+from app.stores import writes_mode
 
 router = APIRouter(tags=["store"])
 
@@ -23,11 +24,6 @@ class StoreStatusOut(BaseModel):
     writes: Literal["live", "dry_run"]
     message: str
     web_url: str
-
-
-def writes_mode(settings: Any) -> Literal["live", "dry_run"]:
-    """Live only when external writes are enabled AND dry run is off."""
-    return "live" if settings.external_writes_enabled and not settings.dry_run else "dry_run"
 
 
 @router.get("/store/status")

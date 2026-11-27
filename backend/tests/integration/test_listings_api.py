@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.models import Listing, Product
+from app.models import Listing, Product, WorkflowRun
 from tests.conftest import Login, MakeUser
 
 pytestmark = pytest.mark.integration
@@ -113,12 +113,29 @@ def test_locked_while_pending_or_published(
     row = db_session.get(Listing, listing_id)
     assert row is not None
     row.status = status
+    if status == "pending_approval":  # a publish run is really waiting for an admin
+        db_session.add(
+            WorkflowRun(kind="publish_listing", product_id=product.id, status="waiting_approval")
+        )
     db_session.flush()
     r = save(api_client, op, product, price="1.00")
     assert (r.status_code, r.json()["detail"]) == (
         409,
         "This listing is waiting for approval or already in the shop",
     )
+
+
+def test_listing_stuck_waiting_without_a_run_is_released(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    """Its run failed or the server restarted: the listing must not stay locked forever."""
+    listing_id = save(api_client, op, product).json()["id"]
+    row = db_session.get(Listing, listing_id)
+    assert row is not None
+    row.status = "pending_approval"
+    db_session.flush()
+    assert api_client.get(url(product), headers=op).json()["listing"]["status"] == "draft"
+    assert save(api_client, op, product, price="1.00").status_code == 200
 
 
 @pytest.mark.parametrize("status", ["failed", "dry_run"])

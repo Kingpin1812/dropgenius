@@ -15,6 +15,7 @@ from app.api.deps import (
     get_checkpointer,
     get_research_connectors,
     get_session_scope,
+    get_store,
     require_roles,
 )
 from app.models import Approval, User, WorkflowRun
@@ -40,6 +41,7 @@ Reader = Annotated[User, Depends(require_roles("admin", "operator", "viewer"))]
 Scope = Annotated[SessionScope, Depends(get_session_scope)]
 Connectors = Annotated[ResearchConnectors, Depends(get_research_connectors)]
 Checkpointer = Annotated[Any, Depends(get_checkpointer)]
+Store = Annotated[Any, Depends(get_store)]
 
 ACTIVE = ("running", "waiting_input", "waiting_approval")
 
@@ -61,7 +63,7 @@ def _get_run(db: DbSession, run_id: uuid.UUID) -> WorkflowRun:
     return run
 
 
-def _continue(
+def continue_run(
     background: BackgroundTasks,
     run_id: uuid.UUID,
     *,
@@ -70,7 +72,9 @@ def _continue(
     checkpointer: Any,
     connectors: ResearchConnectors,
     request: Request,
+    store: Any = None,
 ) -> None:
+    """Run (or continue) a workflow after the response, in this process."""
     background.add_task(
         run_pipeline,
         run_id,
@@ -80,6 +84,7 @@ def _continue(
         connectors=connectors,
         settings=request.app.state.settings,
         executor_id=request.app.state.boot_id,
+        store=store,
     )
 
 
@@ -122,7 +127,7 @@ def start_pipeline(
     )
     db.add(run)
     db.commit()
-    _continue(
+    continue_run(
         background,
         run.id,
         resume=False,
@@ -140,11 +145,14 @@ def list_runs(
     db: DbSession,
     user: Reader,
     product_id: uuid.UUID | None = None,
+    kind: Annotated[str | None, Query(pattern="^(product_pipeline|publish_listing)$")] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[WorkflowRunOut]:
     query = select(WorkflowRun).order_by(WorkflowRun.created_at.desc(), WorkflowRun.id.desc())
     if product_id is not None:
         query = query.where(WorkflowRun.product_id == product_id)
+    if kind is not None:
+        query = query.where(WorkflowRun.kind == kind)
     boot_id = request.app.state.boot_id
     return [_run_out(db, r, boot_id=boot_id) for r in db.scalars(query.limit(limit))]
 
@@ -182,7 +190,7 @@ def resume_run(
         raise HTTPException(status.HTTP_409_CONFLICT, "This run is not waiting")
     db.commit()
     db.refresh(run)
-    _continue(
+    continue_run(
         background,
         run.id,
         resume=True,
@@ -228,6 +236,7 @@ def decide(
     scope: Scope,
     connectors: Connectors,
     checkpointer: Checkpointer,
+    store: Store,
 ) -> ApprovalOut:
     """Admins only: approve or reject exactly the action you were shown (quote its hash).
     The workflow then continues; it re-checks the details before doing anything."""
@@ -271,7 +280,7 @@ def decide(
     # continues by itself (runner.record_pass).
     db.commit()
     if resume and run is not None:
-        _continue(
+        continue_run(
             background,
             run.id,
             resume=True,
@@ -279,5 +288,6 @@ def decide(
             checkpointer=checkpointer,
             connectors=connectors,
             request=request,
+            store=store,
         )
     return ApprovalOut.model_validate(approval)
