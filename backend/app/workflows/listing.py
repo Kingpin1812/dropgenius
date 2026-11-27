@@ -18,11 +18,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import Approval, Listing, Product, User, WorkflowRun
+from app.models import Approval, Listing, Product, ProductValidation, User, WorkflowRun
 from app.research.service import SessionScope
+from app.services import validation as validation_service
 from app.services.audit import record_audit
 from app.stores import writes_mode
-from app.stores.base import ListingPayload, StoreAdapter, StoreError
+from app.stores.base import ListingPayload, StoreAdapter, StoreError, StoreUncertain
 from app.workflows import approvals
 
 KIND = "publish_listing"
@@ -53,6 +54,12 @@ def build_listing_payload(
     listing = _listing(db, product_id)
     if product is None or listing is None:
         return None
+    settings_now = validation_service.current_assumptions(db)
+    latest = db.scalars(
+        select(ProductValidation)
+        .where(ProductValidation.product_id == product_id)
+        .order_by(ProductValidation.created_at.desc(), ProductValidation.id.desc())
+    ).first()
     return {
         "action": ACTION,
         "product_id": str(product.id),
@@ -66,6 +73,10 @@ def build_listing_payload(
         "price": f"{listing.price:.2f}",
         "stock": listing.stock,
         "image_url": listing.image_url,
+        "currency": settings_now.currency if settings_now else "INR",
+        # For the approver: what the costs-and-margin calculation said.
+        "validated_price": f"{latest.selling_price:.2f}" if latest else None,
+        "contribution": latest.results.get("contribution") if latest else None,
         "store": "dropshop",
         "writes": writes_mode(settings),
     }
@@ -197,7 +208,9 @@ def build_listing_graph(
                 if listing is not None:
                     listing.status, listing.error = "failed", exc.message[:300]
                 if approval is not None:
-                    approval.outcome = f"Not sent: {exc.message}"[:200]
+                    # A request that may have arrived is never called "not sent".
+                    prefix = "Unknown" if isinstance(exc, StoreUncertain) else "Not sent"
+                    approval.outcome = f"{prefix}: {exc.message}"[:200]
                 audit(
                     db,
                     "listing.publish_failed",

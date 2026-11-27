@@ -2,7 +2,14 @@
 
 import uuid
 
-from app.stores.base import ListingPayload, StoreError, StoreHealth, StoreProduct
+from app.stores.base import (
+    ListingPayload,
+    StoreError,
+    StoreHealth,
+    StoreProduct,
+    StoreRejected,
+    same_listing,
+)
 
 
 class FakeStore:
@@ -26,13 +33,20 @@ class FakeStore:
         if self.fail_with is not None:
             raise self.fail_with
         if listing.sku in self.products:
-            return self.products[listing.sku], True
+            existing = self.products[listing.sku]
+            if not same_listing(existing, listing):
+                raise StoreRejected("Another DropShop product already uses this SKU")
+            return existing, True
         product = StoreProduct(
             id=str(uuid.uuid4()),
             sku=listing.sku,
             name=listing.name,
             price=listing.price,
             status="draft",
+            description=listing.description,
+            stock=listing.stock,
+            image_url=listing.image_url,
+            source="integration",
         )
         self.products[listing.sku] = product
         return product, False

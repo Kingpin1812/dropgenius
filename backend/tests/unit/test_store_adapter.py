@@ -111,7 +111,7 @@ def test_duplicate_sku_links_existing_product() -> None:
             return httpx.Response(
                 409, json={"detail": {"code": "duplicate_sku", "product_id": PRODUCT["id"]}}
             )
-        return httpx.Response(200, json=[PRODUCT])
+        return httpx.Response(200, json=[OURS])  # exactly our own draft
 
     product, existed = adapter(handler).create_draft(LISTING)
     assert (product.id, existed) == (PRODUCT["id"], True)
@@ -135,7 +135,8 @@ def test_timeout_is_unavailable() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("slow", request=request)
 
-    with pytest.raises(StoreUnavailable, match="Can't reach DropShop"):
+    # A request that went out without an answer may have arrived: never "not sent".
+    with pytest.raises(StoreUnavailable, match="may have been created"):
         adapter(handler).create_draft(LISTING)
 
 
@@ -153,3 +154,110 @@ def test_errors_never_contain_the_key() -> None:
             adapter(handler).create_draft(LISTING)
         assert KEY not in str(caught.value)
     assert KEY not in repr(adapter(lambda r: httpx.Response(200, json=[])))
+
+
+# --- Final review fixes ------------------------------------------------------------------
+
+OURS = {
+    **PRODUCT,
+    "description": "Quiet USB fan",
+    "stock": 10,
+    "image_url": None,
+    "source": "integration",
+}
+
+
+def conflict_then(found: list[dict[str, Any]]) -> Any:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            return httpx.Response(
+                409, json={"detail": {"code": "duplicate_sku", "product_id": PRODUCT["id"]}}
+            )
+        return httpx.Response(200, json=found)
+
+    return handler
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        {"source": "admin"},  # the shop admin made it by hand
+        {"status": "published"},  # already visible to shoppers
+        {"price": "5.00"},  # a different product
+        {"name": "Desk lamp"},
+        {"stock": 3},
+    ],
+)
+def test_duplicate_sku_never_links_a_different_product(other: dict[str, Any]) -> None:
+    with pytest.raises(StoreRejected, match="Another DropShop product already uses this SKU"):
+        adapter(conflict_then([{**OURS, **other}])).create_draft(LISTING)
+
+
+def test_duplicate_sku_links_only_the_same_draft() -> None:
+    product, existed = adapter(conflict_then([OURS])).create_draft(LISTING)
+    assert (product.id, product.source, existed) == (PRODUCT["id"], "integration", True)
+
+
+def test_timeout_after_sending_checks_whether_it_was_created() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
+        if request.method == "POST":
+            raise httpx.ReadTimeout("slow", request=request)  # DropShop may have saved it
+        return httpx.Response(200, json=[OURS])
+
+    product, existed = adapter(handler).create_draft(LISTING)
+    assert (product.id, existed, calls) == (PRODUCT["id"], True, ["POST", "GET"])
+
+
+def test_timeout_and_not_created_is_not_sent() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.method == "POST":
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json=[])
+
+    with pytest.raises(StoreUnavailable, match="Can't reach DropShop"):
+        adapter(handler).create_draft(LISTING)
+
+
+def test_timeout_and_no_answer_at_all_is_uncertain() -> None:
+    from app.stores.base import StoreUncertain
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with pytest.raises(StoreUncertain, match="may have been created"):
+        adapter(handler).create_draft(LISTING)
+
+
+def test_connect_error_is_certainly_not_sent() -> None:
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.method)
+        raise httpx.ConnectError("refused", request=request)
+
+    with pytest.raises(StoreUnavailable, match="Can't reach DropShop") as caught:
+        adapter(handler).create_draft(LISTING)
+    from app.stores.base import StoreUncertain
+
+    assert not isinstance(caught.value, StoreUncertain) and calls == ["POST"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(201, text="<html>proxy page</html>"),
+        httpx.Response(302, headers={"location": "http://elsewhere/"}),
+        httpx.Response(204),
+    ],
+)
+def test_unexpected_answers_are_rejections(response: httpx.Response) -> None:
+    with pytest.raises(StoreRejected):
+        adapter(lambda r: response).create_draft(LISTING)
+
+
+def test_health_with_an_unexpected_answer_is_not_a_crash() -> None:
+    health = adapter(lambda r: httpx.Response(200, text="<html>")).health_check()
+    assert (health.reachable, health.message) == (True, "DropShop sent an unexpected answer")

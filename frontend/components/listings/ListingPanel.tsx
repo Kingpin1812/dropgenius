@@ -60,7 +60,14 @@ function StatusLine({ listing }: { listing: Listing }) {
     case "dry_run":
       return <p className="text-sm">Approved (dry run): DropShop was not called.</p>;
     case "failed":
-      return <p className="text-sm text-red-800">Not sent: {listing.error ?? "unknown error"}</p>;
+      // "DropShop did not answer…" may have been created: never call that "not sent".
+      return (
+        <p className="text-sm text-red-800">
+          {listing.error?.startsWith("DropShop did not answer")
+            ? listing.error
+            : `Not sent: ${listing.error ?? "unknown error"}`}
+        </p>
+      );
     default:
       return null;
   }

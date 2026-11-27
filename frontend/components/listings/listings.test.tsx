@@ -157,6 +157,15 @@ describe("ListingPanel", () => {
     expect(screen.getByRole("button", { name: "Request approval to publish" })).toBeEnabled();
   });
 
+  it("an uncertain send is not called 'not sent'", async () => {
+    const uncertain =
+      "DropShop did not answer, so the listing may have been created. Request approval again: it will be linked if it exists.";
+    setup({ ...SAVED, status: "failed", error: uncertain });
+    render(<ListingPanel productId={PID} canAct ready />);
+    expect(await screen.findByText(uncertain)).toBeInTheDocument();
+    expect(screen.queryByText(/Not sent/)).not.toBeInTheDocument();
+  });
+
   it("viewers see the listing but cannot change it", async () => {
     setup(SAVED);
     render(<ListingPanel productId={PID} canAct={false} ready />);
@@ -172,7 +181,7 @@ describe("ApprovalsList with a listing", () => {
       id: "22222222-3333-4444-8555-666666666666",
       run_id: "r1",
       action_type: "publish_listing",
-      payload: { product_name: "Portable neck fan", sku: "DG-0F1E2D3C", title: "Portable neck fan", price: "999.00", stock: 25, store: "dropshop", writes: "live" },
+      payload: { product_name: "Portable neck fan", sku: "DG-0F1E2D3C", title: "Portable neck fan", price: "999.00", stock: 25, store: "dropshop", writes: "live", currency: "INR", description: "Quiet, rechargeable USB fan", image_url: "https://img.example/fan.jpg", validated_price: "899.00", contribution: "201.10" },
       payload_hash: "ab".repeat(32),
       status: "pending",
       decided_at: null,
@@ -187,5 +196,13 @@ describe("ApprovalsList with a listing", () => {
     expect(screen.getByText("DG-0F1E2D3C")).toBeInTheDocument();
     expect(screen.getByText("Live: creates a draft in DropShop")).toBeInTheDocument();
     expect(screen.getByText("25")).toBeInTheDocument();
+    // Everything that is sent is shown (review I3).
+    expect(screen.getByText("Quiet, rechargeable USB fan")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "https://img.example/fan.jpg" })).toHaveAttribute(
+      "href",
+      "https://img.example/fan.jpg",
+    );
+    expect(screen.getByText(/₹\s?999\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/differs from the calculated price/)).toBeInTheDocument();
   });
 });

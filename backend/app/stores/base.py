@@ -22,6 +22,10 @@ class StoreProduct:
     name: str
     price: Decimal
     status: str
+    description: str = ""
+    stock: int = 0
+    image_url: str | None = None
+    source: str = "integration"
 
 
 @dataclass(frozen=True)
@@ -56,6 +60,25 @@ class StoreAuthError(StoreError):
 
 class StoreRejected(StoreError):
     pass
+
+
+class StoreUncertain(StoreUnavailable):
+    """The request may have reached the store, but no answer came back. Asking again is
+    safe: the SKU links the product if it was created."""
+
+
+def same_listing(product: StoreProduct, listing: "ListingPayload") -> bool:
+    """Is this store product exactly our draft of this listing (safe to link to)?"""
+    return (
+        product.source == "integration"
+        and product.status == "draft"
+        and product.sku == listing.sku
+        and product.name == listing.name
+        and product.price == listing.price
+        and product.description == listing.description
+        and product.stock == listing.stock
+        and product.image_url == listing.image_url
+    )
 
 
 class StoreAdapter(Protocol):

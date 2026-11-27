@@ -128,6 +128,13 @@ def test_the_approval_shows_the_exact_listing(
         25,
     )
     assert (payload["store"], payload["writes"]) == ("dropshop", "dry_run")
+    # Everything that is sent is shown to the approver (review I3).
+    assert (payload["currency"], payload["description"], payload["image_url"]) == (
+        "INR",
+        "Quiet, rechargeable",
+        None,
+    )
+    assert "validated_price" in payload and "contribution" in payload
     assert listing_of(wired, op, ready)["status"] == "pending_approval"
 
 
@@ -239,9 +246,17 @@ def test_execution_is_idempotent_on_store_retry(
     from decimal import Decimal
 
     live(wired)
-    # A first attempt reached DropShop but its answer was lost: the SKU already exists there.
+    # A first attempt reached DropShop but its answer was lost: our own draft is there.
     store.products["DG-FAN-001"] = StoreProduct(
-        "existing-id", "DG-FAN-001", "x", Decimal("1"), "draft"
+        "existing-id",
+        "DG-FAN-001",
+        "Portable neck fan",
+        Decimal("999.00"),
+        "draft",
+        description="Quiet, rechargeable",
+        stock=25,
+        image_url=None,
+        source="integration",
     )
     w = waiting(wired, op, ready)
     decide(wired, admin, w)
@@ -359,3 +374,45 @@ def test_runs_can_be_listed_by_kind(wired: TestClient, op: dict[str, str], ready
         params={"product_id": str(ready.id), "kind": "product_pipeline"},
     ).json()
     assert others == []
+
+
+def test_existing_sku_from_someone_else_is_not_linked(
+    wired: TestClient, op: dict[str, str], admin: dict[str, str], ready: Product, store: FakeStore
+) -> None:
+    from decimal import Decimal
+
+    live(wired)
+    # The shop admin already sells something else under this SKU.
+    store.products["DG-FAN-001"] = StoreProduct(
+        "theirs", "DG-FAN-001", "Desk lamp", Decimal("5.00"), "published", source="admin"
+    )
+    w = waiting(wired, op, ready)
+    decide(wired, admin, w)
+    run = run_of(wired, op, w)
+    assert (run["outcome"], run["error"]) == (
+        "store_error",
+        "Another DropShop product already uses this SKU",
+    )
+    listing = listing_of(wired, op, ready)
+    assert (listing["status"], listing["store_product_id"]) == ("failed", None)
+
+
+def test_uncertain_send_is_recorded_as_unknown(
+    wired: TestClient,
+    op: dict[str, str],
+    admin: dict[str, str],
+    ready: Product,
+    store: FakeStore,
+    db_session: Session,
+) -> None:
+    from app.stores.base import StoreUncertain
+    from app.stores.dropshop import UNCERTAIN
+
+    live(wired)
+    store.fail_with = StoreUncertain(UNCERTAIN)  # type: ignore[assignment]
+    w = waiting(wired, op, ready)
+    decide(wired, admin, w)
+    approval = db_session.get(Approval, uuid.UUID(w["approval"]["id"]))
+    assert approval is not None and approval.outcome is not None
+    assert approval.outcome.startswith("Unknown:") and "Not sent" not in approval.outcome
+    assert listing_of(wired, op, ready)["error"] == UNCERTAIN

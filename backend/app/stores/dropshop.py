@@ -13,12 +13,20 @@ from app.stores.base import (
     StoreProduct,
     StoreRejected,
     StoreUnavailable,
+    StoreUncertain,
+    same_listing,
 )
 
 UNREACHABLE = "Can't reach DropShop"
+UNCERTAIN = (
+    "DropShop did not answer, so the listing may have been created. "
+    "Request approval again: it will be linked if it exists."
+)
 BAD_KEY = "The DropShop key is not valid"
 READ_ONLY = "The DropShop key is read-only"
 REFUSED = "DropShop refused the listing"
+TAKEN = "Another DropShop product already uses this SKU"
+ODD_ANSWER = "DropShop sent an unexpected answer"
 TIMEOUT_SECONDS = 10.0
 
 
@@ -27,14 +35,26 @@ def _product(data: Any) -> StoreProduct:
     if not isinstance(data, dict) or not isinstance(data.get("id"), str):
         raise StoreRejected(REFUSED)
     try:
+        image = data.get("image_url")
         return StoreProduct(
             id=data["id"],
             sku=str(data["sku"]),
             name=str(data["name"]),
             price=Decimal(str(data["price"])),
             status=str(data["status"]),
+            description=str(data.get("description") or ""),
+            stock=int(data.get("stock", 0)),
+            image_url=str(image) if image else None,
+            source=str(data.get("source", "")),
         )
-    except (KeyError, InvalidOperation):
+    except (KeyError, InvalidOperation, TypeError, ValueError):
+        raise StoreRejected(REFUSED) from None
+
+
+def _json(response: httpx.Response) -> Any:
+    try:
+        return response.json()
+    except ValueError:
         raise StoreRejected(REFUSED) from None
 
 
@@ -50,6 +70,8 @@ class DropShopAdapter:
         return f"DropShopAdapter(base={self._base!r})"
 
     def _call(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        """A connection that never opened is certainly not sent (StoreUnavailable); a
+        request that went out without an answer may have arrived (StoreUncertain)."""
         try:
             return self._client.request(
                 method,
@@ -59,16 +81,18 @@ class DropShopAdapter:
                 follow_redirects=False,
                 **kwargs,
             )
-        except httpx.HTTPError:
+        except (httpx.ConnectError, httpx.ConnectTimeout):
             raise StoreUnavailable(UNREACHABLE) from None
+        except httpx.HTTPError:
+            raise StoreUncertain(UNCERTAIN) from None
 
     @staticmethod
-    def _raise_for(response: httpx.Response) -> None:
+    def _raise_for(response: httpx.Response, *, expected: int) -> None:
         if response.status_code == 401:
             raise StoreAuthError(BAD_KEY)
         if response.status_code == 403:
             raise StoreAuthError(READ_ONLY)
-        if response.status_code >= 400:
+        if response.status_code != expected:
             raise StoreRejected(REFUSED)
 
     def health_check(self) -> StoreHealth:
@@ -78,20 +102,29 @@ class DropShopAdapter:
             return StoreHealth(True, False, None, None, UNREACHABLE)
         if response.status_code == 401:
             return StoreHealth(True, True, None, None, BAD_KEY)
-        if response.status_code != 200:
-            return StoreHealth(True, True, None, None, REFUSED)
-        data = response.json()
-        scope = data.get("scope") if isinstance(data, dict) else None
-        currency = data.get("currency") if isinstance(data, dict) else None
+        try:
+            data = response.json() if response.status_code == 200 else None
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            return StoreHealth(True, True, None, None, ODD_ANSWER)
+        scope, currency = data.get("scope"), data.get("currency")
         return StoreHealth(True, True, str(scope or ""), str(currency or ""), "Connected")
 
     def find_by_sku(self, sku: str) -> StoreProduct | None:
         response = self._call("GET", "/products", params={"sku": sku})
-        self._raise_for(response)
-        rows = response.json()
+        self._raise_for(response, expected=200)
+        rows = _json(response)
         if not isinstance(rows, list) or not rows:
             return None
         return _product(rows[0])
+
+    def _link_existing(self, listing: ListingPayload) -> tuple[StoreProduct, bool]:
+        """The SKU exists: link it only if it is exactly our own draft of this listing."""
+        existing = self.find_by_sku(listing.sku)
+        if existing is None or not same_listing(existing, listing):
+            raise StoreRejected(TAKEN)
+        return existing, True
 
     def create_draft(self, listing: ListingPayload) -> tuple[StoreProduct, bool]:
         # No status: DropShop makes every integration product a draft (only its admin publishes).
@@ -103,11 +136,20 @@ class DropShopAdapter:
             "stock": listing.stock,
             "image_url": listing.image_url,
         }
-        response = self._call("POST", "/products", json=body)
-        if response.status_code == 409:
-            existing = self.find_by_sku(listing.sku)
+        try:
+            response = self._call("POST", "/products", json=body)
+        except StoreUncertain:
+            # It may have been created: look before saying anything.
+            try:
+                existing = self.find_by_sku(listing.sku)
+            except StoreUnavailable:
+                raise StoreUncertain(UNCERTAIN) from None
             if existing is None:
-                raise StoreRejected(REFUSED)
+                raise StoreUnavailable(UNREACHABLE) from None  # it was not created
+            if not same_listing(existing, listing):
+                raise StoreRejected(TAKEN) from None
             return existing, True
-        self._raise_for(response)
-        return _product(response.json()), False
+        if response.status_code == 409:
+            return self._link_existing(listing)
+        self._raise_for(response, expected=201)
+        return _product(_json(response)), False

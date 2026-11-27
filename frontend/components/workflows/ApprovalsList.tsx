@@ -138,9 +138,28 @@ export function ApprovalsList({ isAdmin }: { isAdmin: boolean }) {
                 <dt className="text-stone-500">SKU</dt>
                 <dd className="font-mono">{text(p.sku)}</dd>
                 <dt className="text-stone-500">Price</dt>
-                <dd>{text(p.price)}</dd>
+                <dd>
+                  {formatMoney(p.price as string | null, currency)}
+                  {typeof p.validated_price === "string" && p.validated_price !== p.price && (
+                    <span className="block text-amber-900">
+                      This differs from the calculated price ({formatMoney(p.validated_price, currency)}).
+                    </span>
+                  )}
+                </dd>
                 <dt className="text-stone-500">Stock</dt>
                 <dd>{text(p.stock)}</dd>
+                <dt className="text-stone-500">Description</dt>
+                <dd className="whitespace-pre-line [overflow-wrap:anywhere]">{text(p.description)}</dd>
+                <dt className="text-stone-500">Image</dt>
+                <dd className="[overflow-wrap:anywhere]">
+                  {typeof p.image_url === "string" && /^https?:\/\//i.test(p.image_url) ? (
+                    <a href={p.image_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                      {p.image_url}
+                    </a>
+                  ) : (
+                    "None"
+                  )}
+                </dd>
                 <dt className="text-stone-500">What happens</dt>
                 <dd>
                   {p.writes === "live"
