@@ -5,6 +5,124 @@
 
 ---
 
+## 0. LATEST CHECKPOINT (2026-11-26, saved on the owner's request; read this first)
+
+### Done
+- **Phase 6** (workflows + approvals): merged to `main` (`15e1f24`).
+  - All final-review fixes were made: ready_for_listing, locks, orphan runs, live payload, migration 0008.
+- **Phase 7a** (DropShop, our own shop): merged to `main` (`8bc76c3`).
+  - Shop API `shop/api` (port 8020, DB `dropshop` at migration 0005) and shop website `shop/web` (port 3100, `/admin`).
+  - Start and stop with `scripts\start-dropshop.ps1` / `stop-dropshop.ps1`. README §12; report `docs/phase-reports/phase-7a.md`.
+  - Review fixes:
+    - integration keys always create drafts and can change only their own drafts;
+    - product `version` (a stale save gives 409);
+    - SKU race → 409;
+    - per-shopper order limit;
+    - unpaid orders expire after 30 minutes;
+    - the safe stop script;
+    - 422 responses don't echo input.
+  - Tests: shop API 74, shop web 56; DropGenius backend 469, dashboard 189; live check passed.
+- **Phase 7b** (DropGenius → DropShop listings), on branch **`phase-7b-store-listings`**:
+  - plan `docs/superpowers/plans/2026-11-26-phase-7b-store-listings.md` (`63179cb`);
+  - ledger `.superpowers/sdd/2026-11-26-phase-7b-store-listings/progress.md`.
+  - **Task 1 done (`486a4e4`):**
+    - `app/stores/` (base, dropshop adapter, fake); settings `DROPSHOP_API_URL/WEB_URL/API_KEY`; `GET /api/v1/store/status`.
+    - The adapter never sends `status`.
+  - **Task 2 done (`9a248f1`):**
+    - `listings` table (migration **0009**, applied to the dev DB `dropgenius`);
+    - `GET/PUT /api/v1/products/{id}/listing` (with a suggestion), 17 tests;
+    - the shared `product` fixture moved to `tests/integration/conftest.py`.
+
+### UPDATE 2026-11-27: Task 3 DONE and committed
+- The full suite (525) had 1 failure: `test_locked_while_pending_or_published[pending_approval]`, caused by the new release-stuck rule. The test now creates a real waiting run, and a new test covers the release.
+- Full suite time: 279 s (the earlier cut-off was a one-off).
+- **Task 4 DONE:**
+  - The dashboard "Listing in DropShop" panel: store status, form, preview, save, request approval, statuses.
+  - Approvals shows `publish_listing`; the workflow box filters `kind=product_pipeline`. Dashboard tests: 209.
+- **Task 5 DONE (`735d3eb`):**
+  - Docs: README §13, decisions 62–65, T37–T38, `docs/phase-reports/phase-7b.md`.
+  - **Live check passed:**
+    - dry run → DropShop has 0;
+    - live → 1 draft in DropShop with the same id, hidden from shoppers;
+    - wrong version 409; publish again 409; 0 key lines in the logs.
+  - Full `check.ps1`: backend 526, shop API 74, dashboard 209, shop web 56, all green.
+- **PARALLEL AGENT (owner request 2026-11-27, "create another agent parallel do other phase"): Phase 8 is being built by a separate agent.**
+  - Worktree: `C:\Users\ASUS\Desktop\dropgenius-phase8`, branch `phase-8-observability` (from main `daa4576`).
+  - **Its rules:**
+    - no migrations; its own DBs `dropgenius_p8` / `dropgenius_p8_test` (its own copy of `.env`, DB name changed);
+    - ports 8011/3010, Grafana 3001, Prometheus 9090, OTel 4317/4318;
+    - it never touches main, other branches or the memory files; architecture decisions from 70, threats from T45.
+  - **When it reports:** review its branch (fresh reviewer), then merge after 7b/7c. Watch for merge conflicts in `backend/app/main.py`, `pyproject.toml`/lock, `docker-compose.yml`, README.
+  - **Afterwards:** remove the worktree (`git worktree remove`).
+  - (The automatic tool worktree failed on Windows path case; a leftover empty worktree in `.claude/worktrees` was removed.)
+- **Phase 7c Task 1 staged** in `scratchpad/t7c1/`: `tests/unit/test_marketing_rules.py` and `app/guardrails/marketing.py`.
+  - On the 7c branch: copy the tests in, see them fail, then copy the code.
+- **Phase 7c Task 2 staged** in `scratchpad/t7c2/`:
+  - `tests/integration/test_marketing_api.py`;
+  - migration `0010_marketing_drafts.py`; `app/models/marketing.py`; `app/schemas/marketing.py`; `app/services/marketing.py`; `app/api/v1/marketing.py`.
+  - Wiring needed on the branch: export `MarketingDraft` (+ `MARKETING_CHANNELS`) from `app/models/__init__.py`, and include the router in `app/api/v1/__init__.py`.
+- **Phase 7c plan written** (untracked; commit it on a `phase-7c-marketing` branch after the 7b merge): `docs/superpowers/plans/2026-11-27-phase-7c-marketing-drafts.md`, 5 tasks:
+  1. content rules `marketing-rules-v1`;
+  2. versioned `marketing_drafts` (0010) + admin review;
+  3. AI drafting agent (Ollama, structured, guardrails, tracing) + the generate endpoint;
+  4. the dashboard Marketing panel;
+  5. docs + live check.
+  - Nothing is ever posted.
+- **ALL 5 TASKS OF 7b DONE. Now:** the fresh final review is running in the background. Then one fix pass, the `--no-ff` merge to main, a memory.md update, then Phase 7c.
+
+### (history) Task 3 code written
+- Written:
+  - `app/workflows/listing.py`;
+  - the runner builds its graph by `run.kind` (store param; `FAILED_OUTCOMES`);
+  - `workflows.py`: `continue_run` (public, passes the store from the `get_store` dependency) and the `kind` filter;
+  - `writes_mode` in `app/stores/__init__.py`;
+  - `POST /products/{id}/listing/publish` and `release_if_stuck` in `api/v1/listings.py` and `services/listings.py`.
+- `test_listing_workflow.py`: **17/17 pass**; ruff and mypy clean.
+- **The full suite showed 1 failure (`F` at ~27%) and now runs longer than 590 s** (it was about 200 s). Investigating before commit.
+
+### Earlier note: Phase 7b Task 3 (publish workflow); stopped here
+- **Written, NOT committed:** `backend/tests/integration/test_listing_workflow.py` (17 tests). It was run and **all 17 fail (RED seen)**.
+- **Still to write (the GREEN step):**
+  1. **`backend/app/workflows/listing.py`:**
+     - `build_listing_payload(db, product_id, *, settings)`: product, listing fields, `ready_approval_id`, `store:"dropshop"`, `writes: "live"|"dry_run"`.
+     - The graph `request_approval → await_approval → execute`. Execute:
+       - pending → wait;
+       - rejected → listing back to `draft`, outcome `rejected_by_admin`;
+       - stale or a hash mismatch → `mark_stale`, listing `draft`, outcome `stale`;
+       - product `ready_for_listing_at` None → outcome `not_ready`, error "The product is no longer ready for listing", listing `draft`;
+       - `claim_execution` once;
+       - dry run → listing `dry_run`, approval outcome "Dry run: DropShop was not called";
+       - live → `store.create_draft` → listing `published` (store_name, store_product_id, published_at), outcome `listed` or `already_in_store`, approval outcome "Created in DropShop as a draft";
+       - `StoreError` (or store None → "DropShop is not connected") → listing `failed` with the error, outcome `store_error`, audit `listing.publish_failed` (never the key).
+  2. **`runner.run_pipeline`:**
+     - read `run.kind` first and build the matching graph (product_pipeline → `build_pipeline`, publish_listing → the listing graph); add a `store` param;
+     - publish state is `{run_id, product_id, actor_id}`;
+     - `_apply`: outcomes `store_error` and `not_ready` also mean failed.
+  3. **`api/v1/workflows.py`:** `_continue` passes `request.app.state.store`; `GET /workflows` gets an optional `kind` filter.
+  4. **`api/v1/listings.py`:** `POST /products/{id}/listing/publish` (Writer).
+     - Lock the product; `recover_orphaned_runs`.
+     - 409s:
+       - "Approve the product first (it is not ready for listing)";
+       - "Save the listing first";
+       - "A workflow is already active for this product" (any kind);
+       - "This listing is already in the shop".
+     - Create a `WorkflowRun(kind="publish_listing")`, set the listing to `pending_approval`, commit, start it in the background → 202.
+     - Also: a `pending_approval` listing with no active run goes back to `draft` (orphan release).
+- Then: ruff + mypy + all backend tests, commit, `task-done 3`.
+
+### Pending after that
+- **7b Task 4:** dashboard listing panel.
+  - Store status line, form plus preview, save, "Request approval to publish", status line.
+  - ApprovalsList renders `publish_listing`; WorkflowPanel asks for `kind=product_pipeline`; proxy allowlist plus a `kind` query filter.
+- **7b Task 5:** docs (README section, decisions 62–65, T37–T38, `phase-7b.md`).
+  - Live check: both apps running; the key is passed by process env only, never written to `.env`.
+- **7b wrap-up:** fresh final review → one fix pass → `--no-ff` merge → memory.md.
+- **Then:**
+  - Phase **7c** (marketing drafts + content guardrails, nothing posted);
+  - Phases **8** (OpenTelemetry/Prometheus/Grafana/Observer), **9** (evaluation), **10** (cache/pgvector), **11** (analytics, backups, security, deployment);
+  - then the **Apple-style UI** redesign.
+- **Owner actions later (not needed yet):** to really send listings, create a DropShop API key (Admin → API keys → "Read and write"), set `DROPSHOP_API_KEY` in `.env`, and set `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`.
+
 ## 1. Where things stand
 
 - **Branch:** `phase-6-workflows`. Not merged to `main` yet.
@@ -224,7 +342,15 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - The review fix pass (`c35469c`) fixed all 6 important findings plus the 422 echo.
   - Shop API 74, shop web 56; the live check passed.
   - The dev DB `dropshop` is at 0005.
-- **Now:** Phase 7b on branch `phase-7b-store-listings` (plan committed there).
+- **Now:** Phase 7b on branch `phase-7b-store-listings` (plan committed there; ledger `.superpowers/sdd/2026-11-26-phase-7b-store-listings/progress.md`).
+  - **7b Task 1 done:**
+    - store adapter, `/store/status`, settings `DROPSHOP_API_URL/WEB_URL/API_KEY`;
+    - the adapter never sends `status` (DropShop refuses it).
+  - **7b Task 2 done:**
+    - listing drafts: migration 0009, applied to the dev DB `dropgenius`;
+    - `GET/PUT /products/{id}/listing` with a suggestion;
+    - 17 tests; the shared `product` fixture now lives in `tests/integration/conftest.py`.
+  - **Next:** Task 3: the `publish_listing` workflow (approval gate → dry run or a DropShop draft).
 - **Phase 7b Task 1 staged** (not in the repo yet), in `scratchpad/t7b1/`:
   - `tests/unit/test_store_adapter.py` (13 tests, MockTransport);
   - `app/stores/{base,dropshop,fake}.py`.

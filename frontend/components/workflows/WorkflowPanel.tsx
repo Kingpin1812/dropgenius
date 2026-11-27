@@ -47,7 +47,7 @@ export function WorkflowPanel({
   canAct: boolean;
   onChanged?: () => void;
 }) {
-  const runs = usePolling(() => apiGet<WorkflowRun[]>(`workflows?product_id=${productId}&limit=5`), {
+  const runs = usePolling(() => apiGet<WorkflowRun[]>(`workflows?product_id=${productId}&kind=product_pipeline&limit=5`), {
     intervalMs: 3000,
     stopWhen: runSettled,
   });

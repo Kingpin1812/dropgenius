@@ -196,3 +196,39 @@ export type ApprovalRow = {
   outcome: string | null;
   created_at: string;
 };
+
+export type StoreStatus = {
+  provider: string;
+  configured: boolean;
+  reachable: boolean;
+  scope: string | null;
+  currency: string | null;
+  writes: "live" | "dry_run";
+  message: string;
+  web_url: string;
+};
+
+export type ListingFields = {
+  sku: string;
+  title: string;
+  description: string;
+  price: string | null;
+  stock: number;
+  image_url: string | null;
+};
+
+/** What a product will look like in DropShop. It is sent only after an admin approves. */
+export type Listing = ListingFields & {
+  id: string;
+  product_id: string;
+  price: string;
+  status: "draft" | "pending_approval" | "published" | "dry_run" | "failed";
+  store_name: string | null;
+  store_product_id: string | null;
+  store_url: string | null;
+  published_at: string | null;
+  error: string | null;
+  updated_at: string;
+};
+
+export type ListingView = { listing: Listing | null; suggestion: ListingFields | null };

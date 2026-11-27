@@ -792,7 +792,52 @@ Logs are in `shop\logs\`.
   to reload first.
 - **The admin area only accepts requests from its own site,** and only the calls it needs.
 
-## 13. Running the checks
+## 13. Listing products in DropShop (Phase 7b)
+
+### a) What it does
+
+When a product is **Ready for listing** (section 11), DropGenius can put it into your shop, DropShop:
+
+1. On the product page, **Listing in DropShop** suggests a listing: SKU, title, description, and your calculated
+   price. Edit it and press **Save listing**. The preview shows how it will look.
+2. Press **Request approval to publish**. An admin sees exactly what will be sent on the **Approvals** page and
+   approves or rejects it.
+3. After approval the product is created in DropShop **as a draft**: shoppers don't see it yet. Open it from the
+   link, check it, and publish it in the DropShop admin when you are ready.
+
+DropGenius never publishes to shoppers and never deletes anything in DropShop.
+
+### b) Connect DropShop (once)
+
+1. Start DropShop (section 12) and open **Admin, API keys**. Create a key with **Read and write** and copy it.
+2. In the project's `.env`, add `DROPSHOP_API_KEY=` followed by the key. Never share this file.
+3. Restart the DropGenius backend. The listing panel then says **DropShop connected**.
+
+### c) Dry run (the default) and live
+
+By default an approved listing is a **dry run**: it is recorded as approved, but DropShop is **not** called. To
+really send approved listings, set both of these in `.env` and restart the backend:
+
+```text
+EXTERNAL_WRITES_ENABLED=true
+DRY_RUN=false
+```
+
+The approval always shows whether it is live or a dry run. An approval given for a dry run never authorises a live
+send: after switching, request approval again.
+
+### d) The safety rules (each one is tested)
+
+- Only a product that is **ready for listing** can be sent, checked when you ask **and** again just before sending.
+- The admin approves the **exact** listing. Any change afterwards (price, title, stock, readiness, live or dry run)
+  stops it as "details changed"; nothing is sent.
+- It is sent **once**. If DropShop already has the SKU (for example after a lost reply), DropGenius links that
+  product instead of creating a second one.
+- If DropShop is down, or the key is wrong or read-only, nothing is half-done: the listing says "Not sent: …" and
+  you can try again.
+- The key is never shown on a page, written to the logs, or stored in the audit trail.
+
+## 14. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -811,7 +856,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 14. Configuration
+## 15. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -848,7 +893,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 15. Project layout
+## 16. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -865,7 +910,7 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 16. Known limitations
+## 17. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
@@ -874,7 +919,8 @@ PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering r
   (CJdropshipping, Alibaba) is connected: offers come from you (form or CSV).
 - A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
   same-name companies apart (a different website or country always creates a new, unverified supplier).
-- Workflows can only mark a product **ready for listing**; DropGenius does not put products into DropShop yet (Phase 7b).
+- DropGenius creates listings in DropShop as drafts only. Updating a listing that is already in DropShop, or
+  syncing stock and price back, is not built yet. Edit it in the DropShop admin.
 - DropShop payments are test mode only. There are no real payments, no customer accounts and no emails. Unpaid
   orders expire after 30 minutes.
 - DropShop's cart page prices at most the first 100 published products.
