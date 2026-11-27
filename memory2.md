@@ -39,10 +39,36 @@
 - **Task 4 DONE:**
   - The dashboard "Listing in DropShop" panel: store status, form, preview, save, request approval, statuses.
   - Approvals shows `publish_listing`; the workflow box filters `kind=product_pipeline`. Dashboard tests: 209.
-- **Next: Task 5:**
-  - docs: README "Listing products in DropShop", decisions 62–65, T37–T38, `phase-7b.md`;
-  - live check with both apps running; the DropShop key goes in the process env only;
-  - then the fresh review and merge.
+- **Task 5 DONE (`735d3eb`):**
+  - Docs: README §13, decisions 62–65, T37–T38, `docs/phase-reports/phase-7b.md`.
+  - **Live check passed:**
+    - dry run → DropShop has 0;
+    - live → 1 draft in DropShop with the same id, hidden from shoppers;
+    - wrong version 409; publish again 409; 0 key lines in the logs.
+  - Full `check.ps1`: backend 526, shop API 74, dashboard 209, shop web 56, all green.
+- **PARALLEL AGENT (owner request 2026-11-27, "create another agent parallel do other phase"): Phase 8 is being built by a separate agent.**
+  - Worktree: `C:\Users\ASUS\Desktop\dropgenius-phase8`, branch `phase-8-observability` (from main `daa4576`).
+  - **Its rules:**
+    - no migrations; its own DBs `dropgenius_p8` / `dropgenius_p8_test` (its own copy of `.env`, DB name changed);
+    - ports 8011/3010, Grafana 3001, Prometheus 9090, OTel 4317/4318;
+    - it never touches main, other branches or the memory files; architecture decisions from 70, threats from T45.
+  - **When it reports:** review its branch (fresh reviewer), then merge after 7b/7c. Watch for merge conflicts in `backend/app/main.py`, `pyproject.toml`/lock, `docker-compose.yml`, README.
+  - **Afterwards:** remove the worktree (`git worktree remove`).
+  - (The automatic tool worktree failed on Windows path case; a leftover empty worktree in `.claude/worktrees` was removed.)
+- **Phase 7c Task 1 staged** in `scratchpad/t7c1/`: `tests/unit/test_marketing_rules.py` and `app/guardrails/marketing.py`.
+  - On the 7c branch: copy the tests in, see them fail, then copy the code.
+- **Phase 7c Task 2 staged** in `scratchpad/t7c2/`:
+  - `tests/integration/test_marketing_api.py`;
+  - migration `0010_marketing_drafts.py`; `app/models/marketing.py`; `app/schemas/marketing.py`; `app/services/marketing.py`; `app/api/v1/marketing.py`.
+  - Wiring needed on the branch: export `MarketingDraft` (+ `MARKETING_CHANNELS`) from `app/models/__init__.py`, and include the router in `app/api/v1/__init__.py`.
+- **Phase 7c plan written** (untracked; commit it on a `phase-7c-marketing` branch after the 7b merge): `docs/superpowers/plans/2026-11-27-phase-7c-marketing-drafts.md`, 5 tasks:
+  1. content rules `marketing-rules-v1`;
+  2. versioned `marketing_drafts` (0010) + admin review;
+  3. AI drafting agent (Ollama, structured, guardrails, tracing) + the generate endpoint;
+  4. the dashboard Marketing panel;
+  5. docs + live check.
+  - Nothing is ever posted.
+- **ALL 5 TASKS OF 7b DONE. Now:** the fresh final review is running in the background. Then one fix pass, the `--no-ff` merge to main, a memory.md update, then Phase 7c.
 
 ### (history) Task 3 code written
 - Written:

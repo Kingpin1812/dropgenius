@@ -49,12 +49,34 @@ Both apps ran for real: DropShop with its start script, DropGenius on port 8010.
 - **A double click on "Request approval to publish" sent two requests** when the first answer was fast. The button now stays disabled until the page shows the new status.
 - **The product-page tests' fake backend did not know the new calls.** It now answers them.
 
+## Final review (fresh reviewer, whole branch)
+
+Verdict before fixes: **ready after fixes**: 0 critical, 3 important, 12 minor. The reviewer found **no path to a store write without an approved, matching, current payload**, and confirmed all five Review Focus items.
+
+**Fixed, each with a test that failed first:**
+- **Linking a different product with the same SKU.** If DropShop already had that SKU (for example a product the shop admin made, possibly visible and at another price), DropGenius would have recorded it as "our approved draft". It now links only an identical draft of our own; anything else fails with "Another DropShop product already uses this SKU".
+- **A timeout after the request had reached DropShop was recorded as "Not sent".** DropGenius now checks: it links the product if it was created, says "Can't reach DropShop" if it was not, and records **"Unknown: DropShop did not answer…"** when it cannot tell.
+- **The approver could not see everything being sent.** The approval now shows the description, the image link, the price with its currency, and a warning when the price differs from the calculated price.
+- **Re-graded to important: unexpected answers** (a redirect, an HTML page, a wrong status) are now clean rejections instead of a crash; the store status never fails on them.
+
+**Deferred minors** (in `memory.md`):
+- a lost execution claim is labelled "listed";
+- the status line does not warn about a read-only key (publishing then fails cleanly);
+- the store currency is not compared with the pricing currency (both INR by default);
+- no row locks while executing or saving (the hash keeps it safe);
+- `GET listing` performs orphan recovery;
+- the store product id is not checked as a UUID;
+- the audits lack approval and run ids;
+- the panel does not poll;
+- `resume` passes no store (unused for publish runs);
+- an https check for non-local DropShop URLs.
+
 ## Tests
 
 | Suite | Result |
 |---|---|
-| Backend (`pytest`, Docker running) | **526**: adapter 15, store status 7, listings 18, publish workflow 17, plus everything before |
-| Dashboard (`vitest`) | **209**. Lint, type check and build are clean |
+| Backend (`pytest`, Docker running) | **542**: adapter 29, store status 7, listings 18, publish workflow 19, plus everything before |
+| Dashboard (`vitest`) | **210**. Lint, type check and build are clean |
 | DropShop | unchanged: API 74, website 56 |
 
 ## Files
