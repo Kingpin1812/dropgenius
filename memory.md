@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-11-26 (Phase 7a DropShop merged; Phase 7b store listings next)_
+_Last updated: 2026-11-27 (Phase 7b listings merged; Phase 7c marketing next; Phase 8 being built in parallel)_
 
 ---
 
@@ -22,8 +22,8 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 | 4 | Supplier discovery agent (manual/CSV first, CJ/Alibaba only with real access) | ✅ **Done**, merged to `main` (`984e989`) |
 | 5 | Product validation: deterministic Decimal cost/margin calculator | ✅ **Done**, merged to `main` |
 | 6 | LangGraph workflows + human-approval interrupts + checkpoints | ✅ **Done**, merged to `main` (`15e1f24`) |
-| 7 | Store + marketing drafts, approval-gated. Owner's call: **7a** DropShop (own shop: admin CRUD, storefront, cart, test-mode orders), **7b** DropGenius ↔ DropShop adapter (read-only → drafts → approved writes), **7c** marketing drafts + guardrails | 🟡 **7a ✅ merged** (`8bc76c3`); **7b next**; 7c after |
-| 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ⏳ |
+| 7 | Store + marketing drafts, approval-gated. Owner's call: **7a** DropShop (own shop: admin CRUD, storefront, cart, test-mode orders), **7b** DropGenius ↔ DropShop adapter (read-only → drafts → approved writes), **7c** marketing drafts + guardrails | 🟡 **7a ✅** (`8bc76c3`), **7b ✅** (`6a68245`); **7c next** |
+| 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | 🟡 **in progress in parallel** (separate agent, worktree `C:\Users\ASUS\Desktop\dropgenius-phase8`, branch `phase-8-observability`) |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ⏳ |
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ⏳ |
 | 11 | Sales analytics, backups, security hardening, deployment | ⏳ |
@@ -204,6 +204,16 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
   - **7b:** a DropGenius store adapter for DropShop. Read-only first; then listing drafts with a preview; then an approval-gated create as a **draft** in DropShop, only for products with `ready_for_listing_at`.
   - **7c:** marketing drafts and content guardrails.
 
+### ✅ DONE (2026-11-27): Phase 7b, DropGenius listings into DropShop, merged to `main` (`6a68245`)
+
+- `app/stores/` adapter, `/store/status`, `listings` (migration **0009**, applied to the dev DB), workflow kind `publish_listing` behind the Phase 6 approval gate.
+- Dry run unless `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`. Only for products that are ready for listing; creates DropShop **drafts** only.
+- A duplicate SKU links only our identical draft; an uncertain send is recorded as "Unknown".
+- Checks: backend 542, dashboard 210. The live check passed (dry run → 0 in the shop; live → 1 hidden draft). Report `docs/phase-reports/phase-7b.md`; README §13.
+- **Owner action to send for real:** a DropShop key in `.env` (`DROPSHOP_API_KEY`) plus both flags.
+
+### ▶ NEXT: Phase 7c, marketing drafts (plan `docs/superpowers/plans/2026-11-27-phase-7c-marketing-drafts.md`; Tasks 1–2 staged in the scratchpad: `t7c1`, `t7c2`)
+
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 
 - The owner asked for the "best Apple-app-style UI" once **all phases (0–11) are finished**. Not before; the functional phases come first.
@@ -216,6 +226,18 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 - Plan it like a phase: writing-plans, then TDD for any behaviour change, then a visual check in the browser.
 
 ### Deferred minor items (known, accepted for now)
+
+- Phase 7b (listings):
+  - A lost execution claim is labelled "listed".
+  - The status line ignores a read-only key scope.
+  - The store currency is not compared with the pricing currency.
+  - No row locks in execute and save_draft (the hash keeps it safe).
+  - `GET listing` does orphan recovery.
+  - The store id is not checked as a UUID.
+  - The audits lack approval and run ids.
+  - The panel doesn't poll.
+  - `resume` passes no store.
+  - No https check for non-local DropShop URLs.
 
 - Phase 7a (DropShop):
   - Order total overflow gives a 500 for absurd prices (NUMERIC(12,2) totals).
