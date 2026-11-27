@@ -33,7 +33,28 @@
     - `GET/PUT /api/v1/products/{id}/listing` (with a suggestion), 17 tests;
     - the shared `product` fixture moved to `tests/integration/conftest.py`.
 
-### In progress: Phase 7b Task 3 (publish workflow); stopped here
+### UPDATE 2026-11-27: Task 3 DONE and committed
+- The full suite (525) had 1 failure: `test_locked_while_pending_or_published[pending_approval]`, caused by the new release-stuck rule. The test now creates a real waiting run, and a new test covers the release.
+- Full suite time: 279 s (the earlier cut-off was a one-off).
+- **Task 4 DONE:**
+  - The dashboard "Listing in DropShop" panel: store status, form, preview, save, request approval, statuses.
+  - Approvals shows `publish_listing`; the workflow box filters `kind=product_pipeline`. Dashboard tests: 209.
+- **Next: Task 5:**
+  - docs: README "Listing products in DropShop", decisions 62–65, T37–T38, `phase-7b.md`;
+  - live check with both apps running; the DropShop key goes in the process env only;
+  - then the fresh review and merge.
+
+### (history) Task 3 code written
+- Written:
+  - `app/workflows/listing.py`;
+  - the runner builds its graph by `run.kind` (store param; `FAILED_OUTCOMES`);
+  - `workflows.py`: `continue_run` (public, passes the store from the `get_store` dependency) and the `kind` filter;
+  - `writes_mode` in `app/stores/__init__.py`;
+  - `POST /products/{id}/listing/publish` and `release_if_stuck` in `api/v1/listings.py` and `services/listings.py`.
+- `test_listing_workflow.py`: **17/17 pass**; ruff and mypy clean.
+- **The full suite showed 1 failure (`F` at ~27%) and now runs longer than 590 s** (it was about 200 s). Investigating before commit.
+
+### Earlier note: Phase 7b Task 3 (publish workflow); stopped here
 - **Written, NOT committed:** `backend/tests/integration/test_listing_workflow.py` (17 tests). It was run and **all 17 fail (RED seen)**.
 - **Still to write (the GREEN step):**
   1. **`backend/app/workflows/listing.py`:**
