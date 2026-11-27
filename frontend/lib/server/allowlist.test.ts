@@ -37,6 +37,10 @@ describe("isAllowed", () => {
     ["GET", "approvals"],
     ["GET", `approvals/${ID}`],
     ["POST", `approvals/${ID}/decision`],
+    ["GET", "store/status"],
+    ["GET", `products/${ID}/listing`],
+    ["PUT", `products/${ID}/listing`],
+    ["POST", `products/${ID}/listing/publish`],
   ])("allows %s %s", (method, path) => {
     expect(isAllowed(method, path)).toBe(true);
   });
@@ -64,6 +68,9 @@ describe("isAllowed", () => {
     ["POST", `approvals/${ID}`],
     ["GET", `approvals/${ID}/decision`],
     ["POST", "workflows"],
+    ["POST", `products/${ID}/listing`],
+    ["PUT", `products/${ID}/listing/publish`],
+    ["GET", "store"],
   ])("refuses %s %s", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);
   });

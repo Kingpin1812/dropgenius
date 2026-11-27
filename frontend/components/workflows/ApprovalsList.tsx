@@ -127,8 +127,30 @@ export function ApprovalsList({ isAdmin }: { isAdmin: boolean }) {
           <article key={a.id} className={`${CARD} flex flex-col gap-3`}>
             <header className="flex flex-wrap items-center gap-3">
               <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{text(p.product_name)}</h2>
-              <span className="text-sm text-stone-600">Mark ready for listing</span>
+              <span className="text-sm text-stone-600">
+                {a.action_type === "publish_listing" ? "Send listing to DropShop" : "Mark ready for listing"}
+              </span>
             </header>
+            {a.action_type === "publish_listing" ? (
+              <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+                <dt className="text-stone-500">Title</dt>
+                <dd className="[overflow-wrap:anywhere]">{text(p.title)}</dd>
+                <dt className="text-stone-500">SKU</dt>
+                <dd className="font-mono">{text(p.sku)}</dd>
+                <dt className="text-stone-500">Price</dt>
+                <dd>{text(p.price)}</dd>
+                <dt className="text-stone-500">Stock</dt>
+                <dd>{text(p.stock)}</dd>
+                <dt className="text-stone-500">What happens</dt>
+                <dd>
+                  {p.writes === "live"
+                    ? "Live: creates a draft in DropShop"
+                    : "Dry run: DropShop is not called"}
+                </dd>
+                <dt className="text-stone-500">Version</dt>
+                <dd className="font-mono text-xs">{a.payload_hash.slice(0, 12)}</dd>
+              </dl>
+            ) : (
             <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
               <dt className="text-stone-500">Supplier</dt>
               <dd>
@@ -156,6 +178,7 @@ export function ApprovalsList({ isAdmin }: { isAdmin: boolean }) {
               <dt className="text-stone-500">Version</dt>
               <dd className="font-mono text-xs">{a.payload_hash.slice(0, 12)}</dd>
             </dl>
+            )}
             {reasons.length > 0 && (
               <ul className="list-disc pl-5 text-sm text-amber-900">
                 {reasons.map((r, i) => (
