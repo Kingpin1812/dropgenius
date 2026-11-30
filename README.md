@@ -792,6 +792,97 @@ Logs are in `shop\logs\`.
   to reload first.
 - **The admin area only accepts requests from its own site,** and only the calls it needs.
 
+## 12b. Monitoring and alerts (Phase 8)
+
+### a) What it is, in plain words
+
+- **Trace id.** Every API answer now carries an `X-Trace-ID` header (and `X-Request-ID`). The same id is in every
+  log line of that request (`[request_id=… trace_id=…]`) and in the body of an unexpected error (500). Paste it into
+  Jaeger (or Langfuse, for AI and workflow steps) to see exactly what the request did.
+- **Jaeger** shows a trace as a tree: the API request → the workflow → each step (node) → the agent → the tool →
+  the call to the outside service (for example SearXNG), plus database queries. Failed parts are red.
+- **Langfuse** (Cloud, Phase 2) now also receives the workflow, its steps, the agent and the tool, with the *same*
+  trace id. It never receives database, Redis or plain HTTP details.
+- **Prometheus** collects numbers every 15 seconds from `GET /metrics`: requests, errors, latency, workflows, agents,
+  model calls and tokens, calls to outside services, and whether Postgres and Redis answer. It also checks the
+  **alert rules** (`infra/monitoring/prometheus/alerts.yml`), such as "a workflow failed" or "Postgres is down".
+- **Grafana** draws those numbers on the **DropGenius operations** dashboard.
+- **The Observer** (inside the backend) checks fixed rules every minute: failed or stuck workflows, failing outside
+  services, rejected keys, slow or failing model calls, token spikes, waiting approvals, many blocked logins, Postgres
+  or Redis down. Each problem becomes an **incident** (stored in the audit log; nothing else is ever changed). With a
+  Telegram bot configured it sends you a message; without one it only writes the message to the backend window
+  ("dry run").
+
+Nothing here needs a paid account. Everything listens on `127.0.0.1` only.
+
+### b) Start the monitoring services (once per boot)
+
+1. Add a Grafana password to your `.env` (project folder), once:
+   ```powershell
+   backend\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(18))"
+   ```
+   Put the printed value after `GRAFANA_ADMIN_PASSWORD=` in `.env`.
+2. In `.env`, set `OTEL_EXPORT_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`
+   (4318, not 4317).
+3. In the project folder:
+   ```powershell
+   docker compose --profile observability up -d
+   ```
+4. Start the backend as usual (README §3). Prometheus expects it on port **8010**; if you use another port, edit
+   `infra/monitoring/prometheus/targets/backend.json` (Prometheus re-reads it within 30 seconds).
+
+| Open | Address | Login |
+|---|---|---|
+| Grafana dashboard | http://127.0.0.1:3001 → Dashboards → DropGenius → DropGenius operations | `admin` + your `GRAFANA_ADMIN_PASSWORD` |
+| Prometheus alerts | http://127.0.0.1:9090/alerts | none (local only) |
+| Jaeger traces | http://127.0.0.1:16686 → Service `dropgenius-backend` | none (local only) |
+
+Stop them: `docker compose --profile observability stop`. Jaeger keeps traces in memory only (they vanish when it
+stops); Prometheus keeps 15 days of numbers.
+
+### c) Follow a failed workflow
+
+```powershell
+# backend window shows: ... WARNING app.workflows.runner [request_id=… trace_id=61f9…] Workflow … failed
+$h = @{ Authorization = "Bearer $token" }
+Invoke-RestMethod "http://127.0.0.1:8010/api/v1/workflows/$runId/traces" -Headers $h
+```
+
+Each item has the `trace_id` of one pass (start or Continue) and a `jaeger_url`; open it. In Jaeger you can also search
+by tag: `workflow.run_id=<the run id>`.
+
+### d) Incidents
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8010/api/v1/observer/incidents" -Headers $h            # open ones
+Invoke-RestMethod "http://127.0.0.1:8010/api/v1/observer/incidents?status=all" -Headers $h
+Invoke-RestMethod "http://127.0.0.1:8010/api/v1/observer/status" -Headers $h
+Invoke-RestMethod -Method Post "http://127.0.0.1:8010/api/v1/observer/evaluate" -Headers $h   # admins: check now
+```
+
+Admins and operators can read incidents; only admins can ask for a check now. An incident resolves by itself when the
+problem is gone. `OBSERVER_INTERVAL_SECONDS` (default 60; 0 = off) sets how often the rules run.
+
+**Telegram (optional):** create a bot with @BotFather, send it a message, then put `TELEGRAM_BOT_TOKEN` and
+`TELEGRAM_CHAT_ID` in `.env` and restart the backend. Both are needed; with only one, it stays a dry run.
+
+### e) Check the alert rules
+
+```powershell
+docker run --rm -v "${PWD}\infra\monitoring\prometheus:/p" --entrypoint promtool prom/prometheus:v3.16.0 test rules /p/alerts.test.yml
+```
+
+### f) Safety rules (each one is tested)
+
+- **No secrets in traces, logs or metrics.** Prompts and model answers never go to Jaeger; keys, tokens, passwords,
+  cookies, emails and phone numbers are masked in spans, span events, error messages and log lines; the collector
+  deletes credential headers again. Metric labels are route templates and fixed status names, never ids or emails.
+- **`/metrics` in production needs `METRICS_TOKEN`** (without it the endpoint answers 404).
+- **The Observer only reads, and writes only its own incident records.** It never changes products, prices,
+  suppliers, budgets, approvals or settings; it only recommends what a person should check.
+- **The Observer is watched from outside:** Prometheus alerts when the backend (which hosts it) stops answering, or
+  when its last check is older than 5 minutes.
+
 ## 13. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
@@ -839,6 +930,13 @@ All settings live in `.env` (copied from `.env.example`). The important ones rig
 | `RESEARCH_RUN_TIMEOUT_MINUTES` | `30` | A run with no progress for this long stops blocking new runs |
 | `SEARXNG_SECRET` | (set by you) | Secret for your local search engine |
 | `YOUTUBE_API_KEY` | empty | Optional. Google Cloud → enable "YouTube Data API v3" → API key (free quota: 10,000 units a day; one search costs 100, so about 100 searches) |
+| `OTEL_EXPORT_ENABLED` | `false` | Send spans to the local collector (Phase 8; trace ids exist either way) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://127.0.0.1:4318` | The collector's OTLP/HTTP address |
+| `JAEGER_UI_URL` | `http://127.0.0.1:16686` | Where trace links point |
+| `METRICS_TOKEN` | empty | Bearer token for `GET /metrics`; required in production |
+| `OBSERVER_INTERVAL_SECONDS` | `60` | How often the Observer checks its rules (0 = off) |
+| `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` | empty | Optional incident messages; both needed, else dry run |
+| `GRAFANA_ADMIN_PASSWORD` | empty | Needed to start Grafana (`--profile observability`) |
 
 If your `.env` was copied before Phase 1, the new variables are simply missing and the defaults above apply.
 
