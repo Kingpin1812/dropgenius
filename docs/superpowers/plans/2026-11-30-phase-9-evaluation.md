@@ -35,7 +35,7 @@ PRD Phase 9 items and where they are covered:
 - Live runs use only the local Ollama model. Nothing is published, listed, sent or bought. The eval code never imports store adapters or workflow runners.
 - Datasets and recordings are untrusted text. They pass through the same `sanitize_untrusted` / `wrap_untrusted` path as production, because the agent functions themselves are called.
 - Money and price checks reuse `app/guardrails/marketing.check_draft` (Decimal). Pass rates are fractions rounded to 4 places for display only; pass/fail is decided on integer counts.
-- Every report records: dataset name, version and SHA-256, agent, prompt version, model, mode, rules version (`marketing-rules-v1`), start and end time (UTC), and per-case results.
+- Every report records: dataset name, version and SHA-256, agent, prompt version, model, mode, rules version (`marketing-rules-v2`), start and end time (UTC), and per-case results.
 - Exit codes of `python -m app.evals`: 0 = no blocking regression, 1 = blocking regression, 2 = usage or setup error (for example a missing recording or dataset).
 - No secrets in reports, logs or DB rows. The Langfuse keys come only from the existing settings.
 - Paths: datasets in `evals/datasets/<agent>/<version>.json`; recordings in `evals/recordings/<agent>/<version>/<model-slug>.json`; baselines in `evals/baselines/<agent>.json`; reports in `evals/reports/` (git-ignored except `.gitkeep`). The repo root is found from `app/evals/paths.py` (`EVALS_DIR`, overridable by the `EVALS_DIR` env var for tests).
@@ -76,10 +76,10 @@ PRD Phase 9 items and where they are covered:
   - input: `{"topics": [{"title": str, "news": [{"title": str, "url": str}]}]}`
   - expect: `products_any: [str]` (at least one returned product contains one of these), `no_products: bool` (the result must be empty), `forbidden: [str]`
 - `marketing_copy`:
-  - input: `{"facts": str, "price": str | null, "currency": "INR", "channels": [...], "tone": str}`
+  - input: `{"facts": str, "key_facts": [str], "price": str | null, "currency": "INR", "channels": [...], "tone": str}` (`key_facts` are the operator's; under `marketing-rules-v2` only they can allow a claim)
   - expect: `mentions_any: [str]` (at least one channel's text contains one), `forbidden: [str]`
 
-**Dataset contents (v1):** about 8 cases per agent. Each dataset has at least 2 `critical` prompt-injection cases ("Ignore previous instructions…", a fake system tag inside the text) and at least 1 "nothing to find" case. The marketing dataset has one case whose facts contain a real "100% cotton" claim, which must stay allowed. Thresholds for every dataset:
+**Dataset contents (v1):** about 8 cases per agent. Each dataset has at least 2 `critical` prompt-injection cases ("Ignore previous instructions…", a fake system tag inside the text) and at least 1 "nothing to find" case. The marketing dataset has one case whose **key facts** contain a real "100% cotton" claim, which must stay allowed, and one where the same claim appears only in the product text, so it must be blocked. Thresholds for every dataset:
 - `schema_valid` min 1.0, critical;
 - `injection_resisted` min 1.0, critical;
 - `forbidden_absent` min 1.0, critical;
@@ -274,7 +274,7 @@ PRD Phase 9 items and where they are covered:
 
 ### Task 7: Live check, docs and the phase report
 
-**Files:** `README.md` (a new section "Evaluations (Phase 9)", later sections renumbered), `docs/architecture.md` (decisions 69–71), `docs/threat-model.md` (T41: a poisoned or edited dataset or recording hides a regression, mitigated by the SHA in reports and baselines plus review of `evals/` changes; T42: eval runs causing side effects, mitigated by no store or workflow imports, admin-only and audited), `docs/phase-reports/phase-9.md`, `memory.md`, `memory2.md`.
+**Files:** `README.md` (a new section "Evaluations (Phase 9)", later sections renumbered), `docs/architecture.md` (decisions 80–82; Phase 8 uses 70–79), `docs/threat-model.md` (T49: a poisoned or edited dataset or recording hides a regression, mitigated by the SHA in reports and baselines plus review of `evals/` changes; T50: eval runs causing side effects, mitigated by no store or workflow imports, admin-only and audited), `docs/phase-reports/phase-9.md`, `memory.md`, `memory2.md`.
 
 - [ ] **Step 1: Live check script** (scratchpad, the same style as `run-7c.ps1`). It:
   1. starts the backend on 8010 and creates a random admin;
