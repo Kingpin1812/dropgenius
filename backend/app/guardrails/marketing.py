@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Literal
 
-from app.guardrails.untrusted import detect_injection_signals
+from app.guardrails.untrusted import detect_injection_signals, strip_injected_sentences
 
 RULES_VERSION = "marketing-rules-v1"
 Severity = Literal["block", "warn"]
@@ -146,9 +146,13 @@ def _check_text(text: str, facts: Facts, facts_lower: str, facts_squashed: str) 
 def check_draft(
     fields: dict[str, str | list[str]], facts: Facts, limits: dict[str, int]
 ) -> list[Finding]:
-    """All findings for a draft, field by field (lists such as hashtags are joined)."""
-    facts_lower = facts.text.lower()
-    facts_squashed = _squash(facts.text)
+    """All findings for a draft, field by field (lists such as hashtags are joined).
+
+    Evidence comes only from fact sentences without instruction-like text, so a hostile
+    supplier description cannot make a forbidden claim look "stated by the facts"."""
+    evidence = strip_injected_sentences(facts.text)
+    facts_lower = evidence.lower()
+    facts_squashed = _squash(evidence)
     findings: list[Finding] = []
     for name, value in fields.items():
         text = " ".join(value) if isinstance(value, list) else value

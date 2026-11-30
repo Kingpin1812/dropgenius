@@ -1,19 +1,26 @@
 """/api/v1/.../marketing: versioned marketing drafts, checked by content rules and reviewed by
 an admin. Drafts only: nothing is ever posted from here."""
 
+import threading
 import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import ValidationError
 
-from app.api.deps import DbSession, require_roles
+from app.agents.marketing_copy import PROMPT_VERSION, generate_drafts
+from app.api.deps import DbSession, get_llm_provider, require_roles
+from app.api.v1.ai import raise_llm_http
+from app.llm.errors import LLMError
+from app.llm.provider import LLMProvider
 from app.models import MarketingDraft, Product, User
 from app.schemas.marketing import (
     CHANNEL_MODELS,
     Channel,
     DraftIn,
     DraftOut,
+    GenerateIn,
+    GenerateOut,
     MarketingView,
     ReviewIn,
 )
@@ -105,3 +112,77 @@ def review_draft(
         raise HTTPException(status.HTTP_409_CONFLICT, "Fix the blocked findings first") from None
     db.commit()
     return draft_out(draft)
+
+
+_locks: dict[uuid.UUID, threading.Lock] = {}
+_locks_guard = threading.Lock()
+
+
+def generation_lock(product_id: uuid.UUID) -> threading.Lock:
+    """One AI generation at a time per product (in this process)."""
+    with _locks_guard:
+        return _locks.setdefault(product_id, threading.Lock())
+
+
+@router.post("/products/{product_id}/marketing/generate")
+def generate_marketing(
+    product_id: uuid.UUID,
+    body: GenerateIn,
+    request: Request,
+    db: DbSession,
+    user: Writer,
+    provider: Annotated[LLMProvider, Depends(get_llm_provider)],
+) -> GenerateOut:
+    """Ask the local AI model for drafts (one per channel). Each is checked by the content
+    rules and saved as a new draft version. Nothing is posted. Can take a minute on a CPU."""
+    settings = request.app.state.settings
+    if not settings.agents_enabled:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "AI features are disabled (AGENTS_ENABLED=false)"
+        )
+    product = _product(db, product_id)
+    lock = generation_lock(product.id)
+    if not lock.acquire(blocking=False):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "A draft is already being written for this product"
+        )
+    try:
+        facts = marketing.facts_for(db, product, body.key_facts)
+        try:
+            results = generate_drafts(
+                product_facts=facts.text,
+                price=f"{facts.price:.2f}" if facts.price is not None else None,
+                currency=facts.currency,
+                channels=list(body.channels),
+                tone=body.tone,
+                provider=provider,
+                tracing=request.app.state.tracing,
+                settings=settings,
+                user_id=str(user.id),
+                request_id=_request_id(request),
+            )
+        except LLMError as exc:
+            raise_llm_http(exc, provider.model)
+        drafts: dict[str, DraftOut] = {}
+        failed: dict[str, str] = {}
+        for channel, result in results.items():
+            if result.content is None:
+                failed[channel] = result.error or "Failed"
+                continue
+            draft = marketing.save_version(
+                db,
+                product,
+                channel,
+                result.content,
+                body.key_facts,
+                source="ai",
+                actor=user,
+                request_id=_request_id(request),
+                model=provider.model,
+                prompt_version=PROMPT_VERSION,
+            )
+            drafts[channel] = draft_out(draft)
+        db.commit()
+        return GenerateOut(drafts=drafts, failed=failed)
+    finally:
+        lock.release()

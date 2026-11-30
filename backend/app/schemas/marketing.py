@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 Channel = Literal["product_copy", "social", "email", "ad"]
 
@@ -102,6 +102,25 @@ class DraftOut(BaseModel):
 
 class MarketingView(BaseModel):
     drafts: dict[str, DraftOut]
+
+
+class GenerateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    channels: Annotated[list[Channel], Field(min_length=1, max_length=4)]
+    tone: Literal["friendly", "premium", "simple"] = "friendly"
+    key_facts: Annotated[list[KeyFact], Field(max_length=10)] = []
+
+    @field_validator("channels")
+    @classmethod
+    def _unique(cls, value: list[str]) -> list[str]:
+        if len(set(value)) != len(value):
+            raise ValueError("Each channel once")
+        return value
+
+
+class GenerateOut(BaseModel):
+    drafts: dict[str, DraftOut]
+    failed: dict[str, str]
 
 
 class ReviewIn(BaseModel):
