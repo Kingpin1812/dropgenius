@@ -205,6 +205,20 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 50. **Versioned settings, frozen results.** Settings are never updated in place; each validation stores the settings version, the offer id, and every input and result as text, so later changes never alter what was shown. "Newest" is ordered by wall-clock time (not the transaction's `now()`).
 51. **Recommendation sets status; admins can override with a reason.** The override is audited with old/new status, the reason, and the latest validation id. After an override (`products.decided_by_admin`, migration 0006) an operator's calculation records its recommendation but keeps the admin decision; an admin's own calculation replaces it. Break-even that no price can reach is reported as `unreachable`, distinct from unknown inputs.
 
+## What Phase 7c added
+
+- `app/guardrails/marketing.py` (`marketing-rules-v1`): deterministic content rules.
+- `app/agents/marketing_copy.py`: one structured call per channel to the local model.
+- `marketing_drafts` (migration 0010).
+- Routes: `GET /api/v1/products/{id}/marketing`, `.../{channel}/history`, `POST .../marketing/drafts`, `POST .../marketing/generate`, `POST /api/v1/marketing/drafts/{id}/review`.
+- Dashboard: the "Marketing drafts" panel.
+
+## Phase 7c decisions
+
+66. **Rules decide, the model only writes.** Every draft (AI or typed) is checked by deterministic rules; blocking findings make approval impossible. The LLM is never the judge of its own output (CLAUDE.md §5.5, FREE_APIS §3.5 "Marketing safety").
+67. **Facts are untrusted, and so is the evidence.** Product and supplier text reaches the model only inside the fenced untrusted block. The "claim stated in the facts" exemption uses only fact sentences without instruction-like text, so a hostile description cannot unlock a forbidden claim. Found by a test during the phase.
+68. **Versioned drafts, review on the latest only, never posted.** Each edit or generation adds a version with its findings, rules version, model and prompt version. Review is admin-only, needs a reason and is audited; there is no publishing adapter at all.
+
 ## What Phase 7b added
 
 - `app/stores/`: the `StoreAdapter` interface, `DropShopAdapter` (DropShop's integration API) and `FakeStore` for tests.

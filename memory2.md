@@ -5,6 +5,18 @@
 
 ---
 
+## 000. UPDATE 2026-11-30 (resume)
+- Docker was down after a reboot; I started it.
+- The Phase 8 agent had stopped when the session ended, with uncommitted partial work in its worktree (plan + telemetry start). It was resumed with the same rules.
+- **Phase 7c Task 3 DONE (committed):**
+  - AI drafting agent + `/marketing/generate`;
+  - **a real hole was fixed:** injected "facts" could unlock a forbidden claim. The rules now ignore instruction-like fact sentences as evidence.
+  - Tests: rules 36, marketing API + generation 31.
+- **Phase 7c Task 4 DONE (committed):**
+  - Dashboard "Marketing drafts" panel: generate, cards with Must fix / Check, edit = new version, history, admin approve or reject.
+  - 225 dashboard tests; lint, types and build clean.
+- **Next:** Task 5 (docs + live check with real Ollama if running), then the fresh review and merge.
+
 ## 00. CHECKPOINT 2026-11-27 (today's process; saved on the owner's request; READ THIS FIRST)
 
 ### Done today

@@ -837,7 +837,53 @@ send: after switching, request approval again.
   you can try again.
 - The key is never shown on a page, written to the logs, or stored in the audit trail.
 
-## 14. Running the checks
+## 14. Marketing drafts (Phase 7c)
+
+### a) What it does
+
+On a product page, **Marketing drafts** writes copy for four channels: **Product copy**, a **Social post**, an
+**Email**, and an **Ad**. Your local AI model (Ollama) writes it, or you type it. Every version is checked by fixed
+content rules and kept. An admin can approve a version for use.
+
+**Drafts only: nothing is posted anywhere.** DropGenius has no connection to social media, email or ad accounts.
+
+### b) Write drafts
+
+Tick the channels, choose a tone, optionally add **key facts** (one per line, for example "Water-resistant
+(IPX4)"), and press **Write drafts with AI**. On this laptop it takes about 30 seconds per channel. If one channel
+fails, the others are still saved.
+
+The AI only uses the product facts: the listing if there is one (title, description, price), otherwise the product
+and its calculated price, plus your key facts. Product descriptions from suppliers are treated as data, never as
+instructions.
+
+### c) The content rules (`marketing-rules-v1`)
+
+**Must fix** (a version with these cannot be approved):
+
+- health or medical claims: "cures", "heals", "clinically", "FDA", "doctor-recommended";
+- guarantees and absolutes: "guaranteed", "100%", "risk-free", "#1";
+- fake urgency: "only 3 left", "hurry", "limited stock", "today only";
+- fake social proof: "10,000 happy customers", "rated 4.9 stars", "bestseller", quoted testimonials;
+- discounts or free gifts that are not in the facts;
+- any price other than the product's price (₹999, Rs 999, INR 999 and 999.00 all count as 999.00).
+
+A claim is allowed when the product facts state the same words, but never from a fact sentence that contains
+instructions.
+
+**Check** (shown, but approval is allowed):
+
+- numbers or ratings that are not in the facts (for example "IPX7", "5000 mAh");
+- text too long for the channel;
+- instruction-like text copied into the copy.
+
+### d) Edit, history and review
+
+**Edit** saves a **new version**; old versions stay in **History**. An admin presses **Approve** or **Reject** and
+gives a reason (kept in the audit log). Only the newest version can be reviewed. Approving one version does not
+approve later edits.
+
+## 15. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -856,7 +902,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 15. Configuration
+## 16. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -893,7 +939,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 16. Project layout
+## 17. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -910,7 +956,7 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 17. Known limitations
+## 18. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
@@ -919,6 +965,8 @@ PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering r
   (CJdropshipping, Alibaba) is connected: offers come from you (form or CSV).
 - A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
   same-name companies apart (a different website or country always creates a new, unverified supplier).
+- Marketing drafts are never posted: there is no social, email or ad integration (by design for now). The AI
+  model is small and slow on this CPU (about 30 seconds per channel); its copy needs a human read.
 - DropGenius creates listings in DropShop as drafts only. Updating a listing that is already in DropShop, or
   syncing stock and price back, is not built yet. Edit it in the DropShop admin.
 - DropShop payments are test mode only. There are no real payments, no customer accounts and no emails. Unpaid
