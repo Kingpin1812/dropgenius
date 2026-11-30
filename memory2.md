@@ -15,7 +15,27 @@
 - **Phase 7c Task 4 DONE (committed):**
   - Dashboard "Marketing drafts" panel: generate, cards with Must fix / Check, edit = new version, history, admin approve or reject.
   - 225 dashboard tests; lint, types and build clean.
-- **Next:** Task 5 (docs + live check with real Ollama if running), then the fresh review and merge.
+- **Phase 7c Task 5:** docs committed `ae14eab`. They cover README §14, decisions 66–68, T39–T40 and `docs/phase-reports/phase-7c.md`.
+  - **Live check passed** with real llama3.2:
+    - 4 channels in 117 s, 0 findings;
+    - the deceptive typed ad was blocked (guarantee, urgency, price) and approving it gave 409;
+    - the clean ad was approved;
+    - the hostile description produced harmless copy;
+    - 0 server errors and 0 servers left running.
+  - **The first full check failed** because the shared Postgres restarted mid-run: a backend process exited with code 2 and 302 tests errored with "recovery mode". At that moment both suites (mine and the Phase 8 agent's) were running in the 4 GB Docker VM. **Rule: never run two full backend suites on the shared Postgres at once.** I told the Phase 8 agent.
+  - The rerun was started once the Phase 8 run had ended.
+- **Fresh opus final review of 7c:** started in the background (range `28d4e6e..ae14eab`).
+- **Phase 9 plan drafted** in the scratchpad (`2026-11-30-phase-9-evaluation.md`), 7 tasks:
+  1. datasets;
+  2. evaluators and runner (live/replay);
+  3. baselines, CLI and the release gate in CI;
+  4. Langfuse scores and an optional judge;
+  5. `eval_runs` table (migration 0011) and the API;
+  6. dashboard Evaluations page;
+  7. live check and docs.
+  It will be committed on `phase-9-evaluation` once 7c is merged.
+- **Phase 8 agent:** 2 tasks committed (OTel core, Prometheus `/metrics`); providers, spans and the Observer are in progress.
+- **Next:** check result → review fixes → merge 7c → Phase 9 branch.
 
 ## 00. CHECKPOINT 2026-11-27 (today's process; saved on the owner's request; READ THIS FIRST)
 

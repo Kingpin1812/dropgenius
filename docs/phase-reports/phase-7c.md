@@ -41,8 +41,8 @@ Test product: a neck fan with a calculated price of ₹999, and the key fact "Wa
 
 | Suite | Result |
 |---|---|
-| Backend (`pytest`, Docker running) | TESTS_BACKEND: content rules 36, marketing API 18, AI drafting 13, plus everything before |
-| Dashboard (`vitest`) | TESTS_DASHBOARD. Lint, type check and build are clean |
+| Backend (`pytest`, Docker running) | **609**: content rules 36, marketing API 18, AI drafting 13, plus everything before |
+| Dashboard (`vitest`) | **225** (15 new since 7b, 8 of them for the marketing panel). Lint, type check and build are clean |
 | DropShop | unchanged: API 74, website 56 |
 
 ## Files
