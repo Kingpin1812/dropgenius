@@ -26,6 +26,7 @@ from app.llm.factory import make_provider
 from app.observability.setup import install_observability, start_observability
 from app.observability.telemetry import flush_telemetry
 from app.observability.tracing import init_tracing, shutdown_tracing
+from app.observer.wiring import observer_lifespan
 from app.research.connectors.google_trends import GoogleTrendsConnector
 from app.research.connectors.searxng import SearxngConnector
 from app.research.connectors.youtube import YouTubeConnector
@@ -72,7 +73,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "backend restarts with the database reachable.",
                 type(exc).__name__,
             )
-        yield
+        async with observer_lifespan(app):  # the Observer's background loop (Phase 8)
+            yield
         shutdown_tracing(app.state.tracing)  # send buffered traces before exit
         flush_telemetry()
         app.state.checkpoints.close()

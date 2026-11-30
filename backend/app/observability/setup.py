@@ -26,3 +26,7 @@ def install_observability(app: FastAPI) -> None:
     app.add_exception_handler(Exception, unhandled_error_handler)
     telemetry.instrument_app(app)
     telemetry.instrument_engine(app.state.engine)
+    from app.observer.wiring import build_observer
+
+    app.state.observer = build_observer(app)  # its loop starts in the lifespan
+    app.state.observer_running = False

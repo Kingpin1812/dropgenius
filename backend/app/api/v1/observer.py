@@ -5,19 +5,35 @@ Observer's own incident audit rows. GETs never write.
 """
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
 from app.api.deps import DbSession, get_checkpointer, require_roles
 from app.models import User, WorkflowRun
-from app.schemas.observability import WorkflowTraceOut
+from app.observer.service import Observer, list_incidents, open_incident_rows
+from app.schemas.observability import (
+    EvaluationOut,
+    IncidentOut,
+    ObserverStatusOut,
+    WorkflowTraceOut,
+)
 from app.workflows.runner import workflow_traces
 
 router = APIRouter(tags=["observability"])
 
 Reader = Annotated[User, Depends(require_roles("admin", "operator", "viewer"))]
+Staff = Annotated[User, Depends(require_roles("admin", "operator"))]
+Admin = Annotated[User, Depends(require_roles("admin"))]
 Checkpointer = Annotated[Any, Depends(get_checkpointer)]
+
+
+def get_observer(request: Request) -> Observer:
+    observer: Observer = request.app.state.observer
+    return observer
+
+
+ObserverDep = Annotated[Observer, Depends(get_observer)]
 
 
 @router.get("/workflows/{run_id}/traces")
@@ -38,3 +54,35 @@ def list_run_traces(
         )
         for ref in workflow_traces(checkpointer, run_id)
     ]
+
+
+@router.get("/observer/incidents")
+def incidents(
+    db: DbSession,
+    user: Staff,
+    status_filter: Annotated[Literal["open", "resolved", "all"], Query(alias="status")] = "open",
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[IncidentOut]:
+    """Incidents found by the Observer's deterministic rules, newest first."""
+    return list_incidents(db, status=status_filter, limit=limit)
+
+
+@router.get("/observer/status")
+def observer_status(
+    request: Request, db: DbSession, user: Staff, observer: ObserverDep
+) -> ObserverStatusOut:
+    settings = request.app.state.settings
+    return ObserverStatusOut(
+        enabled=bool(getattr(request.app.state, "observer_running", False)),
+        interval_seconds=settings.observer_interval_seconds,
+        last_evaluation_at=observer.last_evaluation_at,
+        last_status=observer.last_status,
+        notifier="telegram" if observer.notifier.channel == "telegram" else "dry_run",
+        open_incidents=len(open_incident_rows(db)),
+    )
+
+
+@router.post("/observer/evaluate")
+def evaluate_now(user: Admin, observer: ObserverDep) -> EvaluationOut:
+    """Admins: run the rules now. Writes only incident records (audit events)."""
+    return observer.run_once()
