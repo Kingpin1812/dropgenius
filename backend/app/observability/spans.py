@@ -103,8 +103,9 @@ def finish_agent(span: Span, agent: str, *, ok: bool) -> None:
 # --- graph nodes -----------------------------------------------------------------------
 
 
-def traced_node(name: str, fn: Callable[[S], S]) -> Callable[[S], S]:
-    """Wrap a LangGraph node: a `graph.node <name>` span plus a node metric. A node that
+def traced_node(name: str, fn: Callable[[S], S]) -> Any:
+    """Wrap a LangGraph node: a `graph.node <name>` span plus a node metric (typed Any:
+    LangGraph's node protocols want a named `state` parameter). A node that
     returns an `error` is a failed node; a pause (interrupt) is not a failure."""
 
     @functools.wraps(fn)

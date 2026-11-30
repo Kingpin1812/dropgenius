@@ -6,8 +6,9 @@ updated from it after every step so the API and dashboard never read LangGraph i
 
 import logging
 import threading
+import time
 import uuid
-from typing import Any
+from typing import Any, NamedTuple
 
 import psycopg
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -19,11 +20,25 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import Approval, WorkflowRun
+from app.observability.metrics import WORKFLOW_DURATION, WORKFLOW_PASSES
+from app.observability.spans import mark_error, observed
+from app.observability.telemetry import continued_context, current_trace_id
 from app.research.service import ResearchConnectors, SessionScope
 from app.workflows import approvals
 from app.workflows.pipeline import build_pipeline
 
 logger = logging.getLogger(__name__)
+
+KIND = "product_pipeline"
+TRACE_KEY = "dg_trace_id"  # checkpoint metadata keys (Phase 8; no migration needed)
+REQUEST_KEY = "dg_request_id"
+
+
+class TraceRef(NamedTuple):
+    trace_id: str
+    request_id: str | None
+    seen_at: str  # checkpoint timestamp (ISO 8601, UTC)
+
 
 RECURSION_LIMIT = 25
 RESUME = "continue"  # never None: LangGraph 1.2.20 fails on Command(resume=None)
@@ -216,16 +231,92 @@ def run_pipeline(
     connectors: ResearchConnectors,
     settings: Settings,
     executor_id: str,
+    trace_context: dict[str, str] | None = None,
+    request_id: str | None = None,
 ) -> None:
     """Start (resume=False) or continue (resume=True) a run. Never raises: an unexpected
-    failure is recorded on the run, and its pending approval is closed."""
+    failure is recorded on the run, and its pending approval is closed.
+
+    `trace_context` (W3C headers captured in the request) continues the request's trace,
+    so one trace id covers request -> workflow -> nodes -> agent -> tool -> provider. The
+    trace and request ids go into this pass's checkpoint metadata (no extra table)."""
+    started = time.monotonic()
+    attrs = {
+        "workflow.kind": KIND,
+        "workflow.run_id": str(run_id),
+        "workflow.resume": resume,
+        "dropgenius.request_id": request_id or "",
+    }
+    status = "missing"
+    with (
+        continued_context(trace_context),
+        observed(f"workflow {KIND}", kind="chain", attributes=attrs) as span,
+    ):
+        _run_pass(
+            run_id,
+            resume=resume,
+            session_scope=session_scope,
+            checkpointer=checkpointer,
+            connectors=connectors,
+            settings=settings,
+            executor_id=executor_id,
+            metadata={TRACE_KEY: current_trace_id() or "", REQUEST_KEY: request_id or ""},
+        )
+        outcome = ""
+        try:
+            with session_scope() as db:
+                run = db.get(WorkflowRun, run_id)
+                if run is not None:
+                    status, outcome = run.status, run.outcome or ""
+        except Exception as exc:  # noqa: BLE001 - telemetry must never fail the runner
+            logger.warning("Workflow %s status unreadable (%s)", run_id, type(exc).__name__)
+        span.set_attribute("workflow.status", status)
+        span.set_attribute("workflow.outcome", outcome)
+        if status == "failed":
+            mark_error(span, "Workflow failed")
+            logger.warning("Workflow %s failed (outcome %s)", run_id, outcome or "none")
+    WORKFLOW_PASSES.labels(KIND, status).inc()
+    WORKFLOW_DURATION.labels(KIND).observe(time.monotonic() - started)
+
+
+def workflow_traces(checkpointer: Any, run_id: uuid.UUID, limit: int = 200) -> list[TraceRef]:
+    """Trace ids of a run's passes, newest first, read from checkpoint metadata."""
+    config: Any = {"configurable": {"thread_id": str(run_id)}}
+    refs: dict[str, TraceRef] = {}
+    for item in checkpointer.list(config, limit=limit):  # newest checkpoint first
+        meta = item.metadata or {}
+        trace_id = str(meta.get(TRACE_KEY) or "")
+        if not trace_id:
+            continue
+        ts = str((item.checkpoint or {}).get("ts") or "")
+        request_id = str(meta.get(REQUEST_KEY) or "") or None
+        # Keep the earliest timestamp of each pass (the last one seen).
+        refs[trace_id] = TraceRef(trace_id, request_id, ts)
+    return list(refs.values())
+
+
+def _run_pass(
+    run_id: uuid.UUID,
+    *,
+    resume: bool,
+    session_scope: SessionScope,
+    checkpointer: Any,
+    connectors: ResearchConnectors,
+    settings: Settings,
+    executor_id: str,
+    metadata: dict[str, str],
+) -> None:
     graph = build_pipeline(
         checkpointer=checkpointer,
         session_scope=session_scope,
         connectors=connectors,
         settings=settings,
     )
-    config: Any = {"configurable": {"thread_id": str(run_id)}, "recursion_limit": RECURSION_LIMIT}
+    config: Any = {
+        "configurable": {"thread_id": str(run_id)},
+        "recursion_limit": RECURSION_LIMIT,
+        "metadata": metadata,
+    }
     try:
         with session_scope() as db:
             run = db.get(WorkflowRun, run_id)

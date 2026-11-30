@@ -69,6 +69,13 @@ class Settings(BaseSettings):
     otel_exporter_otlp_endpoint: str = "http://127.0.0.1:4318"
     # Bearer token Prometheus sends to GET /metrics. Required in production (else 404).
     metrics_token: SecretStr = SecretStr("")
+    # Where trace links point (the Jaeger UI from the `observability` compose profile).
+    jaeger_ui_url: str = "http://127.0.0.1:16686"
+    # Observer (FR-10): seconds between evaluations; 0 turns the background loop off.
+    observer_interval_seconds: int = Field(60, ge=0, le=3600)
+    # Optional Telegram alerts. Both empty = dry run (incidents are only logged).
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_chat_id: str = ""
 
     # Auth
     session_ttl_hours: int = Field(8, ge=1, le=168)
