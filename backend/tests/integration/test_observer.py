@@ -203,3 +203,16 @@ def test_lifespan_runs_the_loop_and_stops_it(monkeypatch: pytest.MonkeyPatch) ->
     off = create_app(Settings(_env_file=None, app_env="test", observer_interval_seconds=0))
     with TestClient(off):
         assert off.state.observer_running is False
+
+
+def test_an_evaluation_is_one_trace_kept_out_of_langfuse(db_session: Session) -> None:
+    from app.observability.tracing import export_to_langfuse
+    from tests.otel import by_name, captured_spans
+
+    spans = captured_spans()
+    make_observer(db_session, RecordingNotifier()).run_once()
+    root = by_name(spans.get_finished_spans(), "observer evaluate")
+    assert root.parent is None
+    assert root.instrumentation_scope is not None
+    assert root.instrumentation_scope.name == "dropgenius.observer"
+    assert export_to_langfuse(root) is False  # every 60 s would flood Langfuse

@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from opentelemetry.context import Context
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -27,12 +28,14 @@ from app.observability.metrics import (
     OBSERVER_LAST_RUN,
     OBSERVER_OPEN,
 )
+from app.observability.telemetry import provider
 from app.observer.notify import Notifier, format_message
 from app.observer.rules import Finding, RunInfo, Snapshot, Thresholds, evaluate
 from app.schemas.observability import EvaluationOut, IncidentOut
 from app.services.audit import record_audit
 
 logger = logging.getLogger(__name__)
+_TRACER = provider().get_tracer("dropgenius.observer")
 
 OPENED = "incident.opened"
 RESOLVED = "incident.resolved"
@@ -283,7 +286,9 @@ class Observer:
         self._db_down_notified = False
 
     def run_once(self) -> EvaluationOut:
-        with self._lock:
+        # One trace root per evaluation (its DB and probe calls nest under it), on a tracer
+        # Langfuse does not export: a check every minute is not an AI trace.
+        with self._lock, _TRACER.start_as_current_span("observer evaluate", context=Context()):
             return self._run_once()
 
     def _run_once(self) -> EvaluationOut:
