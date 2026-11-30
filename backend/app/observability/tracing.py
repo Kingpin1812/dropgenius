@@ -46,11 +46,21 @@ _PHONE = re.compile(r"(?<![\w.+:-])(?:\+\d{1,3}[\s-]?)?(?:\d[\s-]?){9,13}\d(?![\
 # Whole-key match, so counters like "prompt_tokens"/"max_tokens" are kept.
 _SENSITIVE_KEY = re.compile(
     r"(?i)^(.*[_-])?(password|passwd|secret|api[_-]?key|authorization|access[_-]?token"
-    r"|refresh[_-]?token|token)$"
+    r"|refresh[_-]?token|token|cookie|set[_-]cookie|private[_-]?key)$"
+)
+# Telegram bot tokens travel in the URL path (/bot<id>:<secret>/...).
+_BOT_TOKEN = re.compile(r"\bbot\d{5,}:[A-Za-z0-9_-]{20,}")
+# Credentials in a URL: user:password@host, or ?key=... style query parameters.
+_URL_USERINFO = re.compile(r"(://)[^/\s:@]{1,256}:[^/\s@]{1,256}@")
+_URL_SECRET_PARAM = re.compile(
+    r"(?i)([?&](?:key|api[_-]?key|token|access[_-]?token|secret|password|sig|signature)=)[^&#\s]+"
 )
 
 
 def _mask_text(text: str) -> str:
+    text = _BOT_TOKEN.sub("bot[REDACTED]", text)
+    text = _URL_USERINFO.sub(r"\1[REDACTED]@", text)
+    text = _URL_SECRET_PARAM.sub(r"\1[REDACTED]", text)
     text = _BEARER.sub("Bearer [REDACTED]", text)
     text = _LANGFUSE_KEY.sub("[REDACTED_KEY]", text)
     text = _API_KEY.sub("[REDACTED_KEY]", text)
@@ -88,6 +98,22 @@ def _mask_attribute(value: Any) -> Any:
     if isinstance(value, (list, tuple)):
         return type(value)(_mask_attribute(v) for v in value)
     return value
+
+
+def mask_text(text: str) -> str:
+    """Redact secrets, keys, emails and phone numbers in free text (logs, span text)."""
+    return _mask_text(text)
+
+
+def mask_value(value: Any) -> Any:
+    """Masked copy of one telemetry value (JSON strings are masked structurally)."""
+    return _mask_attribute(value)
+
+
+def is_sensitive_key(key: str) -> bool:
+    """True for keys naming a secret, including flattened ones such as
+    `http.request.header.authorization` or `langfuse.observation.metadata.api_key`."""
+    return bool(_SENSITIVE_KEY.match(key) or _SENSITIVE_KEY.match(key.rsplit(".", 1)[-1]))
 
 
 def mask_otel_spans(*, params: MaskOtelSpansParams) -> MaskOtelSpansResult | None:

@@ -23,6 +23,8 @@ from app.core.tls import use_system_trust_store
 from app.db.session import make_engine, make_session_factory
 from app.llm.errors import ProviderNotSupported
 from app.llm.factory import make_provider
+from app.observability.setup import install_observability, start_observability
+from app.observability.telemetry import flush_telemetry
 from app.observability.tracing import init_tracing, shutdown_tracing
 from app.research.connectors.google_trends import GoogleTrendsConnector
 from app.research.connectors.searxng import SearxngConnector
@@ -72,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         yield
         shutdown_tracing(app.state.tracing)  # send buffered traces before exit
+        flush_telemetry()
         app.state.checkpoints.close()
         app.state.research_http.close()
 
@@ -90,6 +93,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.boot_id = uuid.uuid4().hex
     if settings.tls_use_system_trust_store:
         use_system_trust_store()  # before any HTTPS client (Langfuse exporter) is created
+    # OpenTelemetry first: Langfuse then joins the same tracer provider (one trace id).
+    start_observability(app, settings)
     # Tracing starts before any model client is built (Langfuse instruments OpenAI).
     app.state.tracing = init_tracing(settings)
     # Creating the engine opens no connection; the first query does.
@@ -126,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(health_router)
     app.include_router(api_v1, prefix="/api/v1")
+    install_observability(app)  # metrics, trace ids on errors, server spans
     return app
 
 
