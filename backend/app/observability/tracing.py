@@ -14,8 +14,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from langfuse import Langfuse, propagate_attributes
+from langfuse.span_filter import is_default_export_span
 from langfuse.types import MaskOtelSpansParams, MaskOtelSpansResult, OtelSpanPatch
-from opentelemetry import context as otel_context
+from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter
 
 from app.core.config import Settings
@@ -139,6 +140,16 @@ class TracingState:
     client: Langfuse | None
 
 
+OWN_SCOPE = "dropgenius"  # our workflow/node/agent/tool/model spans (see spans.py)
+
+
+def export_to_langfuse(span: ReadableSpan) -> bool:
+    """Langfuse gets its own spans, model spans, and our agent spans — never the FastAPI,
+    database, Redis or HTTP-client spans (those go to the OTel backend only)."""
+    scope = span.instrumentation_scope
+    return is_default_export_span(span) or (scope is not None and scope.name == OWN_SCOPE)
+
+
 def init_tracing(settings: Settings, *, span_exporter: SpanExporter | None = None) -> TracingState:
     """Start Langfuse when both keys are configured; otherwise return a disabled state.
 
@@ -157,6 +168,7 @@ def init_tracing(settings: Settings, *, span_exporter: SpanExporter | None = Non
             release=settings.app_version,
             mask_otel_spans=mask_otel_spans,
             span_exporter=span_exporter,
+            should_export_span=export_to_langfuse,
         )
         # Import after the client exists so the integration reuses this single instance.
         import langfuse.openai  # noqa: F401
@@ -207,23 +219,18 @@ def traced_workflow(
     if not tracing.enabled or client is None:
         yield WorkflowHandle()
         return
-    # Start from an empty context so the workflow is its own trace root. Otherwise it is
-    # parented to FastAPI's `fastapi.endpoint` span, which Langfuse filters out as
-    # framework noise, leaving an orphan. The HTTP request stays linked via request_id.
-    token = otel_context.attach(otel_context.Context())
-    try:
-        with propagate_attributes(user_id=user_id, metadata=metadata, trace_name=name):
-            with client.start_as_current_observation(
-                as_type="span", name=name, input=input
-            ) as span:
-                handle = WorkflowHandle(trace_id=client.get_current_trace_id(), _span=span)
-                try:
-                    yield handle
-                except Exception as exc:
-                    span.update(level="ERROR", status_message=type(exc).__name__)
-                    raise
-    finally:
-        otel_context.detach(token)
+    # Phase 8: the workflow stays in the request's trace (one trace id for Jaeger and
+    # Langfuse). Langfuse does not export the FastAPI span above it, and marks this span
+    # as the trace's application root instead (`langfuse.internal.is_app_root`), so the
+    # Langfuse view still starts here. (Phase 2 started from an empty context instead.)
+    with propagate_attributes(user_id=user_id, metadata=metadata, trace_name=name):
+        with client.start_as_current_observation(as_type="span", name=name, input=input) as span:
+            handle = WorkflowHandle(trace_id=client.get_current_trace_id(), _span=span)
+            try:
+                yield handle
+            except Exception as exc:
+                span.update(level="ERROR", status_message=type(exc).__name__)
+                raise
 
 
 def trace_url(tracing: TracingState, trace_id: str | None) -> str | None:

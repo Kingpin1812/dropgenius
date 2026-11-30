@@ -186,24 +186,32 @@ def test_app_starts_tracing_and_flushes_on_shutdown(monkeypatch: pytest.MonkeyPa
     assert calls == ["setup", "shutdown"]
 
 
-def test_workflow_is_a_root_even_inside_a_framework_span() -> None:
-    # FastAPI >=0.16x opens a `fastapi.endpoint` span per request. Langfuse filters such
-    # framework spans, so a workflow parented to one would show as an orphan in Langfuse.
-    from opentelemetry.sdk.trace import TracerProvider
+def test_workflow_joins_the_request_trace_and_is_the_langfuse_app_root() -> None:
+    # Phase 8: one trace id for the request and the AI workflow. Langfuse drops the
+    # framework span and marks the workflow as the trace's application root, so the
+    # Langfuse view is not an orphan. Our own spans (scope "dropgenius") are exported too.
+    from app.observability import telemetry
 
     exporter = InMemorySpanExporter()
     t = init_tracing(enabled_settings(), span_exporter=exporter)
     assert t.client is not None
-    framework_tracer = TracerProvider().get_tracer("fastapi")
+    framework_tracer = telemetry.provider().get_tracer("opentelemetry.instrumentation.fastapi")
     try:
-        with framework_tracer.start_as_current_span("fastapi.endpoint"):
+        with framework_tracer.start_as_current_span("GET /api/v1/x") as request_span:
             with traced_workflow(t, name="root-check", input={}, user_id=None, metadata={}):
-                pass
+                with telemetry.tracer().start_as_current_span("tool searxng.search"):
+                    pass
         t.client.flush()
     finally:
         t.client.shutdown()
-    [span] = [s for s in exporter.get_finished_spans() if s.name == "root-check"]
-    assert span.parent is None
+    exported = exporter.get_finished_spans()
+    names = {s.name for s in exported}
+    assert "GET /api/v1/x" not in names  # framework spans never reach Langfuse
+    [span] = [s for s in exported if s.name == "root-check"]
+    assert span.context.trace_id == request_span.get_span_context().trace_id
+    assert (span.attributes or {}).get("langfuse.internal.is_app_root") is True
+    [tool] = [s for s in exported if s.name == "tool searxng.search"]
+    assert tool.parent is not None and tool.parent.span_id == span.context.span_id
 
 
 # --- security hardening S5/S6: more masking, and a regex that stays fast ---------------

@@ -7,6 +7,8 @@ import httpx
 
 from app.core.config import Settings
 from app.guardrails.untrusted import sanitize_untrusted
+from app.observability.providers import ObservedTransport, host_map
+from app.observability.telemetry import instrument_http_client
 
 USER_AGENT = "DropGeniusResearch/0.1"
 MAX_URL_CHARS = 1000
@@ -17,13 +19,18 @@ for _name in ("httpx", "httpcore"):
 
 
 def make_http_client(settings: Settings) -> httpx.Client:
-    """One shared client: bounded timeout, generic User-Agent, limited redirects."""
-    return httpx.Client(
+    """One shared client: bounded timeout, generic User-Agent, limited redirects.
+    Every call is counted per provider (Prometheus) and traced (OpenTelemetry)."""
+    hosts = host_map(searxng_base_url=settings.searxng_base_url)
+    client = httpx.Client(
         timeout=settings.research_http_timeout_seconds,
         headers={"User-Agent": USER_AGENT},
         follow_redirects=True,
         max_redirects=5,
+        transport=ObservedTransport(httpx.HTTPTransport(), hosts),
     )
+    instrument_http_client(client)
+    return client
 
 
 def safe_url(url: object) -> str | None:
