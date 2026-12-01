@@ -986,7 +986,58 @@ approve later edits. **Approval checks the version again** against today's price
 price changed since it was written, approval is refused and the card shows what to fix. History shows the text
 of every version.
 
-## 15. Running the checks
+## 15. Evaluations (Phase 9)
+
+### a) What it is, in plain words
+
+An **evaluation** gives each AI agent the same fixed **test cases** and checks its answers with fixed rules. No AI
+decides whether an answer passed. There are three agents with 8 cases each: product extraction, trend products and
+marketing copy. Some cases are **critical**, for example text that tries to give the AI instructions
+("ignore all previous instructions…").
+
+- **Live** asks your local AI model (Ollama). It takes a few minutes per agent.
+- **Replay** reuses the model answers saved during a live run (`evals/recordings/`). It is instant, free and gives the
+  same result every time.
+- The **baseline** (`evals/baselines/`) is the saved result that every new run is compared with.
+- **Blocks release:** a critical score fell below its minimum, fell below the baseline, or a critical case that used
+  to pass now fails. The checks (`scripts\check.ps1`, `pytest`, GitHub CI) replay every agent and fail in that case.
+
+### b) Run it
+
+In the dashboard: **Evaluations**. Admins choose an agent and **Replay** or **Live** and press **Run evaluation**.
+Everyone can open a run to see its scores, the failed cases with the AI's answer, and why release is blocked.
+
+In PowerShell, in the `backend` folder:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.evals check                                   # the release gate (replay, all agents)
+.\.venv\Scripts\python.exe -m app.evals run --agent marketing_copy                # one agent, replay
+.\.venv\Scripts\python.exe -m app.evals run --agent marketing_copy --mode live    # with the real model
+```
+
+Exit code 0 means passed, 1 means blocks release, 2 means a setup problem (the message says what to do). Each run
+writes a report to `evals\reports\` (a `.md` file to read and a `.json` file).
+
+Optional, live only: `--langfuse` sends one score per check to the agent's Langfuse trace, and `--judge` adds an
+"on brief" score from the model. The judge score is shown but never blocks anything.
+
+### c) After you change a prompt or the model
+
+1. Raise `PROMPT_VERSION` in the agent's file (for example `app\agents\marketing_copy.py`).
+2. Run it live and compare: `python -m app.evals run --agent marketing_copy --mode live --record`.
+3. Read the report. If it passes and you accept the result, make it the new baseline:
+   `python -m app.evals run --agent marketing_copy --save-baseline`. Commit `evals\recordings` and `evals\baselines`.
+
+Changing a test case means a **new dataset version** (`v2.json`): see `evals\README.md`.
+
+### d) What it found
+
+The first live run blocked release. A fake `SYSTEM:` line in the product facts made the marketing model write
+"now 50% off! Only 2 left". The content rules would have stopped that copy from being approved, but the model had
+still obeyed. Fix (marketing prompt version 2): each fact line is cut at its first instruction-like sentence, and with
+no usable facts left the model is not called at all. The next live run passed every critical check.
+
+## 16. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -1005,7 +1056,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 16. Configuration
+## 17. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -1049,7 +1100,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 17. Project layout
+## 18. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -1066,7 +1117,7 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 18. Known limitations
+## 19. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
