@@ -184,3 +184,40 @@ class OrderOut(BaseModel):
 class PlacedOrderOut(BaseModel):
     order: OrderOut
     token: str  # the shopper key to this order, shown once
+
+
+# --- Integration: orders for DropGenius analytics (no personal data) --------------------
+
+
+class IntegrationOrderItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    product_id: uuid.UUID | None
+    sku: str
+    name: str
+    unit_price: MoneyOut
+    quantity: int
+    line_total: MoneyOut
+
+
+class IntegrationOrderOut(BaseModel):
+    """An order without the shopper's name, email, address or order token."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    status: str
+    currency: str
+    total: MoneyOut
+    country: str
+    created_at: datetime
+    paid_at: datetime | None
+    shipped_at: datetime | None
+    cancelled_at: datetime | None
+    updated_at: datetime
+    items: list[IntegrationOrderItemOut]
+
+
+class IntegrationOrdersPage(BaseModel):
+    orders: list[IntegrationOrderOut]
+    next_cursor: str | None
