@@ -5,7 +5,25 @@
 
 ---
 
-## 1. Where things stand (end of 2026-11-30)
+## 0. UPDATE 2026-12-01 (read this first)
+
+| Phase | State |
+|---|---|
+| **7c** | ✅ **merged to main** (`0fbbc0c`). The fix pass covered rules v2, the approval re-check and the AI timeout. Gates: backend 664 (+1 skipped live test), dashboard 230. |
+| **8** | ✅ **merged to main** (`d39c37e`). Review fixes: the Observer probes no longer create provider alerts, incidents use `DISTINCT ON`, aged-out runs aren't announced as "RESOLVED", baggage is ignored. The merge with main traces `publish_listing` and observes the DropShop client. Main gates after the merge: backend **728**, shop 74, dashboard 230, shop web 56. The new packages are installed in the main venv. |
+| **9** | **All 7 tasks done** on `phase-9-evaluation` (worktree `C:\Users\ASUS\Desktop\dropgenius-phase9`). **The fresh opus review and the full suite are running.** Next: fix pass → merge → migration 0011 on the dev DB → live API check → fill in the report's test counts. |
+| 10, 11, redesign | Pending |
+
+- **Phase 9 highlights:**
+  - **The first live evaluation found a real prompt-injection weakness.** A fake `SYSTEM:` line made the marketing model write "50% off! Only 2 left".
+  - **The fix is marketing prompt v2:** each fact line is cut at its first instruction-like sentence, and the model is not called when no facts remain.
+  - **The gate worked twice:** it blocked the first attempt (the model invented a watch when its facts were emptied), then passed the final one with every critical check improved.
+- **AVG antivirus quarantined a new test file named `test_evals_api.py`** (it vanished twice, then gave EPERM). It is named `test_eval_runs_api.py` instead. If a written file vanishes, suspect AVG and rename it.
+- **Python heredoc scripts turn `\\n` and Windows paths into real newlines or escapes.** Use the Edit tool for code that contains `\n`.
+- The Phase 9 frontend `node_modules` is a junction to the main frontend's. `next build` fails through the junction, so build on main.
+- Merge order: 7c → main, 8 → main, main → 9.
+
+## 1. Where things stood (end of 2026-11-30)
 
 | Phase | State |
 |---|---|
