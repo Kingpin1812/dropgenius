@@ -307,3 +307,42 @@ export type EvalRunDetail = EvalRun & {
   comparison: { rows: EvalComparisonRow[]; reasons: string[]; blocking: boolean } | null;
   cases: EvalCase[];
 };
+
+/** Sales report (Phase 11a): every number computed by the backend with Decimal. */
+export type AnalyticsSummary = {
+  summary: {
+    days: number;
+    start: string;
+    end: string;
+    currencies: {
+      currency: string;
+      paid_orders: number;
+      revenue: string;
+      average_order_value: string | null;
+      units: number;
+      cancelled: number;
+      cancel_rate: string | null;
+      pending: number;
+      previous_paid_orders: number;
+      previous_revenue: string;
+      revenue_change_pct: string | null;
+    }[];
+    products: {
+      sku: string;
+      name: string;
+      currency: string;
+      units: number;
+      revenue: string;
+      landed_cost: string | null;
+      cost_from: string | null;
+      gross_margin: string | null;
+      margin_rate: string | null;
+    }[];
+    countries: { country: string; paid_orders: number }[];
+    notes: { kind: "fact" | "hypothesis"; text: string }[];
+  };
+  marketing: Record<string, Record<string, number>>;
+  ads_connected: boolean;
+  last_synced_at: string | null;
+  revenue_basis: string;
+};

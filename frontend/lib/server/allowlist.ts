@@ -10,6 +10,7 @@ const RULES: Record<string, RegExp[]> = {
     /^auth\/me$/,
     /^research\/connectors$/,
     /^cache\/status$/,
+    /^analytics\/(summary|sync)$/,
     /^research\/runs$/,
     new RegExp(`^research/runs/${ID}$`),
     new RegExp(`^research/runs/${ID}/candidates$`),
@@ -32,6 +33,7 @@ const RULES: Record<string, RegExp[]> = {
   POST: [
     /^research\/runs$/,
     /^cache\/research\/clear$/,
+    /^analytics\/sync$/,
     new RegExp(`^research/candidates/${ID}/(shortlist|dismiss)$`),
     new RegExp(`^products/${ID}/offers(/import)?$`),
     new RegExp(`^offers/${ID}/prefer$`),

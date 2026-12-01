@@ -20,6 +20,7 @@ const FORWARDED_QUERY: Record<string, RegExp> = {
   status: /^(pending|approved|rejected|stale)$/,
   kind: /^(product_pipeline|publish_listing)$/,
   agent: /^(product_extraction|trend_candidates|marketing_copy)$/,
+  days: /^(7|30|90)$/,
 };
 
 function reply(data: unknown, status: number): NextResponse {

@@ -1,11 +1,14 @@
 """In-memory store for tests: records calls; can be told to fail."""
 
 import uuid
+from datetime import datetime
 
 from app.stores.base import (
     ListingPayload,
     StoreError,
     StoreHealth,
+    StoreOrder,
+    StoreOrdersPage,
     StoreProduct,
     StoreRejected,
     same_listing,
@@ -19,6 +22,7 @@ class FakeStore:
         self.products: dict[str, StoreProduct] = {}
         self.calls: list[str] = []
         self.fail_with: StoreError | None = None
+        self.orders: list[StoreOrder] = []
 
     def health_check(self) -> StoreHealth:
         self.calls.append("health")
@@ -50,3 +54,23 @@ class FakeStore:
         )
         self.products[listing.sku] = product
         return product, False
+
+    def list_orders(
+        self,
+        *,
+        updated_since: datetime | None = None,
+        cursor: str | None = None,
+        limit: int = 100,
+    ) -> StoreOrdersPage:
+        """Pages by position (the cursor is the next index), oldest change first."""
+        self.calls.append("orders")
+        if self.fail_with is not None:
+            raise self.fail_with
+        rows = sorted(
+            (o for o in self.orders if updated_since is None or o.updated_at >= updated_since),
+            key=lambda o: (o.updated_at, o.id),
+        )
+        start = int(cursor) if cursor else 0
+        page = rows[start : start + limit]
+        more = start + limit < len(rows)
+        return StoreOrdersPage(tuple(page), str(start + limit) if more else None)
