@@ -7,6 +7,7 @@ Secrets use `SecretStr` so they never show up in `repr()`, logs, or API output.
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -62,6 +63,19 @@ class Settings(BaseSettings):
     )
     langfuse_public_key: str = ""
     langfuse_secret_key: SecretStr = SecretStr("")
+    # OpenTelemetry (Phase 8): spans always exist (trace ids in logs and responses) but are
+    # sent only when enabled, over OTLP/HTTP to the local collector (port 4318).
+    otel_export_enabled: bool = False
+    otel_exporter_otlp_endpoint: str = "http://127.0.0.1:4318"
+    # Bearer token Prometheus sends to GET /metrics. Required in production (else 404).
+    metrics_token: SecretStr = SecretStr("")
+    # Where trace links point (the Jaeger UI from the `observability` compose profile).
+    jaeger_ui_url: str = "http://127.0.0.1:16686"
+    # Observer (FR-10): seconds between evaluations; 0 turns the background loop off.
+    observer_interval_seconds: int = Field(60, ge=0, le=3600)
+    # Optional Telegram alerts. Both empty = dry run (incidents are only logged).
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_chat_id: str = ""
 
     # Auth
     session_ttl_hours: int = Field(8, ge=1, le=168)
@@ -100,6 +114,15 @@ class Settings(BaseSettings):
             and PLACEHOLDER_DB_PASSWORD in self.database_url.get_secret_value()
         ):
             raise ValueError("DATABASE_URL still uses the placeholder password")
+        return self
+
+    @model_validator(mode="after")
+    def _check_otlp_endpoint(self) -> "Settings":
+        parts = urlsplit(self.otel_exporter_otlp_endpoint)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError("OTEL_EXPORTER_OTLP_ENDPOINT must be an http(s) URL")
+        if parts.username or parts.password:
+            raise ValueError("OTEL_EXPORTER_OTLP_ENDPOINT must not contain credentials")
         return self
 
     @model_validator(mode="after")

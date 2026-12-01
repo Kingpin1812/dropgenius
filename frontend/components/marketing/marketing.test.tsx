@@ -159,3 +159,66 @@ describe("MarketingPanel", () => {
     }
   });
 });
+
+describe("MarketingPanel after the final review", () => {
+  it("refreshes and explains when writing outlasts the wait", async () => {
+    const fetchMock = routeFetch({
+      [VIEW]: { body: { drafts: {} } },
+      [GENERATE]: {
+        status: 504,
+        body: { detail: "The server took too long to answer. It may still have done it: check before trying again." },
+      },
+    });
+    const user = userEvent.setup();
+    render(<MarketingPanel productId={PID} canAct isAdmin={false} />);
+    await screen.findByText("No drafts yet.");
+    await user.click(screen.getByRole("button", { name: "Write drafts with AI" }));
+    expect(await screen.findByText(/still be writing them/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(callsTo(fetchMock, VIEW)).toBe(2));
+  });
+
+  it("shows the key facts the copy relies on, on the card and when reviewing", async () => {
+    routeFetch({ [VIEW]: { body: { drafts: { ad: { ...AD, key_facts: ["Cures headaches"] } } } } });
+    const user = userEvent.setup();
+    render(<MarketingPanel productId={PID} canAct isAdmin />);
+    const card = await screen.findByRole("article", { name: "Ad" });
+    expect(within(card).getByText("Key facts you gave: Cures headaches")).toBeInTheDocument();
+    await user.click(within(card).getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Key facts you gave: Cures headaches")).toBeInTheDocument();
+    expect(within(dialog).getByText("A light neck fan for hot days.")).toBeInTheDocument();
+  });
+
+  it("history shows each version's content and findings", async () => {
+    routeFetch({
+      [VIEW]: { body: { drafts: { ad: AD } } },
+      [HISTORY]: { body: [AD, { ...BLOCKED, id: "v1", version: 1, status: "rejected" }] },
+    });
+    const user = userEvent.setup();
+    render(<MarketingPanel productId={PID} canAct isAdmin={false} />);
+    const card = await screen.findByRole("article", { name: "Ad" });
+    await user.click(within(card).getByRole("button", { name: "History" }));
+    await user.click(await within(card).findByText("v1 · Rejected"));
+    expect(within(card).getByText("Hurry, limited stock!")).toBeInTheDocument();
+    expect(within(card).getAllByText(/Guarantee or absolute claim/).length).toBeGreaterThan(0);
+  });
+
+  it("a review conflict is shown in the dialog and the card refreshes", async () => {
+    const fetchMock = routeFetch({
+      [VIEW]: { body: { drafts: { ad: AD } } },
+      [REVIEW]: {
+        status: 409,
+        body: { detail: "The product facts or the content rules changed: this version now has problems to fix" },
+      },
+    });
+    const user = userEvent.setup();
+    render(<MarketingPanel productId={PID} canAct isAdmin />);
+    const card = await screen.findByRole("article", { name: "Ad" });
+    await user.click(within(card).getByRole("button", { name: "Approve" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByLabelText(/Reason/), "Copy checked");
+    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    expect(await within(dialog).findByText(/now has problems to fix/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(callsTo(fetchMock, VIEW)).toBe(2));
+  });
+});

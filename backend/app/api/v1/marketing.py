@@ -104,6 +104,12 @@ def review_draft(
         )
     except marketing.AlreadyReviewed:
         raise HTTPException(status.HTTP_409_CONFLICT, "This draft was already reviewed") from None
+    except marketing.FactsChanged:
+        db.commit()  # keep the refreshed findings so the card shows what to fix
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "The product facts or the content rules changed: this version now has problems to fix",
+        ) from None
     except marketing.NotLatest:
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Only the latest version can be reviewed"
@@ -148,6 +154,10 @@ def generate_marketing(
         )
     try:
         facts = marketing.facts_for(db, product, body.key_facts)
+        user_id = str(user.id)
+        # End the read transaction (nothing is pending): the model calls can take minutes and
+        # must not hold a pooled connection idle in a transaction. Objects reload when used.
+        db.commit()
         try:
             results = generate_drafts(
                 product_facts=facts.text,
@@ -158,7 +168,7 @@ def generate_marketing(
                 provider=provider,
                 tracing=request.app.state.tracing,
                 settings=settings,
-                user_id=str(user.id),
+                user_id=user_id,
                 request_id=_request_id(request),
             )
         except LLMError as exc:

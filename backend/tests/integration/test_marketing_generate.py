@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from app.api.deps import get_llm_provider
 from app.core.config import Settings
-from app.llm.errors import InvalidModelOutput, ProviderUnavailable
+from app.llm.errors import InvalidModelOutput, ProviderTimeout, ProviderUnavailable
 from app.llm.types import ChatMessage, LLMUsage, StructuredResult
 from app.models import Product
 from tests.conftest import Login, MakeUser
@@ -209,3 +209,16 @@ def test_viewer_cannot_generate(
     use(api_client, ChannelFake(GOOD))
     make_user(role="viewer", email="viewer@example.com")
     assert generate(api_client, login("viewer@example.com"), product).status_code == 403
+
+
+def test_model_outage_midway_keeps_the_written_channels(
+    api_client: TestClient, op: dict[str, str], product: Product
+) -> None:
+    fake = use(api_client, ChannelFake({**GOOD, "EmailIn": ProviderTimeout("slow")}))
+    r = generate(api_client, op, product)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert set(body["drafts"]) == {"product_copy", "social"}
+    assert set(body["failed"]) == {"email", "ad"}
+    assert "stopped answering" in body["failed"]["email"]
+    assert fake.calls == ["marketing-product_copy", "marketing-social", "marketing-email"]

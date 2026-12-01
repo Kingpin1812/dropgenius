@@ -6,7 +6,6 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-import httpx
 import psycopg
 from fastapi import FastAPI, Request, status
 from fastapi.encoders import jsonable_encoder
@@ -24,14 +23,17 @@ from app.core.tls import use_system_trust_store
 from app.db.session import make_engine, make_session_factory
 from app.llm.errors import ProviderNotSupported
 from app.llm.factory import make_provider
+from app.observability.setup import install_observability, start_observability
+from app.observability.telemetry import flush_telemetry
 from app.observability.tracing import init_tracing, shutdown_tracing
+from app.observer.wiring import observer_lifespan
 from app.research.connectors.google_trends import GoogleTrendsConnector
 from app.research.connectors.searxng import SearxngConnector
 from app.research.connectors.youtube import YouTubeConnector
 from app.research.http import make_http_client
 from app.research.service import ResearchConnectors
 from app.services.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
-from app.stores import make_store
+from app.stores import make_store, make_store_client
 from app.workflows.runner import Checkpoints
 
 
@@ -72,8 +74,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "backend restarts with the database reachable.",
                 type(exc).__name__,
             )
-        yield
+        async with observer_lifespan(app):  # the Observer's background loop (Phase 8)
+            yield
         shutdown_tracing(app.state.tracing)  # send buffered traces before exit
+        flush_telemetry()
         app.state.checkpoints.close()
         app.state.research_http.close()
         app.state.store_http.close()
@@ -93,6 +97,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.boot_id = uuid.uuid4().hex
     if settings.tls_use_system_trust_store:
         use_system_trust_store()  # before any HTTPS client (Langfuse exporter) is created
+    # OpenTelemetry first: Langfuse then joins the same tracer provider (one trace id).
+    start_observability(app, settings)
     # Tracing starts before any model client is built (Langfuse instruments OpenAI).
     app.state.tracing = init_tracing(settings)
     # Creating the engine opens no connection; the first query does.
@@ -102,7 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # One HTTP client shared by all research connectors (no request is made here).
     app.state.research_http = make_http_client(settings)
     # The store gets its own client: no redirects; the adapter sets a timeout per call.
-    app.state.store_http = httpx.Client(follow_redirects=False)
+    app.state.store_http = make_store_client(settings)
     app.state.store = make_store(settings, app.state.store_http)
     # LangGraph checkpoints in PostgreSQL: tables set up at startup, pool opened on first use.
     app.state.checkpoints = Checkpoints(settings.database_url.get_secret_value())
@@ -132,6 +138,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(SecurityHeadersMiddleware)
     app.include_router(health_router)
     app.include_router(api_v1, prefix="/api/v1")
+    install_observability(app)  # metrics, trace ids on errors, server spans
     return app
 
 

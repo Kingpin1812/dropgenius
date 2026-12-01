@@ -5,6 +5,9 @@ import os
 # This must run before any `app` import (app.main builds an app at import time).
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
+os.environ["OTEL_EXPORT_ENABLED"] = "false"  # spans stay in memory (Phase 8)
+os.environ["TELEGRAM_BOT_TOKEN"] = ""  # the Observer never notifies from tests
+os.environ["TELEGRAM_CHAT_ID"] = ""
 
 import uuid  # noqa: E402
 from collections.abc import Callable  # noqa: E402

@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.guardrails.untrusted import sanitize_untrusted, wrap_untrusted
-from app.llm.errors import InvalidModelOutput
+from app.llm.errors import InvalidModelOutput, LLMError
 from app.llm.provider import LLMProvider
 from app.llm.types import ChatMessage
 from app.observability.tracing import TracingState, traced_workflow
@@ -21,6 +21,7 @@ AGENT_NAME = "marketing_copy"
 PROMPT_NAME = "marketing-copy"
 PROMPT_VERSION = "1"
 INVALID = "The AI model returned an invalid response."
+STOPPED = "The AI model stopped answering. Try this channel again later."
 
 SYSTEM_PROMPT = """You write short marketing copy for an online shop, in plain English.
 Rules:
@@ -69,8 +70,8 @@ def generate_drafts(
     request_id: str | None,
 ) -> dict[str, ChannelResult]:
     """One structured call per channel. A channel whose output is invalid is reported as
-    failed; the others are kept. Provider outages (LLMError other than invalid output)
-    propagate to the caller."""
+    failed; the others are kept. A provider outage before any channel is written propagates
+    to the caller; after that, the written channels are kept and the rest marked failed."""
     facts = sanitize_untrusted(product_facts, settings.llm_max_input_chars)
     price_line = (
         f"Price: {price} {currency}" if price else "Price: not set (do not mention a price)"
@@ -112,6 +113,13 @@ def generate_drafts(
             except (InvalidModelOutput, ValidationError):
                 results[channel] = ChannelResult(None, INVALID)
                 continue
+            except LLMError:
+                if not any(r.content is not None for r in results.values()):
+                    raise  # nothing written yet: report the outage itself
+                # Keep what was already written; the rest can be retried later.
+                for rest in channels[channels.index(channel) :]:
+                    results[rest] = ChannelResult(None, STOPPED)
+                break
             results[channel] = ChannelResult(result.data.model_dump(), None)
         workflow.set_output(
             {c: ("ok" if r.content is not None else "failed") for c, r in results.items()}

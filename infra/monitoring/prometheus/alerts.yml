@@ -1,0 +1,117 @@
+# DropGenius alert rules (Phase 8). Deterministic thresholds; nothing here changes anything.
+# See them at http://127.0.0.1:9090/alerts (and the "Alerts" panel in Grafana).
+# Test: docker run --rm -v "${PWD}/infra/monitoring/prometheus:/p" --entrypoint promtool \
+#         prom/prometheus:v3.16.0 test rules /p/alerts.test.yml
+groups:
+  - name: dropgenius-availability
+    rules:
+      - alert: DropGeniusBackendDown
+        # The backend also hosts the Observer: this is how the Observer itself is watched.
+        expr: up{job="dropgenius-backend"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "DropGenius backend is down (Observer included)"
+          description: "Prometheus cannot scrape /metrics. Start the backend; check its window for errors."
+      - alert: ObserverStalled
+        expr: >-
+          dropgenius_observer_enabled == 1
+          and (time() - dropgenius_observer_last_evaluation_timestamp_seconds) > 300
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "The Observer has not finished an evaluation for 5 minutes"
+          description: "The backend is up but its Observer loop is stuck or failing. Check the backend log."
+      - alert: PostgresDown
+        expr: dropgenius_dependency_up{dependency="postgres"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "PostgreSQL is unreachable from the backend"
+          description: "Start Docker Desktop, then: docker compose --profile core up -d"
+      - alert: RedisDown
+        expr: dropgenius_dependency_up{dependency="redis"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Redis is unreachable from the backend (logins fail closed)"
+          description: "Start Docker Desktop, then: docker compose --profile core up -d"
+
+  - name: dropgenius-api
+    rules:
+      - alert: ApiHigh5xxRate
+        expr: >-
+          (
+            sum(rate(dropgenius_http_requests_total{status=~"5.."}[5m]))
+            / clamp_min(sum(rate(dropgenius_http_requests_total[5m])), 1e-9)
+          ) > 0.05
+          and sum(increase(dropgenius_http_requests_total{status=~"5.."}[5m])) >= 3
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 5% of API requests fail with 5xx"
+          description: "Look up the X-Trace-ID of a failing response in Jaeger."
+      - alert: ApiHighP95Latency
+        expr: >-
+          histogram_quantile(0.95,
+            sum by (le) (rate(dropgenius_http_request_duration_seconds_bucket{route!="/metrics"}[5m]))
+          ) > 2
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "API p95 latency is above 2 seconds"
+          description: "AI calls are slow by design (20-60 s) and are included; check which route in Grafana."
+
+  - name: dropgenius-workflows
+    rules:
+      - alert: WorkflowFailed
+        expr: sum(increase(dropgenius_workflow_runs_total{status="failed"}[15m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "A workflow run failed in the last 15 minutes"
+          description: "GET /api/v1/observer/incidents lists the run and its trace id."
+      - alert: WorkflowFailureSpike
+        expr: sum(increase(dropgenius_workflow_runs_total{status="failed"}[15m])) >= 3
+        labels: { severity: critical }
+        annotations:
+          summary: "3 or more workflow runs failed in 15 minutes"
+          description: "Look for a shared cause (database, provider, settings) before starting more."
+      - alert: AgentFailures
+        expr: sum by (agent) (increase(dropgenius_agent_runs_total{status="failure"}[15m])) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "Agent {{ $labels.agent }} failed 3+ times in 15 minutes"
+
+  - name: dropgenius-providers
+    rules:
+      - alert: ProviderAuthErrors
+        expr: sum by (provider, status) (increase(dropgenius_provider_requests_total{status=~"401|403"}[10m])) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.provider }} rejected our credentials (HTTP {{ $labels.status }})"
+          description: "Check the key in .env and the account's permissions."
+      - alert: ProviderRateLimited
+        expr: sum by (provider) (increase(dropgenius_provider_requests_total{status="429"}[10m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.provider }} is rate-limiting us (HTTP 429)"
+          description: "Wait; do not raise limits or quotas without a decision."
+      - alert: ProviderServerErrors
+        expr: >-
+          sum by (provider) (
+            increase(dropgenius_provider_requests_total{status=~"5xx|timeout|connection_error"}[10m])
+          ) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.provider }} is failing (5xx, timeouts or refused connections)"
+      - alert: LlmErrors
+        expr: sum by (provider) (increase(dropgenius_llm_requests_total{status!="success"}[15m])) >= 3
+        labels: { severity: warning }
+        annotations:
+          summary: "Model calls to {{ $labels.provider }} are failing"
+          description: "Is Ollama running and the model installed? (ollama list)"
+      - alert: TokenBudgetExceeded
+        expr: sum(increase(dropgenius_llm_tokens_total[1h])) > 500000
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 500k model tokens in one hour"

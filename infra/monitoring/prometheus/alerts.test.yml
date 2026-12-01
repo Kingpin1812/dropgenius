@@ -1,0 +1,81 @@
+# promtool unit tests for alerts.yml (see the command at the top of alerts.yml).
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="dropgenius-backend"}'
+        values: "1 1 0 0 0 0 0 0"
+      - series: 'dropgenius_dependency_up{dependency="postgres"}'
+        values: "1 0 0 0 0 0 0 0"
+      - series: 'dropgenius_dependency_up{dependency="redis"}'
+        values: "1 1 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: DropGeniusBackendDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: dropgenius-backend }
+            exp_annotations:
+              summary: "DropGenius backend is down (Observer included)"
+              description: "Prometheus cannot scrape /metrics. Start the backend; check its window for errors."
+      - eval_time: 2m
+        alertname: PostgresDown
+        exp_alerts:
+          - exp_labels: { severity: critical, dependency: postgres }
+            exp_annotations:
+              summary: "PostgreSQL is unreachable from the backend"
+              description: "Start Docker Desktop, then: docker compose --profile core up -d"
+      - eval_time: 2m
+        alertname: RedisDown
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'dropgenius_workflow_runs_total{kind="product_pipeline",status="failed"}'
+        values: "0 0 1 1 1 1"
+      - series: 'dropgenius_provider_requests_total{provider="youtube",status="403"}'
+        values: "0 0 0 1 1 1"
+      - series: 'dropgenius_provider_requests_total{provider="searxng",status="5xx"}'
+        values: "0 1 2 3 3 3"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: WorkflowFailed
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "A workflow run failed in the last 15 minutes"
+              description: "GET /api/v1/observer/incidents lists the run and its trace id."
+      - eval_time: 3m
+        alertname: WorkflowFailureSpike
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: ProviderAuthErrors
+        exp_alerts:
+          - exp_labels: { severity: critical, provider: youtube, status: "403" }
+            exp_annotations:
+              summary: "youtube rejected our credentials (HTTP 403)"
+              description: "Check the key in .env and the account's permissions."
+      - eval_time: 4m
+        alertname: ProviderServerErrors
+        exp_alerts:
+          - exp_labels: { severity: warning, provider: searxng }
+            exp_annotations:
+              summary: "searxng is failing (5xx, timeouts or refused connections)"
+
+  - interval: 1m
+    input_series:
+      - series: "dropgenius_observer_enabled"
+        values: "1x15"
+      - series: "dropgenius_observer_last_evaluation_timestamp_seconds"
+        values: "60x15"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ObserverStalled
+        exp_alerts:
+          - exp_labels: { severity: warning }
+            exp_annotations:
+              summary: "The Observer has not finished an evaluation for 5 minutes"
+              description: "The backend is up but its Observer loop is stuck or failing. Check the backend log."

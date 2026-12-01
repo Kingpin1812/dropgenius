@@ -21,6 +21,8 @@ from app.core.config import Settings
 from app.llm.errors import LLMError
 from app.llm.provider import LLMProvider
 from app.models import CandidateEvidence, Product, ProductCandidate, ResearchRun, User
+from app.observability.metrics import AGENT_RUNS
+from app.observability.spans import finish_tool, tool_span
 from app.observability.tracing import TracingState, traced_workflow
 from app.research.scoring import (
     SCORE_VERSION,
@@ -170,16 +172,20 @@ def _worse(current: str | None, new: ConnectorStatus) -> str:
 
 
 def _guarded(name: str, call: Callable[[], ConnectorResult]) -> ConnectorResult:
-    """Run one source call; any crash becomes an `error` status, never a failed run."""
-    try:
-        return call()
-    except Exception as exc:  # noqa: BLE001 - a broken source must not sink the run
-        logger.warning("Research source %s failed (%s)", name, type(exc).__name__)
-        return ConnectorResult(
-            connector=name,
-            status="error",
-            warnings=[f"{name} failed unexpectedly ({type(exc).__name__})"],
-        )
+    """Run one source call; any crash becomes an `error` status, never a failed run.
+    Each call is a `tool <name>` span (Langfuse tool observation + OTel)."""
+    with tool_span(name, name) as span:
+        try:
+            result = call()
+        except Exception as exc:  # noqa: BLE001 - a broken source must not sink the run
+            logger.warning("Research source %s failed (%s)", name, type(exc).__name__)
+            result = ConnectorResult(
+                connector=name,
+                status="error",
+                warnings=[f"{name} failed unexpectedly ({type(exc).__name__})"],
+            )
+        finish_tool(span, result.status)
+        return result
 
 
 def _heartbeat(db: Session, run: ResearchRun) -> None:
@@ -226,6 +232,7 @@ def execute_run(
 
 
 def _finish(db: Session, run: ResearchRun, status: str, *, error: str | None = None) -> None:
+    AGENT_RUNS.labels("product_research", "success" if status == "completed" else "failure").inc()
     run.status = status
     run.error = error
     run.finished_at = datetime.now(UTC)
