@@ -9,6 +9,9 @@ describe("isAllowed", () => {
     ["GET", "auth/me"],
     ["GET", "research/connectors"],
     ["GET", "cache/status"],
+    ["GET", "analytics/summary"],
+    ["GET", "analytics/sync"],
+    ["POST", "analytics/sync"],
     ["POST", "cache/research/clear"],
     ["GET", "research/runs"],
     ["GET", `research/runs/${ID}`],
@@ -88,6 +91,7 @@ describe("isAllowed", () => {
     ["DELETE", `evals/runs/${ID}`],
     ["POST", `evals/runs/${ID}`],
     ["GET", "evals/runs/latest"],
+    ["POST", "analytics/summary"],
   ])("refuses %s %s", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);
   });

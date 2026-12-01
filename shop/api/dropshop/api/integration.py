@@ -1,17 +1,29 @@
 """Integration API for other apps (DropGenius), with an API key. It can read products and
-create or update them; it can never delete, and new products default to draft."""
+create or update them; it can never delete, and new products default to draft. It can read
+orders for analytics, without any personal data (Phase 11a)."""
 
+import base64
+import json
 import uuid
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, tuple_
+from sqlalchemy.orm import selectinload
 
 from dropshop.api.admin_products import duplicate, found, product_out, stale
 from dropshop.deps import DbSession, ReadKey, WriteKey
-from dropshop.models import Product
-from dropshop.schemas import IntegrationProductIn, IntegrationProductUpdate, ProductOut, Sku
+from dropshop.models import Order, Product
+from dropshop.schemas import (
+    IntegrationOrderOut,
+    IntegrationOrdersPage,
+    IntegrationProductIn,
+    IntegrationProductUpdate,
+    ProductOut,
+    Sku,
+)
 from dropshop.services import products
 
 router = APIRouter(prefix="/api/v1/integration", tags=["integration"])
@@ -85,3 +97,41 @@ def update_product(
         raise duplicate(exc) from None
     db.commit()
     return product_out(product, request.app.state.settings.currency)
+
+
+def _encode_cursor(order: Order) -> str:
+    raw = json.dumps([order.updated_at.isoformat(), str(order.id)]).encode()
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        when, order_id = json.loads(base64.urlsafe_b64decode(padded))
+        return datetime.fromisoformat(when), uuid.UUID(order_id)
+    except (ValueError, TypeError):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Invalid cursor") from None
+
+
+@router.get("/orders")
+def list_orders(
+    key: ReadKey,
+    db: DbSession,
+    updated_since: Annotated[datetime | None, Query()] = None,
+    cursor: Annotated[str | None, Query(max_length=200)] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 100,
+) -> IntegrationOrdersPage:
+    """Orders oldest change first, for analytics. No name, email, address or token: only
+    status, money, country, times and items."""
+    query = select(Order).options(selectinload(Order.items))
+    if updated_since is not None:
+        query = query.where(Order.updated_at >= updated_since)
+    if cursor is not None:
+        after = _decode_cursor(cursor)
+        query = query.where(tuple_(Order.updated_at, Order.id) > tuple_(*after))
+    rows = list(db.scalars(query.order_by(Order.updated_at, Order.id).limit(limit + 1)))
+    page, more = rows[:limit], len(rows) > limit
+    return IntegrationOrdersPage(
+        orders=[IntegrationOrderOut.model_validate(o) for o in page],
+        next_cursor=_encode_cursor(page[-1]) if more and page else None,
+    )

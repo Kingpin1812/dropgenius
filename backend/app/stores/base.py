@@ -2,6 +2,7 @@
 it, so workflows never depend on one store's API. Errors carry fixed, safe messages."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal
 from typing import Protocol
 
@@ -81,6 +82,39 @@ def same_listing(product: StoreProduct, listing: "ListingPayload") -> bool:
     )
 
 
+@dataclass(frozen=True)
+class StoreOrderItem:
+    product_id: str | None
+    sku: str
+    name: str
+    unit_price: Decimal
+    quantity: int
+    line_total: Decimal
+
+
+@dataclass(frozen=True)
+class StoreOrder:
+    """An order as the store reports it, without any personal data (Phase 11a)."""
+
+    id: str
+    status: str
+    currency: str
+    total: Decimal
+    country: str
+    created_at: datetime
+    paid_at: datetime | None
+    shipped_at: datetime | None
+    cancelled_at: datetime | None
+    updated_at: datetime
+    items: tuple[StoreOrderItem, ...]
+
+
+@dataclass(frozen=True)
+class StoreOrdersPage:
+    orders: tuple[StoreOrder, ...]
+    next_cursor: str | None
+
+
 class StoreAdapter(Protocol):
     name: str
 
@@ -91,4 +125,14 @@ class StoreAdapter(Protocol):
     def create_draft(self, listing: ListingPayload) -> tuple[StoreProduct, bool]:
         """Create the product as a draft. Returns it and whether it already existed (same
         SKU), so a retry never creates a second one."""
+        ...
+
+    def list_orders(
+        self,
+        *,
+        updated_since: datetime | None = None,
+        cursor: str | None = None,
+        limit: int = 100,
+    ) -> StoreOrdersPage:
+        """Orders, oldest change first (read-only)."""
         ...
