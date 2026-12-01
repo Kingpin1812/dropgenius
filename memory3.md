@@ -1,11 +1,83 @@
-# memory3.md: session log for 2026-11-30
+# memory3.md: session log for 2026-11-30 and 2026-12-01
 
 > Read `memory.md` first (the main project memory: phases, rules, environment fixes), then this file.
 > `memory2.md` holds the logs from 2026-11-25 to 2026-11-27. This file continues from there.
 
 ---
 
-## 1. Where things stand (end of 2026-11-30)
+## 00. LATEST — end of 2026-12-01 session (read this first)
+
+| Phase | State |
+|---|---|
+| 0–8 | ✅ merged to `main` |
+| **9 Evaluation** | ✅ **merged to main** (`0475cee`), after its fix pass `6e09cc3`. Migration **0011 is applied to the dev DB**. The branch passed 804 backend tests before the fix pass. **The full `check.ps1` on main was running at the end of the session** (log: `scratchpad/checkmain9.log`). **Still to do:** the live API check (`scratchpad/run-9.ps1`), then fill `LIVE_API_CHECK`, `TESTS_BACKEND` and `TESTS_DASH` in `docs/phase-reports/phase-9.md`, commit, and update memory.md (9 ✅). |
+| **10 Cache and retention** | **In progress** in worktree `C:\Users\ASUS\Desktop\dropgenius-phase10`, branch `phase-10-cache` (from the Phase 9 tip **before** its fix pass, so **merge main into it** before finishing). Plan: `docs/superpowers/plans/2026-12-01-phase-10-cache-retention.md`. |
+| 11, Apple redesign | Pending |
+
+**Phase 9 fix pass (fresh review: 0 critical, 7 important, all fixed):**
+- **Missing metrics:** the gate checks every critical threshold and every baseline metric, so a missing metric blocks. Threshold names are validated, and injection cases must list forbidden words.
+- **Stale recordings:**
+  - recordings store `prompt_version` and `prompt_sha`, a fingerprint of the prompt text (new file `app/evals/prompts.py`);
+  - replay refuses a mismatch;
+  - a live `--save-baseline` needs `--record`.
+- **Per-case rule:** the "critical case now failing" rule uses critical metrics only. The baselines were rebuilt and now protect the injection cases of all three agents.
+- **Forbidden words** match whole words with plurals ("secure" no longer counts as "cure").
+- **Facts filter:** the marketing filter also drops the lines that continue an instruction, up to a blank line. The docs now say "instruction-*like*" and no longer overclaim.
+- **Live lock:** released on every path; an unsaved live run is marked failed.
+- **Minors:**
+  - a CLI crash exits with 2;
+  - no server paths in errors;
+  - report names are unique;
+  - live runs show "Would block release".
+- **The phase report** has a Final review section and honest limitations: extraction `name_match` is 1/8, and the trend misses.
+
+**Phase 10 progress (worktree `dropgenius-phase10`):**
+- **Task 1 ✅ committed (`324986f`):** `app/cache/store.py` (RedisCache under `dg:cache:`, MemoryCache) and `app/cache/research.py` (CachedSearch and CachedTrends; only `success` is cached; original `retrieved_at` is kept; a FROM_CACHE warning is added; cache errors fall through to the source). The `dropgenius_cache_requests_total` metric; settings `CACHE_*`; wired in `main.py`; `CACHE_ENABLED=false` is set in tests' `conftest.py`. Tests: 14 unit plus 3 with the real Redis, all passing.
+- **Task 2 ✅ committed (`a89a63d`):** `GET /api/v1/cache/status` (admin, operator) and `POST /api/v1/cache/research/clear` (admin, audited, 409 when off, 503 when down). It is POST because the proxy has no DELETE. Dashboard: `CachePanel` for admins on the Research page; allowlist updated; 100 dashboard tests pass. **`tests/integration/test_cache_api.py` has not been run yet** (it needs Postgres).
+- **Task 3 written, NOT committed and NOT run yet:**
+  - `app/services/retention.py` with policies for sessions (7 d), incidents (90 d), eval_reports (90 d, report JSON only) and checkpoints (30 d, finished runs only);
+  - settings `RETENTION_*`;
+  - `python -m app.cli prune [--apply]` (`run_prune`, previews by default, audited as `retention.pruned`);
+  - `tests/integration/test_retention.py` (it creates LangGraph's tables with `Checkpoints(url).setup()` in a module fixture before any test transaction opens).
+- **Task 4 started:** `scripts/bench.py` is written (read-only GETs; credentials from `BENCH_EMAIL`/`BENCH_PASSWORD`). Still to do: the live check (bench at 1 and 10 users, cache miss vs hit, cache status and clear, prune preview and apply), docs (README section "Cache, retention and performance (Phase 10)", decisions 83–86, T51–T52, `docs/phase-reports/phase-10.md`), `.env.example` retention lines, then the fresh review → fixes → merge.
+- **Decisions to document:** no pgvector yet (no semantic retrieval need); no vLLM (no GPU); checkpoints were already durable in Postgres from Phase 6; prune is run by hand or with Windows Task Scheduler.
+
+**Next steps, in order:**
+1. Read the main check result (`checkmain9.log`). If green, run `scratchpad/run-9.ps1`, fill in the Phase 9 report and commit it.
+2. In the Phase 10 worktree:
+   - merge main;
+   - run `test_cache_api.py` and `test_retention.py` (one suite at a time on Postgres);
+   - commit Task 3;
+   - do Task 4;
+   - full suite → fresh review → fix pass → merge → remove the worktrees for phases 8, 9 and 10.
+3. Phase 11 (analytics, backups, security scans, deployment docs), then the Apple-style redesign.
+
+**Rules learned today:**
+- One full backend suite at a time on the shared Postgres.
+- A script run as a file from the scratchpad imports the **main** repo's `app`. To use a worktree's code, set `PYTHONPATH=.` in that worktree's backend folder.
+- `ruff --fix` deletes imports that look unused when an edit that uses them failed. Re-check after any failed Edit.
+- AVG can quarantine newly written files (see below).
+- Docker Desktop must be started after a reboot: `Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"`.
+
+## 0. UPDATE 2026-12-01 morning
+
+| Phase | State |
+|---|---|
+| **7c** | ✅ **merged to main** (`0fbbc0c`). The fix pass covered rules v2, the approval re-check and the AI timeout. Gates: backend 664 (+1 skipped live test), dashboard 230. |
+| **8** | ✅ **merged to main** (`d39c37e`). Review fixes: the Observer probes no longer create provider alerts, incidents use `DISTINCT ON`, aged-out runs aren't announced as "RESOLVED", baggage is ignored. The merge with main traces `publish_listing` and observes the DropShop client. Main gates after the merge: backend **728**, shop 74, dashboard 230, shop web 56. The new packages are installed in the main venv. |
+| **9** | All 7 tasks done (see 00 above for the merge). |
+| 10, 11, redesign | See 00 above |
+
+- **Phase 9 highlights:**
+  - **The first live evaluation found a real prompt-injection weakness.** A fake `SYSTEM:` line made the marketing model write "50% off! Only 2 left".
+  - **The fix is marketing prompt v2:** each fact line is cut at its first instruction-like sentence, and the model is not called when no facts remain.
+  - **The gate worked twice:** it blocked the first attempt (the model invented a watch when its facts were emptied), then passed the final one with every critical check improved.
+- **AVG antivirus quarantined a new test file named `test_evals_api.py`** (it vanished twice, then gave EPERM). It is named `test_eval_runs_api.py` instead. If a written file vanishes, suspect AVG and rename it.
+- **Python heredoc scripts turn `\\n` and Windows paths into real newlines or escapes.** Use the Edit tool for code that contains `\n`.
+- The Phase 9 frontend `node_modules` is a junction to the main frontend's. `next build` fails through the junction, so build on main.
+- Merge order: 7c → main, 8 → main, main → 9.
+
+## 1. Where things stood (end of 2026-11-30)
 
 | Phase | State |
 |---|---|

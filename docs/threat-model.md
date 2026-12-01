@@ -158,7 +158,7 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 ## Enforced in Phase 9
 
 - **T49, T50** as listed above. Tests: `backend/tests/unit/test_eval_datasets.py` (SHA, validation), `test_eval_cli.py` (mismatch and missing recording are setup errors, tampering blocks), `test_eval_baseline.py`, `backend/tests/integration/test_eval_runs_api.py` (admin only, 409, 503, interrupted runs, audit), `backend/tests/evals/test_release_gate.py`.
-- **T40 strengthened:** `backend/tests/unit/test_marketing_facts_filter.py`, since instruction-like fact text no longer reaches the marketing model at all.
+- **T40 strengthened:** `backend/tests/unit/test_marketing_facts_filter.py`, since fact text with instruction-like signals (and the lines that continue it) no longer reaches the marketing model. Instructions without signal words still do; the content rules remain the control.
 
 ## Enforced in Phase 8
 

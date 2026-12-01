@@ -9,8 +9,9 @@ from pydantic import BaseModel
 
 from app.core.config import Settings
 from app.evals.datasets import load_dataset
+from app.evals.prompts import prompt_version_of
 from app.evals.providers import MissingRecording, RecordingProvider, ReplayProvider
-from app.evals.runner import prompt_version_of, run_dataset
+from app.evals.runner import run_dataset
 from app.llm.errors import InvalidModelOutput
 from tests.fakes import FakeProvider
 

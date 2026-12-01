@@ -65,7 +65,7 @@ describe("EvalsHome", () => {
     routeFetch({ [LIST]: { body: [RUN, { ...BLOCKED, id: "11111111-2222-4333-8444-555555555555" }] } });
     render(<EvalsHome isAdmin={false} />);
     expect(await screen.findByText("Passed")).toBeInTheDocument();
-    expect(screen.getByText("Blocks release")).toBeInTheDocument();
+    expect(screen.getByText("Would block release")).toBeInTheDocument();
     expect(screen.getByText("Replay (recorded answers)")).toBeInTheDocument();
     expect(screen.getByText("Live (local AI model)")).toBeInTheDocument();
   });

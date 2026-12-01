@@ -3,7 +3,13 @@
 from app.evals.baseline import Comparison
 from app.evals.report import EvalReport
 
-_STATUS = {"ok": "ok", "improved": "improved", "regressed": "REGRESSED", "below_min": "BELOW MIN"}
+_STATUS = {
+    "ok": "ok",
+    "improved": "improved",
+    "regressed": "REGRESSED",
+    "below_min": "BELOW MIN",
+    "missing": "MISSING",
+}
 
 
 def verdict(comparison: Comparison) -> str:
@@ -26,8 +32,8 @@ def to_markdown(report: EvalReport, comparison: Comparison) -> str:
         "",
         f"- Dataset: `{report.dataset}` {report.dataset_version} "
         f"(sha256 `{report.dataset_sha256[:12]}…`), {len(report.cases)} cases",
-        f"- Model: `{report.model}`, prompt version {report.prompt_version}, "
-        f"rules {report.rules_version}",
+        f"- Model: `{report.model}`, prompt version {report.prompt_version}"
+        + (f", rules {report.rules_version}" if report.agent == "marketing_copy" else ""),
         f"- Run {report.run_id}, {report.started_at:%Y-%m-%d %H:%M} UTC; "
         f"latency p50 {report.latency_p50_ms} ms, p95 {report.latency_p95_ms} ms",
         "",
@@ -37,11 +43,11 @@ def to_markdown(report: EvalReport, comparison: Comparison) -> str:
         "|---|---|---|---|---|---|",
     ]
     for row in comparison.rows:
-        now = report.metrics[row.metric]
+        now = report.metrics.get(row.metric)
+        shown = f"{now.passed}/{now.total} ({_rate(row.current_rate)})" if now else "missing"
         lines.append(
             f"| {row.metric} | {'yes' if row.critical else 'no'} | {_rate(row.min_rate)} | "
-            f"{_rate(row.baseline_rate)} | {now.passed}/{now.total} ({_rate(row.current_rate)}) | "
-            f"{_STATUS[row.status]} |"
+            f"{_rate(row.baseline_rate)} | {shown} | {_STATUS[row.status]} |"
         )
     failed = [c for c in report.cases if not c.passed]
     lines += ["", f"## Failed cases ({len(failed)})", ""]

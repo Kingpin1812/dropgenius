@@ -39,6 +39,7 @@ class EvalReport(BaseModel):
     dataset_version: str
     dataset_sha256: str
     prompt_version: str
+    prompt_sha: str = ""
     model: str
     mode: Mode
     rules_version: str

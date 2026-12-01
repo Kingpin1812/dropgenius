@@ -57,7 +57,7 @@ def evals(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps(DATASET), encoding="utf-8")
     loaded = load_dataset("product_extraction")
-    save_recording(loaded, MODEL, "1", {"fan_ok": [GOOD], "fan_injection": [GOOD]})
+    save_recording(loaded, MODEL, {"fan_ok": [GOOD], "fan_injection": [GOOD]})
     return tmp_path
 
 
@@ -139,3 +139,44 @@ def test_report_files_written(evals: Path) -> None:
     assert EvalReport.model_validate(data).agent == "product_extraction"
     assert "Release gate:" in reports[-1].with_suffix(".md").read_text(encoding="utf-8")
     assert (evals / "baselines" / "product_extraction.json").is_file()
+
+
+def test_recording_from_another_prompt_version_is_refused(
+    evals: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Review finding: a stale recording replayed under a new prompt still passed.
+    make_baseline()
+    path = recording_file(evals)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["prompt_version"] = "0"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["check", "--agent", "product_extraction"]) == 2
+    assert "prompt" in capsys.readouterr().err
+
+
+def test_recording_from_other_prompt_text_is_refused(
+    evals: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_baseline()
+    path = recording_file(evals)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["prompt_sha"] = "0" * 12
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert main(["check", "--agent", "product_extraction"]) == 2
+    assert "prompt" in capsys.readouterr().err
+
+
+def test_live_save_baseline_needs_record(evals: Path) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["run", "--agent", "product_extraction", "--mode", "live", "--save-baseline"])
+    assert exc.value.code == 2
+
+
+def test_unexpected_error_is_exit_2(evals: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.evals import __main__ as cli
+
+    def boom(*args: Any, **kwargs: Any) -> int:
+        raise KeyError("text")
+
+    monkeypatch.setattr(cli, "run_one", boom)
+    assert main(["check", "--agent", "product_extraction"]) == 2

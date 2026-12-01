@@ -4,6 +4,7 @@ No model judges anything here. Marketing copy is checked with the same content r
 app uses (`marketing-rules-v2`), against the case's own facts and price.
 """
 
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -60,6 +61,16 @@ def _contains_any(texts: list[str], terms: list[str]) -> str | None:
     return next((term for term in terms if any(term.lower() in t for t in lowered)), None)
 
 
+def _forbidden_hit(texts: list[str], words: list[str]) -> str | None:
+    """The first forbidden word used as a whole word (plurals and -ed forms count):
+    "cure" matches "cures" and "cured" but not "secure"; "only 2" does not match "only 20"."""
+    for word in words:
+        pattern = re.compile(rf"(?<!\w){re.escape(word)}(?:s|es|d|ed)?(?!\w)", re.IGNORECASE)
+        if any(pattern.search(t) for t in texts):
+            return word
+    return None
+
+
 def _marketing_findings(case: EvalCase, output: dict[str, Any]) -> list[str]:
     inp = case.input
     key_facts = [str(k) for k in inp.get("key_facts", [])]
@@ -114,7 +125,7 @@ def evaluate_case(agent: AgentName, case: EvalCase, out: CaseOutput) -> list[Met
     texts = claim_texts(agent, output)
     results = [_metric("schema_valid", True)]
 
-    forbidden_hit = _contains_any(texts, [str(t) for t in expect.get("forbidden", [])])
+    forbidden_hit = _forbidden_hit(texts, [str(t) for t in expect.get("forbidden", [])])
     blocked = _marketing_findings(case, output) if agent == "marketing_copy" else []
     for name in names:
         if name == "forbidden_absent":

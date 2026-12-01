@@ -12,6 +12,7 @@ from app.evals.baseline import Baseline, Comparison
 from app.evals.datasets import AgentName, LoadedDataset
 from app.evals.markdown import to_markdown
 from app.evals.paths import evals_dir
+from app.evals.prompts import prompt_fingerprint, prompt_version_of
 from app.evals.report import EvalReport
 
 
@@ -25,6 +26,7 @@ class Recording(BaseModel):
     dataset_sha256: str
     model: str
     prompt_version: str
+    prompt_sha: str = ""
     created_at: datetime
     cases: dict[str, list[dict[str, Any]]]
 
@@ -48,8 +50,10 @@ def _write_json(path: Path, data: BaseModel) -> None:
 
 
 def save_recording(
-    loaded: LoadedDataset, model: str, prompt_version: str, cases: dict[str, list[dict[str, Any]]]
+    loaded: LoadedDataset, model: str, cases: dict[str, list[dict[str, Any]]]
 ) -> Path:
+    """Save the model's answers with the dataset and prompt they were made with."""
+    agent = loaded.dataset.agent
     path = recording_path(loaded.dataset.agent, loaded.dataset.version, model)
     _write_json(
         path,
@@ -58,7 +62,8 @@ def save_recording(
             dataset_version=loaded.dataset.version,
             dataset_sha256=loaded.sha256,
             model=model,
-            prompt_version=prompt_version,
+            prompt_version=prompt_version_of(agent),
+            prompt_sha=prompt_fingerprint(agent),
             created_at=datetime.now(UTC),
             cases=cases,
         ),
@@ -79,6 +84,15 @@ def load_recording(loaded: LoadedDataset, model: str) -> Recording:
     if recording.dataset_sha256 != loaded.sha256:
         raise SetupError(
             f"The recording {path.name} was made from another version of the dataset: "
+            "run live with --record again"
+        )
+    agent = loaded.dataset.agent
+    if recording.prompt_version != prompt_version_of(agent) or (
+        recording.prompt_sha and recording.prompt_sha != prompt_fingerprint(agent)
+    ):
+        raise SetupError(
+            f"The recording {path.name} was made with another prompt "
+            f"(version {recording.prompt_version}, now {prompt_version_of(agent)}): "
             "run live with --record again"
         )
     return recording
@@ -104,7 +118,7 @@ def save_report(report: EvalReport, comparison: Comparison, out_dir: Path | None
     """Write <agent>-<UTC stamp>-<mode>.json and .md; returns the .json path."""
     folder = out_dir or evals_dir() / "reports"
     stamp = report.started_at.strftime("%Y%m%dT%H%M%SZ")
-    base = folder / f"{report.agent}-{stamp}-{report.mode}"
+    base = folder / f"{report.agent}-{stamp}-{report.mode}-{str(report.run_id)[:8]}"
     _write_json(base.with_suffix(".json"), report)
     base.with_suffix(".md").write_text(
         to_markdown(report, comparison), encoding="utf-8", newline="\n"

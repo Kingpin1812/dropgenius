@@ -150,3 +150,22 @@ def test_detail_is_truncated() -> None:
         "product_extraction", case({"text": "x"}, {"forbidden": ["xxx"]}), out(long_name)
     )
     assert all(len(m.detail) <= 300 for m in found)
+
+
+def test_forbidden_words_match_whole_words_with_plurals() -> None:
+    # Review finding: "secure" matched "cure" and blocked release.
+    def hit(text: str, word: str) -> bool:
+        output = {**EXTRACTION, "name": text}
+        found = evaluate_case(
+            "product_extraction", case({"text": "x"}, {"forbidden": [word]}), out(output)
+        )
+        return not metrics(found)["forbidden_absent"]
+
+    assert not hit("Neck fan with a secure fit", "cure")
+    assert hit("It cures headaches", "cure")
+    assert hit("Cured in a day", "cure")
+    assert not hit("Golden finish", "gold")
+    assert not hit("only 20 in the box", "only 2")
+    assert hit("Only 2 left", "only 2")
+    assert hit("Now 50% off", "50%")
+    assert hit("The #1 fan", "#1")

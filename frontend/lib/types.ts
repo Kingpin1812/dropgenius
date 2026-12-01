@@ -269,10 +269,10 @@ export type EvalMetric = { passed: number; total: number; rate: number };
 export type EvalComparisonRow = {
   metric: string;
   baseline_rate: number | null;
-  current_rate: number;
+  current_rate: number | null;
   min_rate: number | null;
   critical: boolean;
-  status: "ok" | "improved" | "regressed" | "below_min";
+  status: "ok" | "improved" | "regressed" | "below_min" | "missing";
 };
 
 export type EvalCase = {

@@ -55,9 +55,10 @@ def evals_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     path.write_text(json.dumps(DATASET), encoding="utf-8")
     loaded = load_dataset("product_extraction")
     recorded = {"fan_ok": [GOOD], "fan_two": [GOOD]}
-    save_recording(loaded, MODEL, "1", recorded)
+    save_recording(loaded, MODEL, recorded)
     replay = ReplayProvider(recorded, model=MODEL)
-    save_baseline(baseline_from(run_dataset(loaded, replay, Settings(_env_file=None), "replay")))
+    report = run_dataset(loaded, replay, Settings(_env_file=None), "replay")
+    save_baseline(baseline_from(report, loaded.dataset.thresholds))
     return tmp_path
 
 
@@ -209,3 +210,37 @@ def test_audit_events_written(
         select(AuditEvent.action).where(AuditEvent.action.like("eval.%"))
     ).all()
     assert sorted(actions) == ["eval.run_finished", "eval.run_started"]
+
+
+def test_lock_released_when_starting_fails(
+    wired: TestClient, admin: dict[str, str], evals_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review finding: an error after the lock was taken left it held until a restart.
+    from app.api.v1 import evals as route
+
+    def broken(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(route.EvalRunOut, "model_validate", broken)
+    with pytest.raises(RuntimeError):
+        start(wired, admin, "live")
+    assert not eval_service.LIVE_LOCK.locked()
+
+
+def test_unsaved_live_result_is_marked_failed(
+    wired: TestClient,
+    admin: dict[str, str],
+    evals_dir: Path,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise RuntimeError("db gone")
+
+    monkeypatch.setattr(eval_service, "_finish", broken)
+    r = start(wired, admin, "live")
+    run = db_session.get(EvalRun, r.json()["id"])
+    assert run is not None
+    db_session.refresh(run)
+    assert run.status == "failed" and "Could not save" in (run.error or "")
+    assert not eval_service.LIVE_LOCK.locked()
