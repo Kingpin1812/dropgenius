@@ -22,14 +22,18 @@ export function CachePanel() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
 
   async function clear() {
     setBusy(true);
     try {
+      setFailure(null);
       const result = await apiPost<{ removed: number }>("cache/research/clear");
       setMessage(`Removed ${result.removed} cached ${result.removed === 1 ? "answer" : "answers"}.`);
+      retry();
     } catch (err) {
-      setMessage(err instanceof ApiError ? err.message : "Something went wrong");
+      setMessage(null);
+      setFailure(err instanceof ApiError ? err.message : "Something went wrong");
     } finally {
       setBusy(false);
       setConfirming(false);
@@ -45,7 +49,8 @@ export function CachePanel() {
         <>
           <p className="text-stone-600">
             Kept for a while so repeated runs don&apos;t ask the sources again: Google Trends for{" "}
-            {duration(data.ttl_seconds.trends)}, searches for {duration(data.ttl_seconds.searxng)}. Each item
+            {duration(data.ttl_seconds.trends)}, searches for {duration(data.ttl_seconds.searxng)}, YouTube for{" "}
+            {duration(data.ttl_seconds.youtube)}. Each item
             still shows when it was fetched.
             {!data.reachable && " The cache is not reachable right now, so every run asks the sources."}
           </p>
@@ -57,6 +62,7 @@ export function CachePanel() {
         </>
       )}
       {message && <p role="status">{message}</p>}
+      {failure && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-800">{failure}</p>}
       <ConfirmDialog
         open={confirming}
         title="Clear cached research answers?"

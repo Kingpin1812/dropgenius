@@ -63,6 +63,17 @@ def clear_research_cache(request: Request, db: DbSession, user: Admin) -> Cleare
     try:
         removed = cache.clear(KEY_PREFIX)
     except CacheError:
+        # Some keys may already be gone: record the failed attempt too (CLAUDE.md §7.7).
+        record_audit(
+            db,
+            action="cache.clear_failed",
+            actor_user_id=user.id,
+            request_id=getattr(request.state, "request_id", None),
+            entity_type="cache",
+            entity_id="research",
+            details={"error": "The cache is not reachable"},
+        )
+        db.commit()
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE, "The cache is not reachable"
         ) from None

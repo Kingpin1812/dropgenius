@@ -3,7 +3,8 @@
 Each policy only ever touches its own kind of data:
 
 - sessions: login sessions that expired or were revoked more than N days ago;
-- incidents: Observer incident audit rows (opened/resolved) older than N days;
+- incidents: Observer incident audit rows older than N days, except for incidents that
+  are still open (the Observer needs their "opened" row);
 - eval_reports: the full report JSON of finished evaluation runs older than N days
   (the run and its summary stay);
 - checkpoints: LangGraph checkpoint rows of workflow runs that completed or failed more
@@ -17,13 +18,15 @@ and research runs, candidates, evaluation run summaries, and every other audit e
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, null, or_, select, text, update
+from sqlalchemy import Select, delete, func, null, or_, select, text, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import AuditEvent, AuthSession, EvalRun, WorkflowRun
 
 INCIDENT_ENTITY = "incident"
+INCIDENT_OPENED = "incident.opened"
 CHECKPOINT_TABLES = ("checkpoint_writes", "checkpoint_blobs", "checkpoints")
 
 
@@ -42,8 +45,25 @@ def _sessions(db: Session, cutoff: datetime, *, apply: bool) -> int:
     return int(db.execute(delete(AuthSession).where(old)).rowcount or 0)  # type: ignore[attr-defined]
 
 
+def _open_incident_keys() -> Select[tuple[str | None]]:
+    """Keys whose latest incident row is "opened": the Observer reads that row to know the
+    incident is still open, so removing it would open (and announce) it again."""
+    latest = (
+        select(AuditEvent.entity_id, AuditEvent.action)
+        .where(AuditEvent.entity_type == INCIDENT_ENTITY)
+        .ext(distinct_on(AuditEvent.entity_id))
+        .order_by(AuditEvent.entity_id, AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        .subquery()
+    )
+    return select(latest.c.entity_id).where(latest.c.action == INCIDENT_OPENED)
+
+
 def _incidents(db: Session, cutoff: datetime, *, apply: bool) -> int:
-    old = (AuditEvent.entity_type == INCIDENT_ENTITY) & (AuditEvent.created_at < cutoff)
+    old = (
+        (AuditEvent.entity_type == INCIDENT_ENTITY)
+        & (AuditEvent.created_at < cutoff)
+        & AuditEvent.entity_id.not_in(_open_incident_keys())
+    )
     if not apply:
         return db.scalar(select(func.count()).select_from(AuditEvent).where(old)) or 0
     return int(db.execute(delete(AuditEvent).where(old)).rowcount or 0)  # type: ignore[attr-defined]

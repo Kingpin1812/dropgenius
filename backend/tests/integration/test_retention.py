@@ -76,6 +76,13 @@ def seeded(checkpoint_tables: None, db_session: Session, make_user: MakeUser) ->
                 details={},
             ),
             AuditEvent(
+                action="incident.resolved",
+                entity_type="incident",
+                entity_id="k1",
+                created_at=OLD + timedelta(hours=1),
+                details={},
+            ),
+            AuditEvent(
                 action="incident.opened",
                 entity_type="incident",
                 entity_id="k2",
@@ -124,7 +131,7 @@ def test_preview_counts_without_deleting(db_session: Session, seeded: dict[str, 
     before = db_session.scalar(select(func.count()).select_from(AuthSession))
     assert counts(db_session) == {
         "sessions": 1,
-        "incidents": 1,
+        "incidents": 2,
         "eval_reports": 1,
         "checkpoints": 1,
     }
@@ -133,7 +140,7 @@ def test_preview_counts_without_deleting(db_session: Session, seeded: dict[str, 
 
 def test_apply_removes_only_old_rows(db_session: Session, seeded: dict[str, object]) -> None:
     removed = {c.name: c.count for c in retention.apply(db_session, SETTINGS, NOW)}
-    assert removed == {"sessions": 1, "incidents": 1, "eval_reports": 1, "checkpoints": 1}
+    assert removed == {"sessions": 1, "incidents": 2, "eval_reports": 1, "checkpoints": 1}
     assert counts(db_session) == {
         "sessions": 0,
         "incidents": 0,
@@ -187,3 +194,41 @@ def test_cli_prune_is_dry_run_by_default_and_apply_is_audited(
         select(AuditEvent).where(AuditEvent.action == "retention.pruned")
     ).one()
     assert audit.details["sessions"] == 1
+
+
+def test_open_incidents_are_kept_however_old(checkpoint_tables: None, db_session: Session) -> None:
+    # Review finding: pruning an old but still-open incident made the Observer open it
+    # again and send a second notification.
+    db = db_session
+    db.add_all(
+        [
+            AuditEvent(
+                action="incident.opened",
+                entity_type="incident",
+                entity_id="still-open",
+                created_at=OLD,
+                details={},
+            ),
+            AuditEvent(
+                action="incident.opened",
+                entity_type="incident",
+                entity_id="closed",
+                created_at=OLD,
+                details={},
+            ),
+            AuditEvent(
+                action="incident.resolved",
+                entity_type="incident",
+                entity_id="closed",
+                created_at=OLD + timedelta(days=1),
+                details={},
+            ),
+        ]
+    )
+    db.flush()
+    removed = {c.name: c.count for c in retention.apply(db, SETTINGS, NOW)}
+    assert removed["incidents"] == 2
+    left = db.scalars(
+        select(AuditEvent.entity_id).where(AuditEvent.entity_type == "incident")
+    ).all()
+    assert left == ["still-open"]

@@ -26,10 +26,24 @@ class Cache(Protocol):
 
 
 class RedisCache:
-    """Keys live under `dg:cache:` so clearing never touches rate limits or other data."""
+    """Keys live under `dg:cache:` so clearing never touches rate limits or other data.
 
-    def __init__(self, redis_url: str, *, prefix: str = PREFIX, timeout_s: float = 0.5) -> None:
+    After a failure the cache counts as down for `retry_after_s`: reads and writes fail at
+    once instead of waiting for a timeout on every research call."""
+
+    def __init__(
+        self,
+        redis_url: str,
+        *,
+        prefix: str = PREFIX,
+        timeout_s: float = 0.2,
+        retry_after_s: float = 30.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._prefix = prefix
+        self._retry_after = retry_after_s
+        self._clock = clock
+        self._down_until = 0.0
         self._client = redis.Redis.from_url(
             redis_url,
             socket_connect_timeout=timeout_s,
@@ -37,18 +51,28 @@ class RedisCache:
             decode_responses=True,
         )
 
+    def _check_up(self) -> None:
+        if self._clock() < self._down_until:
+            raise CacheError("cache marked down")
+
+    def _failed(self, exc: Exception) -> CacheError:
+        self._down_until = self._clock() + self._retry_after
+        return CacheError(type(exc).__name__)
+
     def get(self, key: str) -> str | None:
+        self._check_up()
         try:
             value = self._client.get(self._prefix + key)
         except redis.RedisError as exc:
-            raise CacheError(type(exc).__name__) from None
+            raise self._failed(exc) from None
         return value if isinstance(value, str) else None
 
     def set(self, key: str, value: str, ttl_seconds: int) -> None:
+        self._check_up()
         try:
             self._client.set(self._prefix + key, value, ex=ttl_seconds)
         except redis.RedisError as exc:
-            raise CacheError(type(exc).__name__) from None
+            raise self._failed(exc) from None
 
     def clear(self, prefix: str) -> int:
         removed = 0
@@ -73,7 +97,8 @@ class RedisCache:
 
 
 class MemoryCache:
-    """In-process cache with the same behaviour (expiry included)."""
+    """In-process cache with the same behaviour (expiry included). For tests: expired
+    entries are only dropped when read."""
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
