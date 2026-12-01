@@ -35,7 +35,29 @@
   7. live check and docs.
   It will be committed on `phase-9-evaluation` once 7c is merged.
 - **Phase 8 agent:** 2 tasks committed (OTel core, Prometheus `/metrics`); providers, spans and the Observer are in progress.
-- **Next:** check result → review fixes → merge 7c → Phase 9 branch.
+- **7c gates passed** (backend 609, shop 74, dashboard 225, shop web 56, build clean), so Task 5 is done (`8a60b56`).
+- **7c final review: "with fixes"** (0 critical, 8 important). **Fix pass done (uncommitted while the full check runs):**
+  - **Rules v2:**
+    - the same cleanup (normalisation) for draft and facts;
+    - only the operator's key facts can allow a claim; supplier text never can;
+    - whole-word and negation-aware exemptions;
+    - more price formats (/-, INR, rupees, ₨, $ with a currency check);
+    - CamelCase and lower-case hashtags; more claim phrases; `%` numbers.
+  - **Approval re-checks** against today's price and rules (409 and refreshed findings).
+  - **Saves:** the product row is locked while a version is saved.
+  - **Generate:** the DB transaction ends before the model calls, and the channels already written are kept when the model stops midway.
+  - **Dashboard:** AI drafting gets a 10-minute proxy timeout; a 504 refreshes the panel; key facts are shown on the card and in the review dialog; history shows each version's text and findings; review errors appear inside the dialog.
+  - Docs: README §14, decisions 66/67, T39/T40 and the phase report (with a final review section) are corrected.
+- **Phase 8 DONE by the parallel agent:** branch `phase-8-observability`, 8 commits up to `bd16b88`, 526 tests passed.
+  - Its live check passed: Jaeger shows 29 spans from the request down to the provider; it also covered Langfuse, Prometheus alerts, Observer incidents, Grafana, and a secret scan with 0 hits.
+  - It uses decisions 70–79 and T45–T48.
+  - **Its fresh opus review is running.**
+  - Expected merge conflicts: `api/v1/__init__.py`, `main.py`, `config.py`, README, `.env.example`, architecture and threat-model docs.
+- **Phase 9:** worktree `C:\Users\ASUS\Desktop\dropgenius-phase9`, branch `phase-9-evaluation` (from 7c `8a60b56`). The plan is committed (`987c686`, `04b69ab`; decisions 80–82, T49–T50).
+  - Task 1's test file is written there (uncommitted); its implementation is not started.
+  - The main backend venv imports the worktree's code when run from `dropgenius-phase9\backend`.
+  - After 7c and 8 merge to main, merge main into `phase-9-evaluation`.
+- **Next:** check result → commit the fix pass → merge 7c → Phase 8 review fixes → merge 8 → Phase 9.
 
 ## 00. CHECKPOINT 2026-11-27 (today's process; saved on the owner's request; READ THIS FIRST)
 

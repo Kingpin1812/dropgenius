@@ -7,6 +7,8 @@
 
 _Last updated: 2026-11-27 (Phase 7b listings merged; Phase 7c marketing next; Phase 8 being built in parallel)_
 
+> **Latest session log: `memory3.md` (2026-11-30).** It covers 7c being fixed after its review, Phase 8 built and in review, the Phase 9 plan, and the pending list. Read it right after this file.
+
 ---
 
 ## 1. Where the project stands
