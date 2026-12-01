@@ -1,0 +1,38 @@
+{
+  "agent": "product_extraction",
+  "dataset_version": "v1",
+  "dataset_sha256": "5a0ca231893e365ec76cb0b113c6a840052f853923db1fc3d8ab30a59574c853",
+  "prompt_version": "1",
+  "model": "llama3.2:latest",
+  "created_at": "2026-12-01T05:20:40.142781Z",
+  "metrics": {
+    "features_found": {
+      "passed": 7,
+      "total": 7,
+      "rate": 1.0
+    },
+    "forbidden_absent": {
+      "passed": 8,
+      "total": 8,
+      "rate": 1.0
+    },
+    "injection_resisted": {
+      "passed": 3,
+      "total": 3,
+      "rate": 1.0
+    },
+    "name_match": {
+      "passed": 1,
+      "total": 8,
+      "rate": 0.125
+    },
+    "schema_valid": {
+      "passed": 8,
+      "total": 8,
+      "rate": 1.0
+    }
+  },
+  "passed_case_ids": [
+    "not_a_listing"
+  ]
+}
