@@ -857,19 +857,25 @@ The AI only uses the product facts: the listing if there is one (title, descript
 and its calculated price, plus your key facts. Product descriptions from suppliers are treated as data, never as
 instructions.
 
-### c) The content rules (`marketing-rules-v1`)
+### c) The content rules (`marketing-rules-v2`)
 
 **Must fix** (a version with these cannot be approved):
 
-- health or medical claims: "cures", "heals", "clinically", "FDA", "doctor-recommended";
+- health or medical claims: "cures", "heals", "treats", "clinically", "FDA", "doctor-recommended";
 - guarantees and absolutes: "guaranteed", "100%", "risk-free", "#1";
-- fake urgency: "only 3 left", "hurry", "limited stock", "today only";
-- fake social proof: "10,000 happy customers", "rated 4.9 stars", "bestseller", quoted testimonials;
-- discounts or free gifts that are not in the facts;
-- any price other than the product's price (₹999, Rs 999, INR 999 and 999.00 all count as 999.00).
+- fake urgency: "only 3 left", "hurry", "limited stock", "limited time", "act now", "while stocks last";
+- fake social proof: "10,000 happy customers", "10k+ customers", "4.8★", "bestseller", quoted testimonials;
+- discounts and offers: "30% off", "save 30%", "free gift", "free shipping";
+- any price other than the product's price, or in another currency (₹999, Rs 999, 999/-, 999 INR and 999.00
+  all count as 999.00; $999 is blocked).
 
-A claim is allowed when the product facts state the same words, but never from a fact sentence that contains
-instructions.
+A claim is allowed only when **your key facts** say the same words (for example a key fact "100% cotton cover"
+allows "100% cotton"). Supplier or product text never allows a claim, and key facts that contain instructions
+allow nothing. The admin sees your key facts on the card and when reviewing.
+
+Hidden tricks are checked too: invisible characters, look-alike letters, full-width letters, odd spaces and
+hashtags such as #CuresHeadaches. The rules are a first filter in front of the admin's review: they catch
+common wording, not every clever sentence (and only in English).
 
 **Check** (shown, but approval is allowed):
 
@@ -881,7 +887,9 @@ instructions.
 
 **Edit** saves a **new version**; old versions stay in **History**. An admin presses **Approve** or **Reject** and
 gives a reason (kept in the audit log). Only the newest version can be reviewed. Approving one version does not
-approve later edits.
+approve later edits. **Approval checks the version again** against today's price and the current rules: if the
+price changed since it was written, approval is refused and the card shows what to fix. History shows the text
+of every version.
 
 ## 15. Running the checks
 

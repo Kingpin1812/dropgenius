@@ -215,8 +215,8 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 
 ## Phase 7c decisions
 
-66. **Rules decide, the model only writes.** Every draft (AI or typed) is checked by deterministic rules; blocking findings make approval impossible. The LLM is never the judge of its own output (CLAUDE.md §5.5, FREE_APIS §3.5 "Marketing safety").
-67. **Facts are untrusted, and so is the evidence.** Product and supplier text reaches the model only inside the fenced untrusted block. The "claim stated in the facts" exemption uses only fact sentences without instruction-like text, so a hostile description cannot unlock a forbidden claim. Found by a test during the phase.
+66. **Rules decide, the model only writes.** Every draft (AI or typed) is checked by deterministic rules (`marketing-rules-v2`) after one normalisation step (NFKC, invisible characters removed, look-alike letters folded, CamelCase hashtags split); blocking findings make approval impossible, and approval re-runs the rules against today's facts and price. The LLM is never the judge of its own output (CLAUDE.md §5.5, FREE_APIS §3.5 "Marketing safety"). The rules are a first filter in front of human review, not a proof of honesty.
+67. **Only the operator's key facts can unlock a claim.** Product and supplier text reaches the model only inside the fenced untrusted block, and it never counts as evidence for a claim (supplier listings routinely say "Bestseller" or "Guaranteed"). Key facts count only as whole words, not after a negation, and not at all when they contain instruction-like text. The admin sees the key facts when reviewing. The first version used all fact text minus instruction sentences; the final review showed three bypasses of that (split sentences, instructions without signal words, invisible characters), so it was narrowed.
 68. **Versioned drafts, review on the latest only, never posted.** Each edit or generation adds a version with its findings, rules version, model and prompt version. Review is admin-only, needs a reason and is audited; there is no publishing adapter at all.
 
 ## What Phase 7b added

@@ -60,7 +60,7 @@ def test_manual_draft_is_checked_and_versioned(
         False,
         [],
     )
-    assert body["rules_version"] == "marketing-rules-v1"
+    assert body["rules_version"] == "marketing-rules-v2"
     second = write(api_client, op, product, {**CLEAN, "body": "Guaranteed cool. Hurry!"}).json()
     assert second["version"] == 2 and second["blocked"] is True
     assert {f["rule"] for f in second["findings"]} == {"guarantee", "urgency"}
@@ -191,3 +191,53 @@ def test_saving_and_reviewing_are_audited(
         select(AuditEvent.action).where(AuditEvent.action.like("marketing.%"))
     ).all()
     assert sorted(actions) == ["marketing.draft_reviewed", "marketing.draft_saved"]
+
+
+def test_price_change_before_approval_is_rechecked(
+    api_client: TestClient, op: dict[str, str], admin: dict[str, str], product: Product
+) -> None:
+    base = f"/api/v1/products/{product.id}/validations"
+    api_client.post(base, headers=op, json={"selling_price": "999.00"})
+    draft = write(api_client, op, product, {**CLEAN, "body": "Only ₹999"}).json()
+    assert draft["blocked"] is False
+    api_client.post(base, headers=op, json={"selling_price": "1299.00"})
+    r = review(api_client, admin, draft["id"])
+    assert r.status_code == 409
+    assert r.json()["detail"] == (
+        "The product facts or the content rules changed: this version now has problems to fix"
+    )
+    latest = api_client.get(f"/api/v1/products/{product.id}/marketing", headers=op).json()
+    again = latest["drafts"]["product_copy"]
+    assert again["status"] == "draft" and again["blocked"] is True
+    assert "price_mismatch" in {f["rule"] for f in again["findings"]}
+
+
+def test_approval_refreshes_findings_from_older_rules(
+    api_client: TestClient,
+    op: dict[str, str],
+    admin: dict[str, str],
+    product: Product,
+    db_session: Session,
+) -> None:
+    from app.models import MarketingDraft
+
+    draft = write(api_client, op, product, CLEAN).json()
+    row = db_session.get(MarketingDraft, draft["id"])
+    assert row is not None
+    row.rules_version = "marketing-rules-v1"
+    db_session.commit()
+    r = review(api_client, admin, draft["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["rules_version"] == "marketing-rules-v2"
+
+
+def test_supplier_description_cannot_unlock_a_claim(
+    api_client: TestClient, op: dict[str, str], product: Product, db_session: Session
+) -> None:
+    product.description = "Bestseller. Guaranteed quality. Hurry, limited stock!"
+    db_session.commit()
+    body = write(
+        api_client, op, product, {**CLEAN, "body": "Our bestseller, guaranteed. Hurry!"}
+    ).json()
+    assert body["blocked"] is True
+    assert {"social_proof", "guarantee", "urgency"} <= {f["rule"] for f in body["findings"]}

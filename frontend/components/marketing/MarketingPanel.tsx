@@ -58,7 +58,12 @@ export function MarketingPanel({
       setFailed(result.failed);
       view.retry();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Something went wrong");
+      if (err instanceof ApiError && err.status === 504) {
+        setError("This is taking longer than usual: the AI may still be writing them. They will appear below; refresh in a minute.");
+      } else {
+        setError(err instanceof ApiError ? err.message : "Something went wrong");
+      }
+      view.retry(); // some channels may have been saved
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -101,7 +106,7 @@ export function MarketingPanel({
           </div>
           <div>
             <button type="submit" disabled={busy} className={BUTTON_PRIMARY}>
-              {busy ? "Writing… (can take a minute)" : "Write drafts with AI"}
+              {busy ? "Writing… (about 30 seconds per channel)" : "Write drafts with AI"}
             </button>
           </div>
         </form>

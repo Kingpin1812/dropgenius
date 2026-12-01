@@ -66,6 +66,26 @@ describe("callBackend", () => {
     });
   });
 
+  it("waits up to 10 minutes for AI drafting, 15 seconds for everything else", async () => {
+    // Review finding: the CPU-only model needs about 30 s per channel, so a 15 s limit made
+    // "Write drafts with AI" fail every time from the dashboard.
+    const spy = vi.spyOn(AbortSignal, "timeout");
+    stubFetch(Response.json({ drafts: {}, failed: {} }));
+    await callBackend("products/0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f/marketing/generate", {
+      method: "POST",
+      token: "t",
+      body: {},
+    });
+    stubFetch(Response.json({}));
+    await callBackend("products/0f1e2d3c-4b5a-4968-8776-5a4b3c2d1e0f/marketing/drafts", {
+      method: "POST",
+      token: "t",
+      body: {},
+    });
+    expect(spy.mock.calls.map((c) => c[0])).toEqual([600_000, 15_000]);
+    spy.mockRestore();
+  });
+
   it('maps a non-JSON body to "Unexpected response from the server"', async () => {
     stubFetch(new Response("<html>oops</html>", { status: 502 }));
     const result = await callBackend("auth/me", { method: "GET" });

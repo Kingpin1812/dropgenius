@@ -42,19 +42,58 @@ function show(value: string | string[] | undefined): string {
   return Array.isArray(value) ? value.join(" ") : (value ?? "");
 }
 
+function KeyFacts({ facts }: { facts: string[] }) {
+  if (facts.length === 0) return null;
+  return <p className="text-sm text-stone-700 [overflow-wrap:anywhere]">Key facts you gave: {facts.join("; ")}</p>;
+}
+
+/** A version's text and its rule findings (used on the card, in history and when reviewing). */
+function DraftBody({ draft, findings = true }: { draft: MarketingDraft; findings?: boolean }) {
+  const blocks = draft.findings.filter((f) => f.severity === "block");
+  const warns = draft.findings.filter((f) => f.severity === "warn");
+  return (
+    <>
+      {FIELDS[draft.channel].map((f) => (
+        <div key={f.key} className="text-sm">
+          <p className="text-xs text-stone-500">{f.label}</p>
+          <p className="whitespace-pre-line [overflow-wrap:anywhere]">{show(draft.content[f.key])}</p>
+        </div>
+      ))}
+      {findings && blocks.length > 0 && (
+        <ul className="list-disc pl-5 text-sm text-red-800">
+          {blocks.map((f, i) => (
+            <li key={`b${i}`}>Must fix: {f.message} — “{f.excerpt}”</li>
+          ))}
+        </ul>
+      )}
+      {findings && warns.length > 0 && (
+        <ul className="list-disc pl-5 text-sm text-amber-900">
+          {warns.map((f, i) => (
+            <li key={`w${i}`}>Check: {f.message} — “{f.excerpt}”</li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
 function ReviewDialog({
+  draft,
   decision,
   onConfirm,
   onCancel,
 }: {
+  draft: MarketingDraft;
   decision: "approve" | "reject";
-  onConfirm: (reason: string) => Promise<void>;
+  /** Resolves to an error message to show here, or null when the review was saved. */
+  onConfirm: (reason: string) => Promise<string | null>;
   onCancel: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (ref.current && !ref.current.open) ref.current.showModal();
   }, []);
@@ -73,6 +112,11 @@ function ReviewDialog({
         {decision === "approve" ? "Approve this version for use?" : "Reject this version?"}
       </h3>
       <p className="mt-2 text-sm text-stone-700">Nothing is posted: this only records your review.</p>
+      <div className="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto rounded-md bg-stone-50 p-3">
+        <DraftBody draft={draft} findings={false} />
+        <KeyFacts facts={draft.key_facts} />
+      </div>
+      {error && <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       <label className="mt-4 flex flex-col gap-1 text-sm font-medium">
         Reason (kept in the audit log)
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} className={`${INPUT} font-normal`} />
@@ -85,8 +129,10 @@ function ReviewDialog({
           disabled={busy || trimmed.length < 5}
           onClick={async () => {
             setBusy(true);
-            await onConfirm(trimmed);
+            setError(null);
+            const problem = await onConfirm(trimmed);
             setBusy(false);
+            if (problem) setError(problem);
           }}
         >
           Confirm
@@ -149,8 +195,24 @@ export function DraftCard({
     );
   }
 
-  const blocks = draft.findings.filter((f) => f.severity === "block");
-  const warns = draft.findings.filter((f) => f.severity === "warn");
+  async function submitReview(decision: "approve" | "reject", reason: string): Promise<string | null> {
+    if (inFlight.current) return null;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await apiPost(`marketing/drafts/${draft.id}/review`, { decision, reason });
+      setReviewing(null);
+      setHistory(null);
+      onChanged();
+      return null;
+    } catch (err) {
+      onChanged(); // the version may have new findings (e.g. the price changed)
+      return err instanceof ApiError ? err.message : "Something went wrong";
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
 
   return (
     <article aria-labelledby={headingId} className={`${CARD} flex flex-col gap-3`}>
@@ -162,13 +224,8 @@ export function DraftCard({
         </span>
       </header>
       {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
-      {!editing &&
-        fields.map((f) => (
-          <div key={f.key} className="text-sm">
-            <p className="text-xs text-stone-500">{f.label}</p>
-            <p className="whitespace-pre-line [overflow-wrap:anywhere]">{show(draft.content[f.key])}</p>
-          </div>
-        ))}
+      {!editing && <DraftBody draft={draft} />}
+      <KeyFacts facts={draft.key_facts} />
       {editing && (
         <form onSubmit={onSave} className="flex flex-col gap-3">
           {fields.map((f) => (
@@ -186,20 +243,6 @@ export function DraftCard({
             <button type="button" className={BUTTON_SECONDARY} onClick={() => setEditing(false)}>Cancel</button>
           </div>
         </form>
-      )}
-      {blocks.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-red-800">
-          {blocks.map((f, i) => (
-            <li key={`b${i}`}>Must fix: {f.message} — “{f.excerpt}”</li>
-          ))}
-        </ul>
-      )}
-      {warns.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-amber-900">
-          {warns.map((f, i) => (
-            <li key={`w${i}`}>Check: {f.message} — “{f.excerpt}”</li>
-          ))}
-        </ul>
       )}
       <div className="flex flex-wrap gap-3">
         {canAct && !editing && (
@@ -234,22 +277,26 @@ export function DraftCard({
         <p className="text-sm text-stone-600">Fix the blocked findings first.</p>
       )}
       {history && (
-        <ul className="text-sm text-stone-700">
+        <ul className="flex flex-col gap-2 text-sm text-stone-700">
           {history.map((h) => (
-            <li key={h.id}>v{h.version} · {STATUS[h.status]}</li>
+            <li key={h.id}>
+              <details>
+                <summary className="cursor-pointer">v{h.version} · {STATUS[h.status]}</summary>
+                <div className="mt-2 flex flex-col gap-2 border-l-2 border-stone-200 pl-3">
+                  <DraftBody draft={h} />
+                  <KeyFacts facts={h.key_facts} />
+                </div>
+              </details>
+            </li>
           ))}
         </ul>
       )}
       {reviewing && (
         <ReviewDialog
+          draft={draft}
           decision={reviewing}
           onCancel={() => setReviewing(null)}
-          onConfirm={(reason) =>
-            guarded(
-              () => apiPost(`marketing/drafts/${draft.id}/review`, { decision: reviewing, reason }),
-              () => setReviewing(null),
-            )
-          }
+          onConfirm={(reason) => submitReview(reviewing, reason)}
         />
       )}
     </article>
