@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import Approval, Product, ProductValidation, SupplierOffer, User, WorkflowRun
+from app.observability.spans import agent_span, finish_agent, finish_tool, tool_span, traced_node
 from app.research.service import ResearchConnectors, SessionScope
 from app.services import validation as validation_service
 from app.services.audit import record_audit
@@ -122,14 +123,23 @@ def build_pipeline(
             return {"product_name": product.name}
 
     def gather_leads(state: PipelineState) -> PipelineState:
+        """The supplier discovery agent: one search tool call (traced as agent -> tool)."""
         search = connectors.searxng
         query = f"{state['product_name']} supplier wholesale"
-        try:
-            result = search.search(query, geo=settings.research_default_geo, limit=LEADS_LIMIT)
-        except (ConnectionError, TimeoutError):
-            raise  # temporary: the node's RetryPolicy tries again (bounded)
-        except Exception:  # noqa: BLE001 - a broken source must not sink the run
-            return {"lead_status": "error", "lead_count": 0, "lead_urls": []}
+        with agent_span("supplier_discovery") as agent:
+            with tool_span("searxng.search", search.name) as tool:
+                try:
+                    result = search.search(
+                        query, geo=settings.research_default_geo, limit=LEADS_LIMIT
+                    )
+                except (ConnectionError, TimeoutError):
+                    raise  # temporary: the node's RetryPolicy tries again (bounded)
+                except Exception:  # noqa: BLE001 - a broken source must not sink the run
+                    finish_tool(tool, "error")
+                    finish_agent(agent, "supplier_discovery", ok=False)
+                    return {"lead_status": "error", "lead_count": 0, "lead_urls": []}
+                finish_tool(tool, result.status)
+            finish_agent(agent, "supplier_discovery", ok=result.status in ("success", "partial"))
         return {
             "lead_status": result.status,
             "lead_count": len(result.items),
@@ -278,20 +288,21 @@ def build_pipeline(
         return END if state.get("outcome") else "execute_approved"
 
     builder = StateGraph(PipelineState)
-    builder.add_node("load_product", load_product)
+    # Every node is a `graph.node <name>` span (Phase 8); behaviour is unchanged.
+    builder.add_node("load_product", traced_node("load_product", load_product))
     builder.add_node(
         "gather_leads",
-        gather_leads,
+        traced_node("gather_leads", gather_leads),
         retry_policy=RetryPolicy(
             max_attempts=3, initial_interval=0.2, retry_on=(ConnectionError, TimeoutError)
         ),
     )
-    builder.add_node("require_offer", require_offer)
-    builder.add_node("validate", validate)
-    builder.add_node("finish_rejected", finish_rejected)
-    builder.add_node("request_approval", request_approval)
-    builder.add_node("await_approval", await_approval)
-    builder.add_node("execute_approved", execute_approved)
+    builder.add_node("require_offer", traced_node("require_offer", require_offer))
+    builder.add_node("validate", traced_node("validate", validate))
+    builder.add_node("finish_rejected", traced_node("finish_rejected", finish_rejected))
+    builder.add_node("request_approval", traced_node("request_approval", request_approval))
+    builder.add_node("await_approval", traced_node("await_approval", await_approval))
+    builder.add_node("execute_approved", traced_node("execute_approved", execute_approved))
     builder.add_edge(START, "load_product")
     builder.add_conditional_edges("load_product", after_load)
     builder.add_edge("gather_leads", "require_offer")

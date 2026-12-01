@@ -19,6 +19,7 @@ from app.api.deps import (
     require_roles,
 )
 from app.models import Approval, User, WorkflowRun
+from app.observability.telemetry import inject_context
 from app.research.service import ResearchConnectors, SessionScope
 from app.schemas.workflows import ApprovalOut, DecisionIn, PipelineStartIn, WorkflowRunOut
 from app.services import catalog
@@ -85,6 +86,8 @@ def continue_run(
         settings=request.app.state.settings,
         executor_id=request.app.state.boot_id,
         store=store,
+        trace_context=inject_context(),  # the run continues this request's trace
+        request_id=getattr(request.state, "request_id", None),
     )
 
 

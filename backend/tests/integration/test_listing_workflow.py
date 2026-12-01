@@ -416,3 +416,29 @@ def test_uncertain_send_is_recorded_as_unknown(
     assert approval is not None and approval.outcome is not None
     assert approval.outcome.startswith("Unknown:") and "Not sent" not in approval.outcome
     assert listing_of(wired, op, ready)["error"] == UNCERTAIN
+
+
+def test_failed_store_call_is_traced_from_request_to_store(
+    wired: TestClient, op: dict[str, str], admin: dict[str, str], ready: Product, store: FakeStore
+) -> None:
+    # Phase 8 exit criterion for the listing workflow (merge review): one trace from the
+    # decision request through the workflow and its nodes down to the DropShop tool call.
+    from app.stores.base import StoreUnavailable
+    from tests.otel import by_name, captured_spans
+
+    live(wired)
+    w = waiting(wired, op, ready)
+    store.fail_with = StoreUnavailable("Can't reach DropShop")
+    spans = captured_spans()
+    response = decide(wired, admin, w)
+    assert response.status_code == 200
+    assert run_of(wired, op, w)["status"] == "failed"
+    finished = spans.get_finished_spans()
+    tool = by_name(finished, "tool dropshop.create_draft")
+    node = by_name(finished, "graph.node execute")
+    workflow = [s for s in finished if s.name == "workflow publish_listing"]
+    assert workflow, [s.name for s in finished]
+    assert tool.parent is not None and tool.parent.span_id == node.context.span_id
+    trace_id = format(tool.context.trace_id, "032x")
+    assert response.headers["X-Trace-ID"] == trace_id
+    assert tool.status.status_code.name == "ERROR"

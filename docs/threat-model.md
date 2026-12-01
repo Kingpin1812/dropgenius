@@ -67,6 +67,10 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T35 | Order enumeration or someone else's order (guessed id) | Each order has its own random token (only its SHA-256 stored), kept in an httpOnly cookie; without it the order is 404 for viewing and paying; order creation limited to 10 a minute per shopper address (the website forwards it); unpaid orders expire after 30 minutes and release stock | 7a |
 | T36 | A stolen or over-powerful integration key | Keys are hashed, shown once, scoped (read or read_write), revocable, and can never delete; integration input has no status field (always draft); a key can change only drafts it added, never admin products or anything published; admin tokens and keys are not interchangeable | 7a |
 | T33 | Replay, double execution, or approving one thing and running another | Decisions lock the approval and its run (two admins at once: the second gets 409; a run that is over or a superseded approval: 409); the payload includes live settings, supplier verification, quote freshness and product status; only an executed approval sets `ready_for_listing_at`; Before executing, the payload is rebuilt from the database and re-hashed; a change marks the approval stale and stops; execution is claimed once with a conditional UPDATE; decisions are one-time (409 on a second); single active workflow per product under a row lock; who/what/when/reason audited | 6 |
+| T45 | Secrets or personal data leaking into traces, logs or metrics (prompts, tokens, emails, URLs with keys, exception text) | `RedactingSpanExporter` drops prompt/answer attributes and masks keys, tokens, passwords, cookies, emails, phones, URL credentials and `bot<id>:<secret>` in attributes, events and status messages; the collector deletes credential headers again; log lines are masked; metric labels are route templates and fixed status names; error responses never echo the exception | 8 |
+| T46 | Monitoring endpoints exposing data (metrics, Jaeger, Prometheus, Grafana, collector) | Every container port binds 127.0.0.1; `/metrics` needs `METRICS_TOKEN` in production (404 without it, constant-time compare); Grafana refuses to start without a password, anonymous access and sign-up off; Jaeger stays in memory | 8 |
+| T47 | An observer or notifier that changes things or can be abused (auto-remediation, spam, token leak) | The Observer only reads and writes its own incident audit rows (a test proves business tables are unchanged); one incident and one message per condition; Telegram only with both values set, own untraced client, no redirects; admins only for "evaluate now" | 8 |
+| T48 | Monitoring blind spots (the Observer down, provider credentials revoked, workflows failing quietly) | External Prometheus rules: backend down, Observer stalled, 5xx rate, p95, workflow failure spike, provider 401/403/429/5xx, Postgres/Redis down, model errors, token budget (promtool unit tests) | 8 |
 
 ## Already enforced in Phase 0
 
@@ -148,6 +152,10 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 ## Enforced in Phase 6
 
 - **T32, T33** as listed above. Tests: `backend/tests/integration/test_approvals.py`, `test_pipeline.py`, `test_workflows_api.py` (wrong hash, operator 403, double decide, fake resume, change → stale, execute once, restart from Postgres), `test_checkpoints.py`, `frontend/components/workflows/workflows.test.tsx`.
+
+## Enforced in Phase 8
+
+- **T45, T46, T47, T48** as listed above. Tests: `backend/tests/unit/test_telemetry.py` (redaction, ids, 500 body), `test_metrics.py` (labels, token), `test_provider_telemetry.py`, `test_observer_rules.py`, `test_monitoring_config.py` (local-only ports, pinned images, alert metrics exist), `backend/tests/integration/test_observability_trace.py` (exit criterion), `test_observer.py` (read-only, roles); promtool: `infra/monitoring/prometheus/alerts.test.yml`.
 
 ## Not yet addressed (by design: later phases)
 

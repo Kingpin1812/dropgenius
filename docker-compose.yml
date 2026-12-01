@@ -6,7 +6,7 @@
 # Profiles let you start only what the current phase needs:
 #   core           Postgres (with pgvector) + Redis          <- Phase 0
 #   research       SearXNG web search                        <- Phase 3
-#   observability  Langfuse, Prometheus, Grafana             <- added in later phases
+#   observability  OTel Collector, Jaeger, Prometheus, Grafana <- Phase 8 (Langfuse is Cloud)
 #   llm            optional model servers (e.g. vLLM)        <- only with a suitable GPU
 #
 # Ollama runs natively on the host and is not managed here.
@@ -70,6 +70,77 @@ services:
       timeout: 5s
       retries: 10
 
+  # --- Monitoring (Phase 8). Start with:  docker compose --profile observability up -d
+  # The backend runs on your PC, not in Docker; Prometheus reaches it via
+  # host.docker.internal (address in infra/monitoring/prometheus/targets/backend.json).
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0@sha256:e40d61f10c9a617cca1ffd1be4d7e2b3a4b0f0001798ff07e58cabe82e618cea
+    profiles: ["observability"]
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./infra/monitoring/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317" # OTLP gRPC
+      - "127.0.0.1:4318:4318" # OTLP HTTP (the backend uses this one)
+    mem_limit: 256m
+    depends_on: [jaeger]
+
+  jaeger: # trace search UI: http://127.0.0.1:16686 (in-memory: traces vanish on restart)
+    image: jaegertracing/jaeger:2.23.0@sha256:3823829974ccfc2485d2e48b165579091f32295022ae80ca49704e2f4834116e
+    profiles: ["observability"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:16686:16686" # UI only; its OTLP ports stay on the compose network
+    mem_limit: 512m
+
+  prometheus: # metrics + alert rules: http://127.0.0.1:9090
+    image: prom/prometheus:v3.16.0@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06
+    profiles: ["observability"]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+      - --web.listen-address=0.0.0.0:9090
+    volumes:
+      - ./infra/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - ${PROMETHEUS_TARGETS_DIR:-./infra/monitoring/prometheus/targets}:/etc/prometheus/targets:ro
+      - prometheus_data:/prometheus
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 512m
+
+  grafana: # dashboards: http://127.0.0.1:3001 (user admin, GRAFANA_ADMIN_PASSWORD from .env)
+    image: grafana/grafana:13.3.1@sha256:0615ec4fbd4072004b7d86b46ded63013a74b7d6eb1119273dd89e8fa25c13cf
+    profiles: ["observability"]
+    restart: unless-stopped
+    # Refuse to start without a password (Grafana would otherwise fall back to admin/admin).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - '[ -n "$$GF_SECURITY_ADMIN_PASSWORD" ] || { echo "Set GRAFANA_ADMIN_PASSWORD in .env"; exit 1; }; exec /run.sh'
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+    volumes:
+      - ./infra/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    mem_limit: 384m
+    depends_on: [prometheus, jaeger]
+
 volumes:
   postgres_data:
   redis_data:
+  prometheus_data:
+  grafana_data:

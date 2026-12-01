@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import Approval, Listing, Product, ProductValidation, User, WorkflowRun
+from app.observability.spans import mark_error, tool_span, traced_node
 from app.research.service import SessionScope
 from app.services import validation as validation_service
 from app.services.audit import record_audit
@@ -200,7 +201,14 @@ def build_listing_graph(
         try:
             if store is None:
                 raise StoreError(NOT_CONNECTED)
-            made, existed = store.create_draft(payload)
+            with tool_span("dropshop.create_draft", "dropshop") as tool:
+                try:
+                    made, existed = store.create_draft(payload)
+                except StoreError as exc:
+                    tool.set_attribute("tool.status", "error")
+                    mark_error(tool, f"Store error ({type(exc).__name__})")
+                    raise
+                tool.set_attribute("tool.status", "existing" if existed else "created")
         except StoreError as exc:
             with session_scope() as db:
                 listing = _listing(db, product_id)
@@ -253,9 +261,9 @@ def build_listing_graph(
         return END if state.get("outcome") else "execute"
 
     builder = StateGraph(ListingState)
-    builder.add_node("request_approval", request_approval)
-    builder.add_node("await_approval", await_approval)
-    builder.add_node("execute", execute)
+    builder.add_node("request_approval", traced_node("request_approval", request_approval))
+    builder.add_node("await_approval", traced_node("await_approval", await_approval))
+    builder.add_node("execute", traced_node("execute", execute))
     builder.add_edge(START, "request_approval")
     builder.add_conditional_edges("request_approval", after_request)
     builder.add_edge("await_approval", "execute")

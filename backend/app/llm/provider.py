@@ -12,6 +12,7 @@ from typing import Any, Protocol, TypeVar
 import openai
 from openai.types import CompletionUsage
 from openai.types.chat import ChatCompletion
+from opentelemetry.trace import SpanKind
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
@@ -26,6 +27,8 @@ from app.llm.errors import (
     ProviderUnavailable,
 )
 from app.llm.types import ChatMessage, LLMUsage, StructuredResult
+from app.observability.metrics import record_llm_call, record_provider_call, status_class
+from app.observability.spans import current_span, observed
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -169,31 +172,61 @@ class OpenAICompatibleProvider:
         s = self._settings
         # Typed as Any: the Langfuse wrapper adds kwargs the OpenAI overloads don't declare.
         create: Any = self.client.chat.completions.create
-        try:
-            completion = create(
-                model=self.model,
-                messages=conversation,
-                temperature=s.llm_temperature,
-                max_tokens=s.llm_max_output_tokens,
-                response_format=response_format,
-                **extra,
-            )
-        # Order matters: APITimeoutError is a subclass of APIConnectionError.
-        except openai.APITimeoutError:
-            raise ProviderTimeout("The model did not answer in time") from None
-        except openai.APIConnectionError:
-            raise ProviderUnavailable("The model server is not reachable") from None
-        except openai.NotFoundError:
-            raise ModelNotFound(f"Model '{self.model}' is not available on the server") from None
-        except openai.APIStatusError as exc:
-            raise ProviderUnavailable(f"Model server error (HTTP {exc.status_code})") from None
-        except (openai.APIError, ValueError):
-            # e.g. a 200 with a body that isn't JSON (wrong server behind the base URL)
-            raise ProviderUnavailable("The model server sent an unexpected response") from None
-        if not isinstance(completion, ChatCompletion):
-            raise ProviderUnavailable("The model server sent an unexpected response")
-        try:
-            content = completion.choices[0].message.content if completion.choices else None
-        except (AttributeError, IndexError, TypeError):
-            raise ProviderUnavailable("The model server sent an unexpected response") from None
-        return content, completion.usage
+        # The model-server boundary: one span + metrics per call (status is a fixed label).
+        started = time.monotonic()
+        status = "invalid_response"
+        tokens = (0, 0)
+        span_attrs = {"llm.provider": self.name, "llm.model": self.model}
+        with observed("llm.chat", kind="span", span_kind=SpanKind.CLIENT, attributes=span_attrs):
+            try:
+                try:
+                    completion = create(
+                        model=self.model,
+                        messages=conversation,
+                        temperature=s.llm_temperature,
+                        max_tokens=s.llm_max_output_tokens,
+                        response_format=response_format,
+                        **extra,
+                    )
+                # Order matters: APITimeoutError is a subclass of APIConnectionError.
+                except openai.APITimeoutError:
+                    status = "timeout"
+                    raise ProviderTimeout("The model did not answer in time") from None
+                except openai.APIConnectionError:
+                    status = "connection_error"
+                    raise ProviderUnavailable("The model server is not reachable") from None
+                except openai.NotFoundError:
+                    status = "404"
+                    raise ModelNotFound(
+                        f"Model '{self.model}' is not available on the server"
+                    ) from None
+                except openai.APIStatusError as exc:
+                    status = status_class(exc.status_code)
+                    raise ProviderUnavailable(
+                        f"Model server error (HTTP {exc.status_code})"
+                    ) from None
+                except (openai.APIError, ValueError):
+                    # e.g. a 200 with a body that isn't JSON (wrong server behind the base URL)
+                    raise ProviderUnavailable(
+                        "The model server sent an unexpected response"
+                    ) from None
+                if not isinstance(completion, ChatCompletion):
+                    raise ProviderUnavailable("The model server sent an unexpected response")
+                try:
+                    content = completion.choices[0].message.content if completion.choices else None
+                except (AttributeError, IndexError, TypeError):
+                    raise ProviderUnavailable(
+                        "The model server sent an unexpected response"
+                    ) from None
+                status = "success"
+                usage = completion.usage
+                if usage is not None:
+                    tokens = (usage.prompt_tokens or 0, usage.completion_tokens or 0)
+                    current_span().set_attribute("llm.tokens.prompt", tokens[0])
+                    current_span().set_attribute("llm.tokens.completion", tokens[1])
+                return content, usage
+            finally:
+                elapsed = time.monotonic() - started
+                record_llm_call(self.name, self.model, status, elapsed, tokens)
+                provider_status = "2xx" if status in ("success", "invalid_response") else status
+                record_provider_call(self.name, provider_status, elapsed)
