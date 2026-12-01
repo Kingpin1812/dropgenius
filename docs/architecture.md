@@ -270,6 +270,19 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 55. **Interrupting nodes stay small.** A node that calls `interrupt()` loses its return value, so the approval is created in `request_approval` and awaited in `await_approval`. Runs always resume with `"continue"`: `Command(resume=None)` fails in LangGraph 1.2.20.
 56. **Checkpoint tables are created at startup, never in a request.** `PostgresSaver.setup()` runs `CREATE INDEX CONCURRENTLY`, which waits for every transaction holding a snapshot, including the calling request's own session, so the first workflow request on a fresh database hung forever (found by the live check). Setup now runs in the app lifespan; `saver()` only reads whether the migrations are complete and otherwise answers 503.
 
+## What Phase 9 added
+
+- `evals/` (datasets, recordings, baselines, reports) and `app/evals/` (loader, evaluators, record/replay providers, runner, baseline compare, Markdown reports, CLI `python -m app.evals`, Langfuse scores, optional judge).
+- `eval_runs` (migration 0011) and `/api/v1/evals/datasets`, `/api/v1/evals/runs[/{id}]`.
+- Release gate: `tests/evals/test_release_gate.py` and a CI step `python -m app.evals check`.
+- Dashboard: the **Evaluations** page.
+
+## Phase 9 decisions
+
+80. **Fixed rules grade, models never do.** Every pass/fail is a deterministic check (schema, forbidden words, injection resistance, `marketing-rules-v2`, expected mentions). The optional model judge is stored as an informational number and never affects a case or the gate (CLAUDE.md §12: do not rely on a single LLM judge). DeepEval/Ragas are not added: no retrieval exists yet, and the rules cover the gating checks without a heavy dependency.
+81. **Record live, replay in the gate.** A live run records the model's raw answers per case. CI and `pytest` replay them through the real agent functions (guards included), so the gate is free, deterministic and needs no model. A dataset is identified by version and line-ending-normalised SHA-256. A recording or baseline made from other content is refused, never silently compared.
+82. **The gate compares, it does not freeze.** A different model or prompt version is compared with the baseline, not refused. A critical metric below its minimum, below the baseline, or a critical case newly failing blocks release. Accepting a new result is an explicit, reviewed step (`--save-baseline`, then commit). The first live run proved this: it caught a prompt-injection weakness in the marketing agent, and the fix (prompt v2) was accepted only after the gate showed every critical check improving.
+
 ## What Phase 8 added
 
 - `app/observability/telemetry.py`: one process-wide OpenTelemetry tracer provider (registered before Langfuse, so Langfuse joins it), `RedactingSpanExporter`, opt-in OTLP/HTTP export (`OTEL_EXPORT_ENABLED`), FastAPI/SQLAlchemy/Redis/httpx instrumentation, `inject_context`/`continued_context` for background work.

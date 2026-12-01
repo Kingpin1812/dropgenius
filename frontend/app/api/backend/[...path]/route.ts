@@ -19,6 +19,7 @@ const FORWARDED_QUERY: Record<string, RegExp> = {
   product_id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   status: /^(pending|approved|rejected|stale)$/,
   kind: /^(product_pipeline|publish_listing)$/,
+  agent: /^(product_extraction|trend_candidates|marketing_copy)$/,
 };
 
 function reply(data: unknown, status: number): NextResponse {

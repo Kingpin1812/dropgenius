@@ -1,0 +1,2 @@
+# Evaluation files: same bytes (and SHA-256) on Windows and Linux
+evals/** text eol=lf

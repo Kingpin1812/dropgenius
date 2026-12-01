@@ -42,3 +42,7 @@ infra/certs/
 # DropShop run files (scripts/start-dropshop.ps1)
 shop/logs/
 shop/.dropshop-pids
+
+# Phase 9: evaluation reports are generated (keep the folder)
+evals/reports/*
+!evals/reports/.gitkeep
