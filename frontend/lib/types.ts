@@ -232,3 +232,32 @@ export type Listing = ListingFields & {
 };
 
 export type ListingView = { listing: Listing | null; suggestion: ListingFields | null };
+
+export type MarketingChannel = "product_copy" | "social" | "email" | "ad";
+
+export type MarketingFinding = {
+  rule: string;
+  severity: "block" | "warn";
+  message: string;
+  excerpt: string;
+};
+
+/** One version of marketing copy. Drafts only: nothing is ever posted. */
+export type MarketingDraft = {
+  id: string;
+  product_id: string;
+  channel: MarketingChannel;
+  version: number;
+  content: Record<string, string | string[]>;
+  key_facts: string[];
+  findings: MarketingFinding[];
+  blocked: boolean;
+  rules_version: string;
+  source: "ai" | "manual";
+  model: string | null;
+  prompt_version: string | null;
+  status: "draft" | "approved" | "rejected";
+  reviewed_at: string | null;
+  review_reason: string | null;
+  created_at: string;
+};
