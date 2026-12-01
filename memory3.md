@@ -5,7 +5,30 @@
 
 ---
 
-## 00. LATEST — end of 2026-12-01 session (read this first)
+## 000. NEWEST — 2026-12-01 evening (read this first)
+
+- **Phases 0–10 are merged to main.**
+  - Phase 9 was merged with its live check filled in (`9a86b54`).
+  - Phase 10 was merged after its fix pass `55a8728`. Main gates: backend **852** (+1 skipped live Ollama test), shop 74, dashboard 246, shop web 56.
+  - **Phase 10 review fixes:** `prune` keeps still-open incidents; empty source answers are not cached; a down Redis is skipped for 30 s; `cache.hit` on spans; failed clears are audited.
+  - The worktrees for phases 8, 9 and 10 are removed (their node_modules junctions were deleted first; the branches are kept).
+- **Phase 11 is split:**
+  - **11a, sales analytics.** Worktree `C:\Users\ASUS\Desktop\dropgenius-phase11`, branch `phase-11a-analytics`. **All 5 tasks are coded and committed, and the docs are written** (README §17, decisions 87–89, T53–T54, `docs/phase-reports/phase-11a.md` with LIVE_CHECK / TESTS_* placeholders). **Its full backend suite and fresh review were running at the time of writing.**
+    - DropShop `GET /api/v1/integration/orders` (no personal data, cursor paging).
+    - DropGenius `list_orders`, migration **0012** (`store_orders`, items, `store_sync_state`), `services/store_sync.py`, `services/analytics.py` (pure `summarize()`, Decimal), `/api/v1/analytics/summary|sync`.
+    - The dashboard **Analytics** page.
+    - The worktree has a **copy of `.env`** (gitignored), needed by DropShop's tests. **Delete it when the phase ends.** It also has a frontend node_modules **junction**: remove it with `cmd /c rmdir` before `git worktree remove`.
+  - **11b, hardening** (not started): backups and a restore check script, security scans (pip-audit, npm audit, a secret scan), a route-by-route auth test, production config checks, runbooks, deployment and HTTPS docs (Caddy), rollback steps, an end-to-end journey script, load tests.
+- **Next:**
+  1. 11a review → fix pass.
+  2. Merge 11a to main.
+  3. `alembic upgrade head` on the dev DB (0012).
+  4. Live check: start DropShop with `scripts/start-dropshop.ps1`, place and pay test orders, sync, compare the numbers by hand.
+  5. Fill in the report.
+  6. Then 11b, then the Apple-style redesign.
+- **Lesson:** `useLoad` keeps its first load function. To reload when a parameter changes, remount the component with a `key`.
+
+## 00. LATEST — end of 2026-12-01 session
 
 | Phase | State |
 |---|---|
