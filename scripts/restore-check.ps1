@@ -37,6 +37,13 @@ function Get-Counts([string]$db) {
     return $counts
 }
 
+function Remove-Scratch([string]$name) {
+    # dropdb prints a NOTICE on stderr when there is nothing to drop; in PowerShell 5.1 that
+    # would stop the script under "Stop", so this one call continues and discards it.
+    $ErrorActionPreference = "Continue"
+    & docker exec $Container dropdb -U $user --if-exists $name 2>$null | Out-Null
+}
+
 $user = Read-EnvValue "POSTGRES_USER" "dropgenius"
 $databases = @((Read-EnvValue "POSTGRES_DB" "dropgenius"), (Read-EnvValue "DROPSHOP_DB_NAME" "dropshop"))
 $failed = 0
@@ -46,7 +53,7 @@ foreach ($db in $databases) {
     $scratch = "${db}_restore_check"
     $inside = "/tmp/$($dump.Name)"
     Write-Output "--- $db from backups\$($dump.Name) into $scratch"
-    & docker exec $Container dropdb -U $user --if-exists $scratch 2>&1 | Out-Null
+    Remove-Scratch $scratch
     & docker exec $Container createdb -U $user $scratch
     if ($LASTEXITCODE -ne 0) { throw "createdb failed" }
     try {
@@ -65,7 +72,7 @@ foreach ($db in $databases) {
     }
     finally {
         & docker exec $Container rm -f $inside | Out-Null
-        & docker exec $Container dropdb -U $user --if-exists $scratch 2>&1 | Out-Null
+        Remove-Scratch $scratch
     }
 }
 if ($failed) { Write-Output "Restore check: PROBLEMS ($failed)"; exit 1 }
