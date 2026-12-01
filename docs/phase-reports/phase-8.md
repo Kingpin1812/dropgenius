@@ -40,6 +40,35 @@ Usage: README §12b. Decisions 70–79 (`docs/architecture.md`), threats T45–T
 | Redaction | Span/event/status redaction, collector deletion, masked logs, bounded labels (T45). |
 | Observer + notification | `app/observer/`: 13 deterministic rules, audit-row incidents, loop + API, dry-run/Telegram. |
 
+## Final review (fresh reviewer, whole branch) and merge with main
+
+Verdict: **with fixes**. There were 0 critical and 3 important findings, plus a list of merge risks. All 3 important findings are fixed in `0f48146`:
+
+1. **The Observer's own SearXNG health probe was counted as provider traffic.** It raised ProviderServerErrors alerts and `provider_errors` / `provider_down` incidents when nobody was using the app. Calls inside `health_probe()` are no longer counted in provider or model metrics or in the event log.
+2. **The incident list read the *oldest* 2000 rows,** so new incidents disappeared once there were more. The newest-2000 window also let an old open incident be opened (and announced) again. The latest row per incident is now read with `DISTINCT ON` (no limit), and the list reads the newest rows plus any older open ones.
+3. **A per-run "workflow failed" incident was announced as RESOLVED** when it simply left the 15-minute window. It is now recorded as "no longer in the time window", with no message. A burst of failures sends one "spiking" message instead of one per run.
+
+Minor findings fixed:
+- **Forged Langfuse fields:** only W3C `traceparent` is accepted from callers. `baggage` could have set Langfuse's user, session and environment.
+- **Untraced paths:** the excluded paths (`/health`, `/ready`, `/metrics`) must now match the whole path.
+- **README:** the Grafana password applies only when Grafana first starts, and set `METRICS_TOKEN` before binding the backend to any other address.
+
+Merge with main (Phases 7b and 7c), in `0e938c6`:
+- Spans and workflow metrics use the run's real kind, `product_pipeline` or `publish_listing`. Both series start at 0.
+- The listing graph's nodes are traced, and the DropShop call is the tool span `tool dropshop.create_draft`.
+- The store HTTP client is counted as provider `dropshop` and traced.
+- `continue_run` carries the request's trace into the background run.
+- A new test, `test_failed_store_call_is_traced_from_request_to_store`, follows a failed DropShop call from the decision request through the workflow and its nodes to the tool span, all in one trace.
+
+Minor findings left (reason):
+- **ObserverStalled uses a fixed 300 s.** It is fine with the default interval of 60 s.
+- **6 alert rules have no promtool test, and promtool runs manually.** The rules read correctly; adding tests is follow-up work.
+- **The p95 latency alert includes AI routes.** It only matters with heavy AI use; it can be tuned when monitoring is in daily use.
+- **Notifications are sent while holding the evaluation lock, and failed sends are not retried.** The message is lost, but the incident is still recorded.
+- **Shutdown can overlap an evaluation already running.** This only adds log noise at shutdown.
+- **`/metrics` costs a database check per scrape in development.** It is local only.
+- **Over-masking of query strings.** Cosmetic.
+
 ## Tests
 
 See the final report of the run for exact counts. New test files: `tests/unit/test_telemetry.py`,

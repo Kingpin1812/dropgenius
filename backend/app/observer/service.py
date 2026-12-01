@@ -19,6 +19,7 @@ from typing import Any
 
 from opentelemetry.context import Context
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.models import Approval, AuditEvent, ResearchRun, WorkflowRun
@@ -123,7 +124,7 @@ def _latest_rows(db: Session) -> dict[str, AuditEvent]:
             AuditEvent.action.in_((OPENED, RESOLVED)),
             AuditEvent.entity_id.is_not(None),
         )
-        .distinct(AuditEvent.entity_id)
+        .ext(distinct_on(AuditEvent.entity_id))
         .order_by(AuditEvent.entity_id, AuditEvent.created_at.desc(), AuditEvent.id.desc())
     ).all()
     return {row.entity_id: row for row in rows if row.entity_id}
