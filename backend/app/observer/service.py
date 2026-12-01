@@ -114,18 +114,19 @@ def build_snapshot(
 
 
 def _latest_rows(db: Session) -> dict[str, AuditEvent]:
-    """Latest incident row per condition key."""
+    """Latest incident row per condition key, for every key (Postgres DISTINCT ON), so a
+    long-open incident is never forgotten and opened again."""
     rows = db.scalars(
         select(AuditEvent)
-        .where(AuditEvent.entity_type == ENTITY, AuditEvent.action.in_((OPENED, RESOLVED)))
-        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
-        .limit(SCAN_LIMIT)
+        .where(
+            AuditEvent.entity_type == ENTITY,
+            AuditEvent.action.in_((OPENED, RESOLVED)),
+            AuditEvent.entity_id.is_not(None),
+        )
+        .distinct(AuditEvent.entity_id)
+        .order_by(AuditEvent.entity_id, AuditEvent.created_at.desc(), AuditEvent.id.desc())
     ).all()
-    latest: dict[str, AuditEvent] = {}
-    for row in rows:
-        if row.entity_id and row.entity_id not in latest:
-            latest[row.entity_id] = row
-    return latest
+    return {row.entity_id: row for row in rows if row.entity_id}
 
 
 def open_incident_rows(db: Session) -> dict[str, AuditEvent]:
@@ -167,6 +168,12 @@ class Evaluation:
     open_count: int = 0
 
 
+# One incident per event (a failed run): it leaves the window, nobody fixed it. Its end is
+# recorded but not announced as "RESOLVED".
+EVENT_RULES = frozenset({"workflow_failed"})
+SPIKE_RULE = "workflow_failure_spike"
+
+
 def reconcile(db: Session, findings: list[Finding], *, now: datetime) -> Evaluation:
     """Open incidents for new conditions, resolve ones that cleared (caller commits)."""
     db.execute(select(func.pg_advisory_xact_lock(EVALUATION_LOCK)))
@@ -199,7 +206,11 @@ def reconcile(db: Session, findings: list[Finding], *, now: datetime) -> Evaluat
                     "fingerprint": finding.fingerprint,
                     "rule": finding.rule,
                     "opened_event_id": str(row.id),
-                    "resolved_reason": "condition cleared",
+                    "resolved_reason": (
+                        "no longer in the time window"
+                        if finding.rule in EVENT_RULES
+                        else "condition cleared"
+                    ),
                     "resolved_at": now.isoformat(),
                 },
             )
@@ -214,13 +225,19 @@ def reconcile(db: Session, findings: list[Finding], *, now: datetime) -> Evaluat
 
 
 def list_incidents(db: Session, *, status: str = "open", limit: int = 50) -> list[IncidentOut]:
-    """Incidents, newest first. `status`: open, resolved or all."""
-    rows = db.scalars(
+    """Incidents, newest first. `status`: open, resolved or all.
+
+    Built from the newest SCAN_LIMIT rows; incidents still open from before that window are
+    added from the latest row per key, so the list agrees with the open count."""
+    newest = db.scalars(
         select(AuditEvent)
         .where(AuditEvent.entity_type == ENTITY, AuditEvent.action.in_((OPENED, RESOLVED)))
-        .order_by(AuditEvent.created_at.asc(), AuditEvent.id.asc())
+        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
         .limit(SCAN_LIMIT)
     ).all()
+    seen = {row.id for row in newest}
+    older_open = [r for r in open_incident_rows(db).values() if r.id not in seen]
+    rows = sorted([*newest, *older_open], key=lambda r: (r.created_at, str(r.id)))
     incidents: list[IncidentOut] = []
     open_by_key: dict[str, int] = {}
     for row in rows:
@@ -319,9 +336,14 @@ class Observer:
             return EvaluationOut(opened=0, resolved=0, open_incidents=0, notified=0)
         self._db_down_notified = False
         notified = 0
+        spike = any(f.rule == SPIKE_RULE for f in result.opened)
         for finding in result.opened:
+            if spike and finding.rule in EVENT_RULES:
+                continue  # the spike message already summarises these runs
             notified += int(self.notifier.send(format_message(finding)))
         for finding in result.resolved:
+            if finding.rule in EVENT_RULES:
+                continue  # aged out of the window, not fixed: no "RESOLVED" message
             notified += int(self.notifier.send(format_message(finding, resolved=True)))
         self.last_evaluation_at = now
         self.last_status = "ok"

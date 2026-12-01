@@ -9,6 +9,7 @@ import time
 from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from threading import Lock
 
@@ -133,9 +134,23 @@ class EventLog:
 
 
 EVENTS = EventLog()
+_PROBING: ContextVar[bool] = ContextVar("dropgenius_health_probe", default=False)
+
+
+@contextmanager
+def health_probe() -> Iterator[None]:
+    """Calls made inside are health checks, not traffic: they are not counted as provider
+    or model calls (the probe's own result is the signal)."""
+    token = _PROBING.set(True)
+    try:
+        yield
+    finally:
+        _PROBING.reset(token)
 
 
 def record_provider_call(provider: str, status: str, seconds: float) -> None:
+    if _PROBING.get():
+        return
     PROVIDER_REQUESTS.labels(provider, status).inc()
     PROVIDER_DURATION.labels(provider).observe(seconds)
     EVENTS.add(ProviderEvent(time.time(), "provider", provider, status, latency_s=seconds))
@@ -144,6 +159,8 @@ def record_provider_call(provider: str, status: str, seconds: float) -> None:
 def record_llm_call(
     provider: str, model: str, status: str, seconds: float, tokens: tuple[int, int] = (0, 0)
 ) -> None:
+    if _PROBING.get():
+        return
     LLM_REQUESTS.labels(provider, model, status).inc()
     LLM_DURATION.labels(provider, model).observe(seconds)
     prompt, completion = tokens

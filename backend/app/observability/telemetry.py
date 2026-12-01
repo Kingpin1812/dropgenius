@@ -27,6 +27,7 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor, SpanExporter, SpanExportResult
 from opentelemetry.trace import Status
+from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
 from app.core.config import Settings
 from app.observability.tracing import is_sensitive_key, mask_text, mask_value
@@ -34,6 +35,9 @@ from app.observability.tracing import is_sensitive_key, mask_text, mask_value
 logger = logging.getLogger(__name__)
 
 TRACER_NAME = "dropgenius"
+# Accept only W3C trace context from callers. The default also reads `baggage`, which
+# Langfuse turns into trace fields (user id, session, environment): a caller could forge them.
+propagate.set_global_textmap(TraceContextTextMapPropagator())
 REDACTED = "[REDACTED]"
 # Prompt and answer payloads never leave for the trace store (Langfuse has its own masking
 # and is where model input/output belongs, by design).
@@ -209,7 +213,7 @@ def instrument_app(app: Any) -> None:
     FastAPIInstrumentor.instrument_app(
         app,
         tracer_provider=provider(),
-        excluded_urls="/health,/ready,/metrics",
+        excluded_urls="/health$,/ready$,/metrics$",  # whole paths only
         exclude_spans=["receive", "send"],
     )
 

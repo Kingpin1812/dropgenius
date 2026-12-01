@@ -114,7 +114,12 @@ def test_failed_run_opens_one_incident_then_it_resolves(
     db_session.flush()
     later = observer.run_once()
     assert (later.opened, later.resolved) == (0, 1)
-    assert "RESOLVED" in notifier.messages[-1]
+    # Review finding: the run is still failed; it only left the window. No "RESOLVED" message.
+    assert len(notifier.messages) == 1
+    resolved = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "incident.resolved")
+    ).one()
+    assert resolved.details["resolved_reason"] == "no longer in the time window"
     assert counts(db_session) == business_before  # the Observer never changes business data
     db_session.refresh(run)
     assert (run.status, run.error) == ("failed", "Save pricing settings first")
@@ -216,3 +221,46 @@ def test_an_evaluation_is_one_trace_kept_out_of_langfuse(db_session: Session) ->
     assert root.instrumentation_scope is not None
     assert root.instrumentation_scope.name == "dropgenius.observer"
     assert export_to_langfuse(root) is False  # every 60 s would flood Langfuse
+
+
+def test_a_burst_of_failures_sends_one_spike_message(
+    db_session: Session, make_user: MakeUser
+) -> None:
+    user = make_user(role="operator")
+    for _ in range(4):
+        failed_run(db_session, user)
+    notifier = RecordingNotifier()
+    result = make_observer(db_session, notifier).run_once()
+    assert result.opened == 5  # 4 per-run incidents + the spike, all recorded
+    assert len(notifier.messages) == 1
+    assert "Workflow failures are spiking" in notifier.messages[0]
+
+
+def test_old_open_incident_is_listed_and_not_reopened(
+    db_session: Session, make_user: MakeUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Review finding: the list read the OLDEST rows, so new incidents vanished after 2000
+    # rows, and an old open one could be opened (and announced) again.
+    from app.observer import service
+
+    user = make_user(role="operator")
+    run = failed_run(db_session, user)
+    notifier = RecordingNotifier()
+    observer = make_observer(db_session, notifier)
+    observer.run_once()
+    monkeypatch.setattr(service, "SCAN_LIMIT", 1)
+    for i in range(3):  # newer incident rows push the open one out of the scan window
+        service.record_audit(
+            db_session,
+            action="incident.resolved",
+            actor_user_id=None,
+            request_id=None,
+            entity_type=service.ENTITY,
+            entity_id=f"other-{i}",
+            details={"rule": "provider_errors"},
+        )
+    db_session.flush()
+    listed = service.list_incidents(db_session, status="open")
+    assert [i.run_ids for i in listed] == [[str(run.id)]]
+    again = observer.run_once()
+    assert again.opened == 0 and len(notifier.messages) == 1

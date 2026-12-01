@@ -13,6 +13,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
+from app.observability.metrics import health_probe
 from app.observer.notify import make_notifier
 from app.observer.service import Observer, run_loop
 from app.services.readiness import make_postgres_check, make_redis_check, run_checks
@@ -34,11 +35,14 @@ def build_observer(app: FastAPI) -> Observer:
 
     def provider_health() -> dict[str, str]:
         health: dict[str, str] = {}
-        for item in state.research_connectors.health():
-            health[item.name] = item.status
-        provider: Any = state.llm_provider
-        if provider is not None:
-            health[provider.name] = "available" if provider.is_model_available() else "unavailable"
+        # Probes are not traffic: keep them out of provider metrics and the event log.
+        with health_probe():
+            for item in state.research_connectors.health():
+                health[item.name] = item.status
+            provider: Any = state.llm_provider
+            if provider is not None:
+                available = provider.is_model_available()
+                health[provider.name] = "available" if available else "unavailable"
         return health
 
     def traces_for(run_id: uuid.UUID) -> list[str]:

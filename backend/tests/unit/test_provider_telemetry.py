@@ -10,6 +10,7 @@ from prometheus_client import REGISTRY
 from app.core.config import Settings
 from app.llm.errors import ProviderUnavailable
 from app.observability import metrics
+from app.observability.metrics import health_probe
 from app.observability.providers import ObservedTransport, host_map, provider_for
 from app.research.http import make_http_client
 from tests.otel import by_name, captured_spans
@@ -129,3 +130,22 @@ def test_model_server_errors_are_counted_as_provider_errors() -> None:
     )
     span = by_name(spans.get_finished_spans(), "llm.chat")
     assert span.status.description == "ProviderUnavailable"
+
+
+def test_health_probes_are_not_counted_as_provider_traffic() -> None:
+    # Review finding: the Observer's own SearXNG probe raised provider-error alerts and
+    # incidents with no user traffic at all. Probes are signals already; don't count them.
+    def refused(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    labels = {"provider": "searxng", "status": "connection_error"}
+    before = sample("dropgenius_provider_requests_total", **labels)
+    since = time.time()
+    with httpx.Client(transport=ObservedTransport(httpx.MockTransport(refused), HOSTS)) as c:
+        with health_probe(), pytest.raises(httpx.HTTPError):
+            c.get("http://127.0.0.1:8080/healthz")
+        assert sample("dropgenius_provider_requests_total", **labels) == before
+        assert not [e for e in metrics.EVENTS.since(since) if e.provider == "searxng"]
+        with pytest.raises(httpx.HTTPError):  # outside a probe it still counts
+            c.get("http://127.0.0.1:8080/search")
+    assert sample("dropgenius_provider_requests_total", **labels) == before + 1

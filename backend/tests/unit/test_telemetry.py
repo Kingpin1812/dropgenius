@@ -172,3 +172,18 @@ def test_log_records_outside_a_request() -> None:
     record = logging.LogRecord("app.x", logging.INFO, __file__, 1, "plain", None, None)
     assert CorrelationFilter().filter(record)
     assert record.request_id == "-" and record.trace_id == "-"  # type: ignore[attr-defined]
+
+
+def test_incoming_baggage_is_ignored() -> None:
+    # Review finding: baggage headers became Langfuse trace fields (forged user/session).
+    from opentelemetry import baggage, propagate
+
+    import app.observability.telemetry  # noqa: F401 - sets the global propagator
+
+    ctx = propagate.extract(
+        {
+            "baggage": "langfuse_user_id=someone-else,langfuse_session_id=forged",
+            "traceparent": "00-" + "a" * 32 + "-" + "b" * 16 + "-01",
+        }
+    )
+    assert baggage.get_all(ctx) == {}
