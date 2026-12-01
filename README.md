@@ -1043,7 +1043,60 @@ or "you are now". An instruction written without such words still reaches the mo
 happens to use those words is dropped too: if a key fact goes missing, rephrase it. The content rules check every
 draft either way.
 
-## 16. Running the checks
+## 16. Cache, retention and performance (Phase 10)
+
+### a) The research cache
+
+Answers from the research sources (Google Trends, SearXNG, YouTube) are kept in Redis for a while, so repeated
+research runs don't ask the same source the same question again:
+
+| Source | Kept for | Setting |
+|---|---|---|
+| Google Trends | 30 minutes | `CACHE_TTL_TRENDS_SECONDS=1800` |
+| SearXNG searches | 6 hours | `CACHE_TTL_SEARCH_SECONDS=21600` |
+| YouTube searches | 6 hours (saves your free quota) | `CACHE_TTL_YOUTUBE_SECONDS=21600` |
+
+- Only **successful** answers are kept, so a source that was down is asked again next time.
+- A cached answer keeps the time each item was really fetched, and says "From cache".
+- **Never cached:** products, prices, offers, suppliers, listings, approvals or anything else you decide on. These
+  always come from the database.
+- If Redis is down, research simply asks the sources (the backend log says so). `CACHE_ENABLED=false` turns the
+  cache off.
+- Admins see the cache on the **Research** page under **Cached research answers**. **Clear cached results** makes
+  the next run fetch fresh data.
+- Prometheus counts hits, misses and errors: `dropgenius_cache_requests_total`.
+
+### b) Retention: removing old data that is not a business record
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m app.cli prune            # preview: shows what would be removed
+.\.venv\Scripts\python.exe -m app.cli prune --apply    # removes it (recorded in the audit log)
+```
+
+| What | Removed after | Setting |
+|---|---|---|
+| Expired or signed-out login sessions | 7 days | `RETENTION_SESSIONS_DAYS` |
+| Observer incident records | 90 days | `RETENTION_INCIDENTS_DAYS` |
+| Full report of an evaluation run (its scores stay) | 90 days | `RETENTION_EVAL_REPORTS_DAYS` |
+| Workflow checkpoints of finished runs (the run, approvals and audit stay) | 30 days | `RETENTION_CHECKPOINTS_DAYS` |
+
+Products, offers, suppliers, listings, marketing drafts, approvals, runs and other audit records are **never** removed
+by `prune`. To run it every week, use Windows Task Scheduler with the command above, starting in the `backend`
+folder.
+
+### c) Performance
+
+`scripts\bench.py` measures how fast the API answers with several users at once. It only reads data:
+
+```powershell
+$env:BENCH_EMAIL = "you@example.com"; $env:BENCH_PASSWORD = "your password"
+backend\.venv\Scripts\python.exe scripts\bench.py --users 10 --requests 100
+```
+
+Measured on this laptop: see `docs/phase-reports/phase-10.md`.
+
+## 17. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -1062,7 +1115,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 17. Configuration
+## 18. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -1106,7 +1159,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 18. Project layout
+## 19. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -1123,7 +1176,7 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 19. Known limitations
+## 20. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).

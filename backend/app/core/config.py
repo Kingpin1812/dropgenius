@@ -88,6 +88,19 @@ class Settings(BaseSettings):
     searxng_base_url: str = "http://127.0.0.1:8080"
     youtube_api_key: SecretStr = SecretStr("")
 
+    # Research cache in Redis (Phase 10): research source answers only, never business data.
+    cache_enabled: bool = True
+    cache_ttl_trends_seconds: int = Field(1800, ge=60, le=86400)
+    cache_ttl_search_seconds: int = Field(21600, ge=60, le=604800)
+    cache_ttl_youtube_seconds: int = Field(21600, ge=60, le=604800)
+
+    # Retention (Phase 10): days before `python -m app.cli prune --apply` removes old data
+    # that is not a business record (see app/services/retention.py).
+    retention_sessions_days: int = Field(7, ge=1, le=3650)
+    retention_incidents_days: int = Field(90, ge=7, le=3650)
+    retention_eval_reports_days: int = Field(90, ge=7, le=3650)
+    retention_checkpoints_days: int = Field(30, ge=7, le=3650)
+
     # Store: DropShop, our own shop (Phase 7b). An empty key means "not connected".
     dropshop_api_url: str = "http://127.0.0.1:8020"
     dropshop_web_url: str = "http://127.0.0.1:3100"  # only for links in the dashboard

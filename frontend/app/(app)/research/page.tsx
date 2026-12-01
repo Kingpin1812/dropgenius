@@ -5,5 +5,5 @@ export const metadata = { title: "Research · DropGenius" };
 
 export default async function ResearchPage() {
   const user = await requireUser();
-  return <ResearchHome canRun={user.role !== "viewer"} />;
+  return <ResearchHome canRun={user.role !== "viewer"} isAdmin={user.role === "admin"} />;
 }

@@ -5,6 +5,7 @@ import logging
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import psycopg
 from fastapi import FastAPI, Request, status
@@ -14,6 +15,8 @@ from fastapi.responses import JSONResponse
 
 from app.api.health import router as health_router
 from app.api.v1 import api_v1
+from app.cache.research import CachedSearch, CachedTrends
+from app.cache.store import RedisCache
 from app.core.body_limit import BodySizeLimitMiddleware
 from app.core.config import Settings, get_settings
 from app.core.json_charset import JSONCharsetMiddleware
@@ -35,6 +38,26 @@ from app.research.service import ResearchConnectors
 from app.services.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
 from app.stores import make_store, make_store_client
 from app.workflows.runner import Checkpoints
+
+
+def _make_research_connectors(settings: Settings, client: Any, cache: Any) -> ResearchConnectors:
+    """The research sources, behind the research cache when it is on (Phase 10)."""
+    trends: Any = GoogleTrendsConnector(client)
+    searxng: Any = SearxngConnector(client, base_url=settings.searxng_base_url)
+    youtube: Any = YouTubeConnector(client, api_key=settings.youtube_api_key)
+    if cache is not None:
+        trends = CachedTrends(trends, cache, ttl_seconds=settings.cache_ttl_trends_seconds)
+        searxng = CachedSearch(
+            searxng,
+            cache,
+            source="searxng",
+            ttl_seconds=settings.cache_ttl_search_seconds,
+            scope=settings.searxng_base_url,  # another instance gives other answers
+        )
+        youtube = CachedSearch(
+            youtube, cache, source="youtube", ttl_seconds=settings.cache_ttl_youtube_seconds
+        )
+    return ResearchConnectors(trends=trends, searxng=searxng, youtube=youtube)
 
 
 def _make_rate_limiter(settings: Settings) -> RateLimiter:
@@ -112,10 +135,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.store = make_store(settings, app.state.store_http)
     # LangGraph checkpoints in PostgreSQL: tables set up at startup, pool opened on first use.
     app.state.checkpoints = Checkpoints(settings.database_url.get_secret_value())
-    app.state.research_connectors = ResearchConnectors(
-        trends=GoogleTrendsConnector(app.state.research_http),
-        searxng=SearxngConnector(app.state.research_http, base_url=settings.searxng_base_url),
-        youtube=YouTubeConnector(app.state.research_http, api_key=settings.youtube_api_key),
+    # Research answers only; Redis is disposable and is never asked for business data.
+    app.state.cache = RedisCache(settings.redis_url) if settings.cache_enabled else None
+    app.state.research_connectors = _make_research_connectors(
+        settings, app.state.research_http, app.state.cache
     )
     app.state.llm_provider, app.state.llm_provider_error = None, ""
     app.state.research_llm_provider = None

@@ -160,3 +160,33 @@ describe("SourcesPanel", () => {
     expect(within(youtube).getByText("Set YOUTUBE_API_KEY")).toBeInTheDocument();
   });
 });
+
+describe("CachePanel (Phase 10)", () => {
+  const STATUS = "GET /api/backend/cache/status";
+  const CLEAR = "POST /api/backend/cache/research/clear";
+  const ON = { enabled: true, reachable: true, ttl_seconds: { trends: 1800, searxng: 21600, youtube: 21600 } };
+
+  it("admins see how long answers are kept and can clear them after confirming", async () => {
+    const fetchMock = routeFetch({
+      [RUNS]: { body: [] },
+      [CONNECTORS]: { body: HEALTH },
+      [STATUS]: { body: ON },
+      [CLEAR]: { body: { removed: 4 } },
+    });
+    const user = userEvent.setup();
+    render(<ResearchHome canRun isAdmin />);
+    expect(await screen.findByText(/Google Trends for 30 min, searches for 6 h, YouTube for 6 h/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Clear cached results" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Clear" }));
+    expect(await screen.findByText("Removed 4 cached answers.")).toBeInTheDocument();
+    expect(callsTo(fetchMock, CLEAR)).toBe(1);
+  });
+
+  it("non-admins see no cache controls", async () => {
+    routeFetch({ [RUNS]: { body: [] }, [CONNECTORS]: { body: HEALTH } });
+    render(<ResearchHome canRun />);
+    await screen.findByText("YouTube");
+    expect(screen.queryByRole("button", { name: "Clear cached results" })).not.toBeInTheDocument();
+  });
+});

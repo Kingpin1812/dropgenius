@@ -80,6 +80,11 @@ OBSERVER_OPEN = Gauge("dropgenius_observer_open_incidents", "Open Observer incid
 NOTIFICATIONS = Counter(
     "dropgenius_observer_notifications_total", "Incident notifications", ["channel", "status"]
 )
+CACHE_REQUESTS = Counter(
+    "dropgenius_cache_requests_total",
+    "Research cache lookups and writes: hit, miss, store, skip (not cacheable) or error",
+    ["cache", "result"],
+)
 
 _KEPT_CODES = {401, 403, 404, 429}
 
@@ -94,6 +99,9 @@ for _provider in ("searxng", "google_trends", "youtube", "ollama", "telegram", "
 for _agent in ("supplier_discovery", "product_research"):
     for _status in ("success", "failure"):
         AGENT_RUNS.labels(_agent, _status)
+for _cache in ("trends", "searxng", "youtube"):
+    for _result in ("hit", "miss", "store", "skip", "error"):
+        CACHE_REQUESTS.labels(_cache, _result)
 
 
 def status_class(code: int) -> str:

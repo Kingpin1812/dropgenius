@@ -270,6 +270,19 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 55. **Interrupting nodes stay small.** A node that calls `interrupt()` loses its return value, so the approval is created in `request_approval` and awaited in `await_approval`. Runs always resume with `"continue"`: `Command(resume=None)` fails in LangGraph 1.2.20.
 56. **Checkpoint tables are created at startup, never in a request.** `PostgresSaver.setup()` runs `CREATE INDEX CONCURRENTLY`, which waits for every transaction holding a snapshot, including the calling request's own session, so the first workflow request on a fresh database hung forever (found by the live check). Setup now runs in the app lifespan; `saver()` only reads whether the migrations are complete and otherwise answers 503.
 
+## What Phase 10 added
+
+- `app/cache/` (Redis and in-memory stores; `CachedSearch` and `CachedTrends` wrap the research connectors), the `dropgenius_cache_requests_total` metric, `GET /api/v1/cache/status` and `POST /api/v1/cache/research/clear`.
+- `app/services/retention.py` and `python -m app.cli prune [--apply]`.
+- `scripts/bench.py` (read-only latency benchmark).
+
+## Phase 10 decisions
+
+83. **Cache research answers only.** The only cached data is what public research sources returned: slow, rate-limited or quota-bound calls whose content may be minutes or hours old. Business records (products, prices, offers, suppliers, listings, approvals, workflow state) are never cached and are always read from PostgreSQL, so the cache cannot override them (CLAUDE.md §4, §11). Only `success` answers are stored; a cached answer keeps each item's original retrieval time and says so. Keys are a SHA-256 of the normalised parameters under `dg:cache:`, so clearing never touches rate limits. Any cache problem falls back to the source.
+84. **Retention is explicit, previewed and narrow.** Four policies, each for one kind of non-business data, run by a command that previews by default and is audited when applied. There is no scheduler yet: Windows Task Scheduler (or a cron job later) runs the same command. Workflow checkpoints are removed only for runs that finished more than 30 days ago; the run record and its trace links in the logs and Jaeger remain.
+85. **No pgvector yet.** No feature needs similarity search: products, suppliers, offers and listings are found by id, SKU or exact filters. pgvector arrives with the first real semantic retrieval need (for example matching duplicate supplier products), not before (CLAUDE.md §11: vector search never replaces exact queries).
+86. **No vLLM profile; checkpoints were already durable.** This laptop has no GPU, so a vLLM deployment profile would be untestable here. The provider is already OpenAI-compatible, so pointing `LLM_PROVIDER=vllm` at a GPU server later needs no code change. LangGraph checkpoints have been in PostgreSQL (`PostgresSaver`) since Phase 6; Phase 10 adds their retention.
+
 ## What Phase 9 added
 
 - `evals/` (datasets, recordings, baselines, reports) and `app/evals/` (loader, evaluators, record/replay providers, runner, baseline compare, Markdown reports, CLI `python -m app.evals`, Langfuse scores, optional judge).
