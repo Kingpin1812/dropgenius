@@ -25,6 +25,7 @@ const DATA: AnalyticsSummary = {
         units: 5,
         cancelled: 1,
         cancel_rate: "0.3333",
+        unpaid_expired: 2,
         pending: 1,
         previous_paid_orders: 1,
         previous_revenue: "1998.00",
@@ -32,8 +33,8 @@ const DATA: AnalyticsSummary = {
       },
     ],
     products: [
-      { sku: "DG-FAN", name: "Neck fan", currency: "INR", units: 4, revenue: "3996.00", landed_cost: "600.00", cost_from: "2026-10-20T00:00:00Z", gross_margin: "1596.00", margin_rate: "0.3994" },
-      { sku: "LAMP-1", name: "Lamp", currency: "INR", units: 1, revenue: "499.50", landed_cost: null, cost_from: null, gross_margin: null, margin_rate: null },
+      { sku: "DG-FAN", name: "Neck fan", currency: "INR", units: 4, revenue: "3996.00", net_revenue: "3996.00", landed_cost: "600.00", cost_from: "2026-10-20T00:00:00Z", gross_margin: "1596.00", margin_rate: "0.3994", unknown_reason: null },
+      { sku: "LAMP-1", name: "Lamp", currency: "INR", units: 1, revenue: "499.50", net_revenue: null, landed_cost: null, cost_from: null, gross_margin: null, margin_rate: null, unknown_reason: "no_listing" },
     ],
     countries: [{ country: "IN", paid_orders: 2 }],
     notes: [
@@ -55,8 +56,9 @@ describe("AnalyticsHome", () => {
     render(<AnalyticsHome canSync={false} />);
     expect(await screen.findByText("5 units sold")).toBeInTheDocument();
     expect(screen.getByText("Gross margin (estimate, before fees)")).toBeInTheDocument();
-    expect(screen.getByText("Unknown (no validation)")).toBeInTheDocument();
-    expect(screen.getByText("33.3% of orders")).toBeInTheDocument();
+    expect(screen.getByText("Unknown: not listed from DropGenius")).toBeInTheDocument();
+    expect(screen.getByText(/After payment: 33.3% of paid orders · 2 unpaid checkouts expired/)).toBeInTheDocument();
+    expect(screen.getByText(/Landed cost .* from the validation of/)).toBeInTheDocument();
     expect(screen.getAllByText("Fact")).toHaveLength(1);
     expect(screen.getAllByText("To check")).toHaveLength(1);
     expect(screen.getByText(/No ad platform is connected/)).toBeInTheDocument();
@@ -69,15 +71,15 @@ describe("AnalyticsHome", () => {
       [SUMMARY]: { body: DATA },
       [SYNC]: () =>
         new Promise<Response>((resolve) => {
-          release = () => resolve(Response.json({ fetched: 3, created: 2, updated: 1 }));
+          release = () => resolve(Response.json({ fetched: 3, created: 2, updated: 1, unchanged: 0, complete: false }));
         }),
     });
     const user = userEvent.setup();
     render(<AnalyticsHome canSync />);
-    await screen.findByText("Unknown (no validation)");
+    await screen.findByText("Unknown: not listed from DropGenius");
     await user.dblClick(screen.getByRole("button", { name: "Sync orders from DropShop" }));
     release();
-    expect(await screen.findByText("Synced: 2 new, 1 updated.")).toBeInTheDocument();
+    expect(await screen.findByText("Synced: 2 new, 1 updated, 0 unchanged. There are more orders: press Sync again.")).toBeInTheDocument();
     expect(callsTo(fetchMock, SYNC)).toBe(1);
     await vi.waitFor(() => expect(callsTo(fetchMock, SUMMARY)).toBe(2));
   });
@@ -86,7 +88,7 @@ describe("AnalyticsHome", () => {
     const fetchMock = routeFetch({ [SUMMARY]: { body: DATA } });
     const user = userEvent.setup();
     render(<AnalyticsHome canSync={false} />);
-    await screen.findByText("Unknown (no validation)");
+    await screen.findByText("Unknown: not listed from DropGenius");
     await user.selectOptions(screen.getByLabelText("Period"), "7");
     await vi.waitFor(() =>
       expect(fetchMock.mock.calls.some(([u]) => String(u).includes("days=7"))).toBe(true),

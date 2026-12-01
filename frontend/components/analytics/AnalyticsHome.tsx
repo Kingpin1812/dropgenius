@@ -12,6 +12,13 @@ import { useLoad } from "@/lib/useLoad";
 
 const PERIODS = [7, 30, 90] as const;
 
+const UNKNOWN: Record<string, string> = {
+  no_listing: "Unknown: not listed from DropGenius",
+  no_cost: "Unknown: no landed cost in its validation",
+  other_currency: "Unknown: its validation is in another currency",
+  no_tax_rate: "Unknown: no tax rate in your pricing settings",
+};
+
 /** Display only: "0.3994" -> "39.9%". The backend computes every rate (Decimal). */
 function shownRate(rate: string | null): string {
   return rate === null ? "—" : `${(Number(rate) * 100).toFixed(1)}%`;
@@ -29,8 +36,13 @@ function SyncButton({ onSynced }: { onSynced: () => void }) {
     setBusy(true);
     setFailure(null);
     try {
-      const r = await apiPost<{ fetched: number; created: number; updated: number }>("analytics/sync");
-      setMessage(`Synced: ${r.created} new, ${r.updated} updated.`);
+      const r = await apiPost<{ created: number; updated: number; unchanged: number; complete: boolean }>(
+        "analytics/sync",
+      );
+      setMessage(
+        `Synced: ${r.created} new, ${r.updated} updated, ${r.unchanged} unchanged.` +
+          (r.complete ? "" : " There are more orders: press Sync again."),
+      );
       onSynced();
     } catch (err) {
       setMessage(null);
@@ -109,7 +121,7 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
                 <p className="text-xs text-stone-500">Revenue</p>
                 <p className="text-xl font-semibold">{formatMoney(c.revenue, c.currency)}</p>
                 <p className="text-xs text-stone-500">
-                  Before: {formatMoney(c.previous_revenue, c.currency)}
+                  Previous {days} days: {formatMoney(c.previous_revenue, c.currency)}
                   {c.revenue_change_pct !== null && ` (${Number(c.revenue_change_pct) >= 0 ? "+" : ""}${Number(c.revenue_change_pct).toFixed(1)}%)`}
                 </p>
               </div>
@@ -126,7 +138,9 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
               <div className={CARD}>
                 <p className="text-xs text-stone-500">Cancelled</p>
                 <p className="text-xl font-semibold">{c.cancelled}</p>
-                <p className="text-xs text-stone-500">{shownRate(c.cancel_rate)} of orders</p>
+                <p className="text-xs text-stone-500">
+                  After payment: {shownRate(c.cancel_rate)} of paid orders · {c.unpaid_expired} unpaid checkouts expired
+                </p>
               </div>
             </section>
           ))}
@@ -134,8 +148,8 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
             <section aria-labelledby="notes-heading" className={`${CARD} flex flex-col gap-2 text-sm`}>
               <h2 id="notes-heading" className="font-semibold">What the numbers say</h2>
               <ul className="flex flex-col gap-1">
-                {data.summary.notes.map((n) => (
-                  <li key={n.text}>
+                {data.summary.notes.map((n, i) => (
+                  <li key={i}>
                     <span className={`mr-2 rounded px-1.5 py-0.5 text-xs ${n.kind === "fact" ? "bg-stone-100" : "bg-amber-100 text-amber-900"}`}>
                       {n.kind === "fact" ? "Fact" : "To check"}
                     </span>
@@ -167,9 +181,19 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
                         <td className="px-3 py-2">{p.units}</td>
                         <td className="px-3 py-2">{formatMoney(p.revenue, p.currency)}</td>
                         <td className="px-3 py-2">
-                          {p.gross_margin === null
-                            ? "Unknown (no validation)"
-                            : `${formatMoney(p.gross_margin, p.currency)} (${shownRate(p.margin_rate)})`}
+                          {p.gross_margin === null ? (
+                            (UNKNOWN[p.unknown_reason ?? "no_listing"] ?? "Unknown")
+                          ) : (
+                            <>
+                              {formatMoney(p.gross_margin, p.currency)} ({shownRate(p.margin_rate)})
+                              {p.landed_cost !== null && p.cost_from !== null && (
+                                <span className="block text-xs text-stone-500">
+                                  Landed cost {formatMoney(p.landed_cost, p.currency)} from the validation of{" "}
+                                  <Time iso={p.cost_from} />
+                                </span>
+                              )}
+                            </>
+                          )}
                         </td>
                       </tr>
                     ))}

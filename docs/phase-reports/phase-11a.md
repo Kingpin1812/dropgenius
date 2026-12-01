@@ -24,6 +24,32 @@ PRD Phase 11, first half: "Integrate order and campaign analytics. Add business 
 
 LIVE_CHECK
 
+## Final review (fresh reviewer, whole branch)
+
+Verdict: **with fixes**. 0 critical, 3 important, 13 minor. All 3 important findings are fixed:
+
+1. **The margin included tax, unlike the validation it takes its cost from.** On ₹999 with 18% tax and a ₹600 cost it showed 39.9% instead of 29.1%. The margin now uses revenue without tax, with the validation's own tax settings, and an unknown tax rate means an unknown margin. The revenue note says plainly that revenue includes tax and margins don't.
+2. **Expired unpaid checkouts were counted as cancellations** and triggered "check delivery times" advice. Cancellations now mean cancelled after payment. Expired checkouts are shown apart, as a fact, and advice needs at least 5 orders.
+3. **The SKU → listing → latest validation path was untested.** A database test now covers a real validation, "the newest validation wins" and "another currency means unknown".
+
+Minors fixed:
+- the top product is shown per currency;
+- order-read errors have their own messages, never "refused the listing";
+- dates without a time zone, odd currencies and over-long ids are rejected as an "unexpected answer";
+- the first sync can't race (insert … on conflict do nothing, then a lock);
+- re-reads in the overlap window count as "unchanged";
+- an index on `ordered_at`;
+- the unknown-margin reason is shown;
+- the cost source and date are shown;
+- "Sync again" appears when a sync stopped at its page limit;
+- wording: "unchanged", "1 paid order", "Previous N days", rounding half up;
+- note keys are unique.
+
+Minors left, with the reason:
+- **The sync is one transaction, with the state row locked across store calls.** Syncs are short and manual at this shop's size; a failed sync keeps nothing, so it can simply be retried.
+- **Summary and sync state are per store name.** Pointing DropGenius at a different DropShop database needs the copy cleared first. This is noted here; there is a single shop today.
+- **Cost lookups are one query per sold SKU.** Fine at this size.
+
 ## Tests
 
 | Suite | Result |

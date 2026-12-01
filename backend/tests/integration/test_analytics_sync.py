@@ -79,7 +79,8 @@ def test_sync_copies_orders_and_is_idempotent(
     assert first.status_code == 200, first.text
     assert (first.json()["created"], first.json()["updated"]) == (3, 0)
     again = sync(wired, op).json()
-    assert again["created"] == 0  # nothing new; the overlap may re-read the latest
+    assert (again["created"], again["updated"]) == (0, 0)  # overlap re-reads are "unchanged"
+    assert again["unchanged"] == 3
     assert db_session.scalar(select(func.count()).select_from(StoreOrder)) == 3
     assert db_session.scalar(select(func.count()).select_from(StoreOrderItem)) == 3
 
@@ -167,3 +168,67 @@ def test_summary_after_sync_uses_validation_costs(
         wired.get("/api/v1/analytics/summary", headers=viewer, params={"days": 0}).status_code
         == 422
     )
+
+
+def test_margin_comes_from_the_listed_products_latest_validation(
+    wired: TestClient,
+    op: dict[str, str],
+    store: FakeStore,
+    db_session: Session,
+    product: Any,
+) -> None:
+    # Review finding: the order SKU -> listing -> latest validation path was untested.
+    from app.models import Listing, ProductValidation
+
+    r = wired.post(
+        f"/api/v1/products/{product.id}/validations", headers=op, json={"selling_price": "999.00"}
+    )
+    assert r.status_code == 201, r.text
+    db_session.add(
+        Listing(product_id=product.id, sku="DG-FAN", title="Neck fan", price=Decimal("999.00"))
+    )
+    db_session.flush()
+    first = db_session.scalars(select(ProductValidation)).one()
+    landed = Decimal(str(first.results["landed_cost"]))
+    now = datetime.now(UTC)
+    one = base.StoreOrderItem("p1", "DG-FAN", "Neck fan", Decimal("999.00"), 1, Decimal("999.00"))
+    store.orders = [
+        base.StoreOrder(
+            **{**order("paid").__dict__, "created_at": now - timedelta(days=1), "items": (one,)}
+        )
+    ]
+    sync(wired, op)
+
+    def fan() -> Any:
+        body = wired.get("/api/v1/analytics/summary", headers=op).json()
+        return body["summary"]["products"][0]
+
+    got = fan()
+    # The fixture's prices include 18% tax: the margin is on 999 / 1.18 = 846.61.
+    assert got["net_revenue"] == "846.61"
+    assert Decimal(got["gross_margin"]) == Decimal("846.61") - landed
+    assert got["unknown_reason"] is None
+
+    def newer(**changes: Any) -> None:
+        db_session.add(
+            ProductValidation(
+                product_id=first.product_id,
+                offer_id=first.offer_id,
+                assumptions_id=first.assumptions_id,
+                selling_price=first.selling_price,
+                pricing_version=first.pricing_version,
+                risk_version=first.risk_version,
+                inputs={**first.inputs, **changes.get("inputs", {})},
+                results={**first.results, **changes.get("results", {})},
+                missing=[],
+                reasons=[],
+                recommendation=first.recommendation,
+                created_at=now + timedelta(seconds=changes.get("later", 0)),
+            )
+        )
+        db_session.flush()
+
+    newer(results={"landed_cost": "700.00"})
+    assert fan()["gross_margin"] == "146.61"  # the newest validation wins
+    newer(inputs={"store_currency": "USD"}, later=1)
+    assert (fan()["gross_margin"], fan()["unknown_reason"]) == (None, "other_currency")

@@ -47,6 +47,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("store_name", "store_order_id", name="uq_store_orders_store_order"),
     )
     op.create_index("ix_store_orders_status_ordered_at", "store_orders", ["status", "ordered_at"])
+    op.create_index("ix_store_orders_ordered_at", "store_orders", ["ordered_at"])
     op.create_table(
         "store_order_items",
         sa.Column("id", sa.Uuid(), primary_key=True),

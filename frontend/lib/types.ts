@@ -322,6 +322,7 @@ export type AnalyticsSummary = {
       units: number;
       cancelled: number;
       cancel_rate: string | null;
+      unpaid_expired: number;
       pending: number;
       previous_paid_orders: number;
       previous_revenue: string;
@@ -333,10 +334,12 @@ export type AnalyticsSummary = {
       currency: string;
       units: number;
       revenue: string;
+      net_revenue: string | null;
       landed_cost: string | null;
       cost_from: string | null;
       gross_margin: string | null;
       margin_rate: string | null;
+      unknown_reason: "no_listing" | "no_cost" | "other_currency" | "no_tax_rate" | null;
     }[];
     countries: { country: string; paid_orders: number }[];
     notes: { kind: "fact" | "hypothesis"; text: string }[];

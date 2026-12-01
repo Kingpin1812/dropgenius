@@ -28,6 +28,7 @@ class SyncOut(BaseModel):
     fetched: int
     created: int
     updated: int
+    unchanged: int
     complete: bool
     last_synced_at: datetime
     statuses: dict[str, int]
@@ -88,6 +89,7 @@ def sync(
         fetched=result.fetched,
         created=result.created,
         updated=result.updated,
+        unchanged=result.unchanged,
         complete=result.complete,
         last_synced_at=now,
         statuses=result.statuses,
@@ -103,8 +105,9 @@ class SummaryOut(BaseModel):
 
 
 REVENUE_BASIS = (
-    "Revenue is what DropShop charged (paid and shipped orders), before fees and refunds; "
-    "margins are estimates from your latest validation."
+    "Revenue is what DropShop charged for paid and shipped orders (tax included when your "
+    "prices include tax). Margins are estimates on revenue without tax, before fees, from "
+    "each product's latest validation."
 )
 
 

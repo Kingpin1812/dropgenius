@@ -88,3 +88,19 @@ def test_a_read_timeout_is_just_unavailable() -> None:
     with pytest.raises(StoreUnavailable) as exc:
         adapter(slow).list_orders()
     assert exc.value.message == "Can't read orders from DropShop right now"
+
+
+def test_naive_times_and_odd_values_are_rejected() -> None:
+    naive = {**ORDER, "updated_at": "2026-12-01T10:05:00"}
+    bad_currency = {**ORDER, "currency": "RUPEE"}
+    for bad in (naive, bad_currency):
+        page = {"orders": [bad], "next_cursor": None}
+        with pytest.raises(StoreRejected):
+            adapter(lambda r, page=page: httpx.Response(200, json=page)).list_orders()
+
+
+def test_an_old_dropshop_without_the_endpoint_says_so() -> None:
+    # Review finding: a 404 said "DropShop refused the listing".
+    with pytest.raises(StoreRejected) as exc:
+        adapter(lambda r: httpx.Response(404, json={"detail": "Not Found"})).list_orders()
+    assert exc.value.message == "DropShop did not list its orders: is DropShop up to date?"

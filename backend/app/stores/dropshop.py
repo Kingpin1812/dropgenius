@@ -32,11 +32,18 @@ REFUSED = "DropShop refused the listing"
 TAKEN = "Another DropShop product already uses this SKU"
 ODD_ANSWER = "DropShop sent an unexpected answer"
 ORDERS_UNREACHABLE = "Can't read orders from DropShop right now"
+ORDERS_REFUSED = "DropShop did not list its orders: is DropShop up to date?"
 TIMEOUT_SECONDS = 10.0
 
 
 def _when(value: Any) -> datetime | None:
-    return datetime.fromisoformat(value) if value else None
+    """An aware datetime (DropShop sends UTC with an offset); a naive one is malformed."""
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        raise ValueError("naive datetime")
+    return parsed
 
 
 def _order(data: Any) -> StoreOrder:
@@ -56,7 +63,7 @@ def _order(data: Any) -> StoreOrder:
         created, updated = _when(data["created_at"]), _when(data["updated_at"])
         if created is None or updated is None:
             raise ValueError("missing time")
-        return StoreOrder(
+        order = StoreOrder(
             id=str(data["id"]),
             status=str(data["status"]),
             currency=str(data["currency"]),
@@ -71,6 +78,9 @@ def _order(data: Any) -> StoreOrder:
         )
     except (KeyError, InvalidOperation, TypeError, ValueError, AttributeError):
         raise StoreRejected(ODD_ANSWER) from None
+    if len(order.currency) != 3 or order.total < 0 or len(order.id) > 64:
+        raise StoreRejected(ODD_ANSWER)  # would not fit the copy: one clear error, not a 500
+    return order
 
 
 def _product(data: Any) -> StoreProduct:
@@ -215,8 +225,14 @@ class DropShopAdapter:
             response = self._call("GET", "/orders", params=params)
         except StoreUnavailable:
             raise StoreUnavailable(ORDERS_UNREACHABLE) from None
-        self._raise_for(response, expected=200)
-        data = _json(response)
+        if response.status_code in (401, 403):
+            self._raise_for(response, expected=200)  # bad or revoked key
+        if response.status_code != 200:
+            raise StoreRejected(ORDERS_REFUSED)
+        try:
+            data = response.json()
+        except ValueError:
+            raise StoreRejected(ODD_ANSWER) from None
         if not isinstance(data, dict) or not isinstance(data.get("orders"), list):
             raise StoreRejected(ODD_ANSWER)
         next_cursor = data.get("next_cursor")

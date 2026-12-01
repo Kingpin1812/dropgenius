@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models import StoreOrder as OrderRow
@@ -26,6 +27,7 @@ class SyncResult:
     fetched: int = 0
     created: int = 0
     updated: int = 0
+    unchanged: int = 0
     pages: int = 0
     complete: bool = True
     watermark: datetime | None = None
@@ -33,11 +35,15 @@ class SyncResult:
 
 
 def _state(db: Session, store_name: str) -> StoreSyncState:
-    state = db.get(StoreSyncState, store_name, with_for_update=True)
-    if state is None:
-        state = StoreSyncState(store_name=store_name, last_result={})
-        db.add(state)
-        db.flush()
+    """The sync state row, created if missing and locked: two syncs at once (two tabs) run
+    one after the other instead of colliding on the first insert."""
+    db.execute(
+        insert(StoreSyncState)
+        .values(store_name=store_name, last_result={})
+        .on_conflict_do_nothing(index_elements=["store_name"])
+    )
+    state = db.get(StoreSyncState, store_name, with_for_update=True, populate_existing=True)
+    assert state is not None  # noqa: S101 - inserted just above
     return state
 
 
@@ -86,6 +92,9 @@ def sync_orders(db: Session, store: StoreAdapter, *, now: datetime) -> SyncResul
                 row = OrderRow(store_name=store.name, store_order_id=order.id)
                 db.add(row)
                 result.created += 1
+            elif row.store_updated_at == order.updated_at:
+                result.unchanged += 1  # re-read in the overlap window: nothing changed
+                continue
             else:
                 result.updated += 1
             _apply(row, order)
@@ -104,6 +113,7 @@ def sync_orders(db: Session, store: StoreAdapter, *, now: datetime) -> SyncResul
         "fetched": result.fetched,
         "created": result.created,
         "updated": result.updated,
+        "unchanged": result.unchanged,
         "complete": result.complete,
     }
     return result

@@ -27,6 +27,7 @@ class StoreOrder(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("store_name", "store_order_id", name="uq_store_orders_store_order"),
         Index("ix_store_orders_status_ordered_at", "status", "ordered_at"),
+        Index("ix_store_orders_ordered_at", "ordered_at"),  # report periods
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
