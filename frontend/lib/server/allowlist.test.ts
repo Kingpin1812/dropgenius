@@ -8,6 +8,8 @@ describe("isAllowed", () => {
   it.each([
     ["GET", "auth/me"],
     ["GET", "research/connectors"],
+    ["GET", "cache/status"],
+    ["POST", "cache/research/clear"],
     ["GET", "research/runs"],
     ["GET", `research/runs/${ID}`],
     ["GET", `research/runs/${ID}/candidates`],
