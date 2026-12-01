@@ -81,8 +81,8 @@ Minors left, with the reason:
 
 | Suite | Result |
 |---|---|
-| Backend | TESTS_BACKEND: research cache 14 unit + 3 Redis, cache API 6, retention 5, plus everything before |
-| Dashboard (`vitest`) | TESTS_DASH (cache panel 2 new) |
+| Backend (main, after the merge) | **852** passed, 1 skipped (live Ollama test, model not running): research cache 18 unit + 3 Redis, cache API 6, retention 6, plus everything before |
+| Dashboard (`vitest`) | **246** (cache panel 2 new); DropShop API 74 and website 56 unchanged |
 
 ## How to use it
 
