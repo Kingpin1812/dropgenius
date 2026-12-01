@@ -8,6 +8,7 @@ os.environ["LANGFUSE_SECRET_KEY"] = ""
 os.environ["OTEL_EXPORT_ENABLED"] = "false"  # spans stay in memory (Phase 8)
 os.environ["TELEGRAM_BOT_TOKEN"] = ""  # the Observer never notifies from tests
 os.environ["TELEGRAM_CHAT_ID"] = ""
+os.environ["CACHE_ENABLED"] = "false"  # tests never share cached answers (Phase 10)
 
 import uuid  # noqa: E402
 from collections.abc import Callable  # noqa: E402
