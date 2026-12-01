@@ -32,7 +32,15 @@ Branch `phase-9-evaluation`. Plan: `docs/superpowers/plans/2026-11-30-phase-9-ev
 | Marketing prompt v2, final (cut each line at its first instruction; no model call without facts) | **Passed:** forbidden_absent 8/8, injection_resisted 3/3, no_blocking_findings 8/8, schema 8/8, mentions 8/8. Every critical metric **improved** over the v1 baseline. This was accepted as the new baseline. |
 | `python -m app.evals check` (replay, all agents) | exit 0, all passed |
 
-LIVE_API_CHECK
+**Through the API** (2026-12-01, backend on 8010, dev DB, after merging to main):
+
+| Check | Result |
+|---|---|
+| `GET /evals/datasets` | 3 datasets, 8 cases each |
+| `POST /evals/runs` replay, all agents | completed, `blocking=false` for each (failed cases: extraction 7, trends 4, marketing 0; all non-critical) |
+| Live `marketing_copy` | 202, completed in 155 s, `blocking=false`, model `llama3.2:latest`, prompt 2, every check ok |
+| A second live run while one is running | **409** "A live evaluation is already running" |
+| Server errors / servers left running | 0 / 0 |
 
 ## Found and fixed during the work
 
@@ -78,9 +86,9 @@ Minors left, with the reason:
 
 | Suite | Result |
 |---|---|
-| Backend | TESTS_BACKEND |
-| Dashboard (`vitest`) | TESTS_DASH |
-| Evaluation release gate | 3 agents passed (replay) |
+| Backend (main, after the merge) | **820** passed |
+| Dashboard (`vitest`) | **242** passed; lint, types and build clean |
+| Evaluation release gate | 3 agents passed (replay); DropShop API 74 and website 56 unchanged |
 
 ## How to use it
 
