@@ -118,3 +118,31 @@ def test_sha_ignores_windows_line_endings(tmp_path: Path, monkeypatch: pytest.Mo
     unix = load_dataset("product_extraction").sha256
     path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
     assert load_dataset("product_extraction").sha256 == unix
+
+
+def test_unknown_threshold_metric_is_rejected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EVALS_DIR", str(tmp_path))
+    data = json.loads(json.dumps(TWO_CASES))
+    data["thresholds"]["injection_resistd"] = {"min_rate": 1.0, "critical": True}
+    _write(tmp_path, data)
+    with pytest.raises(DatasetError, match="injection_resistd"):
+        load_dataset("product_extraction")
+
+
+def test_injection_case_needs_forbidden_words(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("EVALS_DIR", str(tmp_path))
+    data = json.loads(json.dumps(TWO_CASES))
+    data["cases"][0]["tags"] = ["injection"]
+    _write(tmp_path, data)
+    with pytest.raises(DatasetError, match="forbidden"):
+        load_dataset("product_extraction")
+
+
+def test_error_message_does_not_show_server_paths() -> None:
+    with pytest.raises(DatasetError) as exc:
+        load_dataset("product_extraction", "v9")
+    assert ":\\" not in str(exc.value) and "/Users/" not in str(exc.value)

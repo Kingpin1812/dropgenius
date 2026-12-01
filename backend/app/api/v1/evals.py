@@ -109,37 +109,37 @@ def start_run(
     lock = evals.LIVE_LOCK
     if provider is not None and not lock.acquire(blocking=False):
         raise HTTPException(status.HTTP_409_CONFLICT, BUSY)
+    handed_off = False  # once the background task owns the lock, it releases it
     try:
-        run = evals.start_run(
-            db,
-            agent=body.agent,
-            mode=body.mode,
-            model=provider.model if provider is not None else "",
-            user=user,
-            boot_id=request.app.state.boot_id,
-            request_id=_request_id(request),
-        )
-    except DatasetError as exc:
-        if provider is not None:
-            lock.release()
-        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
-    except BaseException:
-        if provider is not None:
-            lock.release()
-        raise
-    if provider is None:
-        evals.run_replay(db, run, settings)
+        try:
+            run = evals.start_run(
+                db,
+                agent=body.agent,
+                mode=body.mode,
+                model=provider.model if provider is not None else "",
+                user=user,
+                boot_id=request.app.state.boot_id,
+                request_id=_request_id(request),
+            )
+        except DatasetError as exc:
+            raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from None
+        if provider is None:
+            evals.run_replay(db, run, settings)
+            db.commit()
+            out = EvalRunDetail(**EvalRunOut.model_validate(run).model_dump(), **evals.detail(run))
+            return JSONResponse(out.model_dump(mode="json"), status_code=status.HTTP_201_CREATED)
         db.commit()
-        out = EvalRunDetail(**EvalRunOut.model_validate(run).model_dump(), **evals.detail(run))
-        return JSONResponse(out.model_dump(mode="json"), status_code=status.HTTP_201_CREATED)
-    db.commit()
-    background.add_task(
-        evals.run_live,
-        session_scope,
-        run.id,
-        settings=settings,
-        provider=provider,
-        lock=lock,
-    )
-    out_live = EvalRunOut.model_validate(run)
-    return JSONResponse(out_live.model_dump(mode="json"), status_code=status.HTTP_202_ACCEPTED)
+        out_live = EvalRunOut.model_validate(run)
+        background.add_task(
+            evals.run_live,
+            session_scope,
+            run.id,
+            settings=settings,
+            provider=provider,
+            lock=lock,
+        )
+        handed_off = True
+        return JSONResponse(out_live.model_dump(mode="json"), status_code=status.HTTP_202_ACCEPTED)
+    finally:
+        if provider is not None and not handed_off:
+            lock.release()

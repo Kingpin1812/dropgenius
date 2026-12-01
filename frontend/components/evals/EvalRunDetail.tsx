@@ -14,7 +14,13 @@ import { GateBadge } from "./GateBadge";
 import { AGENT_LABEL, MODE_LABEL, percent } from "./labels";
 
 const POLL_MS = 5000;
-const STATUS_TEXT = { ok: "ok", improved: "Improved", regressed: "Dropped", below_min: "Below minimum" };
+const STATUS_TEXT = {
+  ok: "ok",
+  improved: "Improved",
+  regressed: "Dropped",
+  below_min: "Below minimum",
+  missing: "Missing",
+};
 
 export function EvalRunDetail({ id }: { id: string }) {
   const { data: run, error, retry } = usePolling(() => apiGet<Detail>(`evals/runs/${id}`), {

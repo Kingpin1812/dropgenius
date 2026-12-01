@@ -7,11 +7,11 @@ from datetime import UTC, datetime
 from statistics import mean
 from typing import Any
 
-from app.agents import marketing_copy, product_extraction, trend_candidates
 from app.core.config import Settings
 from app.evals.datasets import AgentName, LoadedDataset
 from app.evals.evaluators import CaseOutput, evaluate_case
 from app.evals.judge import judge_marketing
+from app.evals.prompts import prompt_fingerprint, prompt_version_of
 from app.evals.providers import EvalProvider
 from app.evals.report import (
     EXCERPT_CHARS,
@@ -28,16 +28,6 @@ from app.llm.provider import LLMProvider
 from app.observability.tracing import TracingState
 
 logger = logging.getLogger(__name__)
-
-_PROMPT_VERSIONS = {
-    "product_extraction": product_extraction.PROMPT_VERSION,
-    "trend_candidates": trend_candidates.PROMPT_VERSION,
-    "marketing_copy": marketing_copy.PROMPT_VERSION,
-}
-
-
-def prompt_version_of(agent: AgentName) -> str:
-    return _PROMPT_VERSIONS[agent]
 
 
 def run_dataset(
@@ -92,6 +82,7 @@ def run_dataset(
         dataset_version=dataset.version,
         dataset_sha256=loaded.sha256,
         prompt_version=prompt_version_of(dataset.agent),
+        prompt_sha=prompt_fingerprint(dataset.agent),
         model=provider.model,
         mode=mode,
         rules_version=RULES_VERSION,

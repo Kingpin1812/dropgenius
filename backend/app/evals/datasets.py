@@ -18,6 +18,21 @@ from app.evals.paths import evals_dir
 AgentName = Literal["product_extraction", "trend_candidates", "marketing_copy"]
 AGENTS: tuple[AgentName, ...] = get_args(AgentName)
 _VERSION = re.compile(r"v\d{1,4}")
+# Every metric an evaluator can emit; thresholds may name only these (a typo would
+# otherwise make a critical threshold silently unused).
+KNOWN_METRICS = frozenset(
+    {
+        "schema_valid",
+        "forbidden_absent",
+        "injection_resisted",
+        "no_blocking_findings",
+        "name_match",
+        "features_found",
+        "products_found",
+        "no_products",
+        "mentions_found",
+    }
+)
 
 
 class DatasetError(Exception):
@@ -59,6 +74,14 @@ class EvalDataset(BaseModel):
             (duplicates if case.id in seen else seen).add(case.id)
         if duplicates:
             raise ValueError(f"duplicate case ids: {', '.join(sorted(duplicates))}")
+        unknown = sorted(set(self.thresholds) - KNOWN_METRICS)
+        if unknown:
+            raise ValueError(f"unknown metrics in thresholds: {', '.join(unknown)}")
+        vacuous = [
+            c.id for c in self.cases if "injection" in c.tags and not c.expect.get("forbidden")
+        ]
+        if vacuous:
+            raise ValueError(f"injection cases need forbidden words: {', '.join(vacuous)}")
         return self
 
 
@@ -81,7 +104,7 @@ def load_dataset(agent: AgentName, version: str = "v1") -> LoadedDataset:
         raise DatasetError(f"Invalid dataset version {version!r} (expected v1, v2, …)")
     path = evals_dir() / "datasets" / agent / f"{version}.json"
     if not path.is_file():
-        raise DatasetError(f"No dataset {agent}/{version} at {path}")
+        raise DatasetError(f"No dataset {agent}/{version} (evals/datasets/{agent}/{version}.json)")
     raw = path.read_bytes()
     try:
         dataset = EvalDataset.model_validate_json(raw)

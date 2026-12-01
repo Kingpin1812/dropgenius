@@ -25,7 +25,7 @@ from app.evals.files import (
 from app.evals.langfuse_export import export_scores
 from app.evals.markdown import verdict
 from app.evals.providers import MissingRecording, RecordingProvider, ReplayProvider
-from app.evals.runner import prompt_version_of, run_dataset
+from app.evals.runner import run_dataset
 from app.evals.targets import NO_TRACING
 from app.llm.errors import LLMError
 
@@ -75,9 +75,7 @@ def run_one(
         finally:
             shutdown_tracing(tracing)
         if record:
-            path = save_recording(
-                loaded, provider.model, prompt_version_of(agent), provider.recorded
-            )
+            path = save_recording(loaded, provider.model, provider.recorded)
             print(f"{agent}: recording saved to {path}")
     else:
         wanted = model or (baseline.model if baseline is not None else get_settings().active_model)
@@ -87,7 +85,7 @@ def run_one(
     comparison = compare(report, baseline, loaded.dataset.thresholds)
     path = save_report(report, comparison)
     if save_as_baseline:
-        saved = save_baseline(baseline_from(report))
+        saved = save_baseline(baseline_from(report, loaded.dataset.thresholds))
         print(f"{agent}: baseline saved to {saved}")
     print(f"{agent}: {verdict(comparison)} (report {path.with_suffix('.md')})")
     return BLOCKED if comparison.blocking else OK
@@ -118,6 +116,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         for flag in ("record", "langfuse", "judge"):
             if getattr(args, flag) and args.mode != "live":
                 parser.error(f"--{flag} needs --mode live")
+        if args.mode == "live" and args.save_baseline and not args.record:
+            # A baseline must come from answers that are committed (the recording).
+            parser.error("a live --save-baseline needs --record")
         mode, record, keep, model = args.mode, args.record, args.save_baseline, args.model
         langfuse, judge = args.langfuse, args.judge
     worst = OK
@@ -140,6 +141,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             code = SETUP
         except LLMError as exc:
             print(f"{agent}: the AI model failed ({type(exc).__name__}): {exc}", file=sys.stderr)
+            code = SETUP
+        except Exception as exc:  # noqa: BLE001 - a crash must not read as "blocked" (1)
+            print(f"{agent}: unexpected error ({type(exc).__name__}): {exc}", file=sys.stderr)
             code = SETUP
         worst = max(worst, code)
     return worst

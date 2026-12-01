@@ -18,9 +18,10 @@ from app.core.config import Settings
 from app.evals.baseline import BaselineMismatch, Comparison, compare
 from app.evals.datasets import AGENTS, AgentName, DatasetError, LoadedDataset, load_dataset
 from app.evals.files import SetupError, load_baseline, load_recording
+from app.evals.prompts import prompt_version_of
 from app.evals.providers import MissingRecording, RecordingProvider, ReplayProvider
 from app.evals.report import EvalReport
-from app.evals.runner import prompt_version_of, run_dataset
+from app.evals.runner import run_dataset
 from app.llm.errors import LLMError
 from app.llm.provider import LLMProvider
 from app.models import EvalRun, User
@@ -185,8 +186,23 @@ def run_live(
                 _fail(run, error or "Failed")
             _audit_finish(db, run)
             db.commit()
+    except Exception as exc:  # noqa: BLE001 - last resort: never leave a run "running"
+        logger.warning("Evaluation %s could not be saved (%s)", run_id, type(exc).__name__)
+        _mark_failed_last_resort(session_scope, run_id)
     finally:
         lock.release()
+
+
+def _mark_failed_last_resort(session_scope: SessionScope, run_id: uuid.UUID) -> None:
+    try:
+        with session_scope() as db:
+            db.rollback()
+            run = db.get(EvalRun, run_id)
+            if run is not None and run.status == "running":
+                _fail(run, "Could not save the result. Try again.")
+                db.commit()
+    except Exception as exc:  # noqa: BLE001 - nothing more can be done here
+        logger.warning("Evaluation %s left unsaved (%s)", run_id, type(exc).__name__)
 
 
 def list_runs(db: Session, *, agent: str | None, limit: int, offset: int) -> list[EvalRun]:

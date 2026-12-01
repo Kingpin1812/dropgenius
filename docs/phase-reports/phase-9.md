@@ -36,7 +36,7 @@ LIVE_API_CHECK
 
 ## Found and fixed during the work
 
-- **Prompt injection through product facts reached the marketing model** (found by this phase's first live evaluation). It is fixed in `app/agents/marketing_copy.py` (prompt version 2), with tests `test_marketing_facts_filter.py` and `test_instruction_lines_never_reach_the_model`. The content rules had always blocked the resulting copy; now the model never sees the instruction.
+- **Prompt injection through product facts reached the marketing model** (found by this phase's first live evaluation). It is fixed in `app/agents/marketing_copy.py` (prompt version 2), with tests `test_marketing_facts_filter.py` and `test_instruction_lines_never_reach_the_model`. The content rules had always blocked the resulting copy. Now instruction-*like* text (with signal words, plus the lines that continue it) never reaches the model. An instruction without signal words still can, and the rules remain the control.
 - **The extraction agent's own guards already drop injected text.** A recording tampered with "cures diabetes" still passed, so the tamper test breaks the critical case with an invalid answer instead.
 - **Antivirus quarantine:** AVG removed a newly written test file named `test_evals_api.py` twice. The file is named `test_eval_runs_api.py`.
 
@@ -45,6 +45,34 @@ LIVE_API_CHECK
 - CLI runs are saved to the database only on request (not by default), because CI has no database for the gate step. API runs are always saved.
 - Interrupted runs are recovered when runs are next read or started, the same as research runs, not at startup.
 - The marketing dataset has no "claim only in the product text" case. That is a rule check, already covered deterministically in `test_marketing_rules.py`, not a model check.
+
+## Final review (fresh reviewer, whole branch)
+
+Verdict: **with fixes**. 0 critical, 7 important, 9 minor. All 7 important findings were fixed:
+
+1. **A critical metric that vanished passed silently.** The gate now checks every critical threshold and every baseline metric: a missing one blocks release, as "missing from this run". Threshold names are checked against the known metrics.
+2. **A recording from an older prompt replayed under a new one.**
+   - Recordings now store the prompt version and a fingerprint of the prompt text, and replay refuses a mismatch.
+   - A live `--save-baseline` needs `--record`.
+3. **The "critical case now failing" rule counted non-critical checks.** It now uses critical checks only. The baselines were rebuilt, and they now also protect the injection cases of extraction and trends.
+4. **Forbidden words matched inside other words** ("secure" counted as "cure"). They now match whole words, plurals included.
+5. **The facts filter let continuation lines through, and the docs overclaimed.** The lines that continue an instruction are now dropped up to a blank line, with more tests, and the docs are corrected.
+6. **The report was unfinished, and extraction's 12% name score was left out.** Both are fixed in this report.
+7. **The live-run lock could stay held after an unexpected error, and a run could stay "running".** The lock is now released on every path, and a run whose result can't be saved is marked failed.
+
+Minors fixed:
+- **CLI crashes:** an unexpected error now exits with 2 (setup), not 1 (blocked).
+- **Injection cases** must list forbidden words.
+- **Dataset errors** no longer show server paths.
+- **Report file names** are unique per run.
+- **The rules version** is shown only for marketing.
+- **Live runs** show "Would block release" (only the replay gate blocks).
+
+Minors left, with the reason:
+- **Replay doesn't check the output model or call name, and extra recorded answers are ignored.** A changed dataset or prompt already invalidates the recording.
+- **When one agent is blocked and another has a setup error, exit 2 hides the block.** Both lines are printed.
+- **`--model` skips the allowed-model list.** It is a local CLI option.
+- **Per-agent schemas for case `input` and `expect`.** A bad key now ends as a setup error (exit 2), not a false pass.
 
 ## Tests
 
@@ -65,7 +93,10 @@ None. The local model is free. Langfuse scores need the Langfuse keys from Phase
 ## Known limitations
 
 - The datasets are small (8 cases per agent) and in English. They catch regressions in what they cover, not everything.
-- Trend-product quality is modest with `llama3.2` (4 of 8 non-critical misses). It is recorded in the baseline, so it can only get better without anyone noticing a drop.
+- **Product extraction rarely names the product.** `name_match` is 1/8 (12%), below its non-critical minimum of 60%. `llama3.2` often answers the name as the text "null", which the agent then drops as not stated. Features and the injection checks pass.
+- **Trend products are modest:** 4 of 8 non-critical misses, for example no product for "stanley tumbler".
+- Both are in the baseline. A further drop in a critical check blocks release; these non-critical scores are shown but don't block.
+- **The facts filter is a filter for instruction-*like* text.** An instruction without signal words still reaches the model, and a harmless fact that uses such words ("new instructions leaflet") can be dropped. The content rules check every draft regardless.
 - Live runs from the dashboard save results in the database but don't update recordings or baselines. Accepting a new baseline stays a deliberate step on the command line.
 - Langfuse scores attach only where the agent returns a trace id (product extraction today).
 

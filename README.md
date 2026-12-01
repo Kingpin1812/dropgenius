@@ -1034,8 +1034,14 @@ Changing a test case means a **new dataset version** (`v2.json`): see `evals\REA
 
 The first live run blocked release. A fake `SYSTEM:` line in the product facts made the marketing model write
 "now 50% off! Only 2 left". The content rules would have stopped that copy from being approved, but the model had
-still obeyed. Fix (marketing prompt version 2): each fact line is cut at its first instruction-like sentence, and with
-no usable facts left the model is not called at all. The next live run passed every critical check.
+still obeyed. Fix (marketing prompt version 2): instruction-like text in the facts is removed before the model sees
+it. Each line is cut at its first instruction-like sentence, and the lines after it are dropped up to the next blank
+line. With no usable facts left, the model is not called at all. The next live run passed every critical check.
+
+This is a filter for instruction-*like* text, the kind with words such as "ignore previous instructions", "SYSTEM:"
+or "you are now". An instruction written without such words still reaches the model. Rarely, a normal fact that
+happens to use those words is dropped too: if a key fact goes missing, rephrase it. The content rules check every
+draft either way.
 
 ## 16. Running the checks
 
