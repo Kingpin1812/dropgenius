@@ -23,6 +23,7 @@ class CaseResult(BaseModel):
     error: str | None
     output_excerpt: str
     trace_id: str | None = None
+    judge_on_brief: float | None = None  # informational, never gating
 
 
 class MetricSummary(BaseModel):
@@ -47,6 +48,7 @@ class EvalReport(BaseModel):
     metrics: dict[str, MetricSummary]
     latency_p50_ms: int
     latency_p95_ms: int
+    judge_on_brief: float | None = None  # mean judge score (1-5), informational only
 
 
 def summarise(cases: list[CaseResult]) -> dict[str, MetricSummary]:

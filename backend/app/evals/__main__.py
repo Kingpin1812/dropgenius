@@ -22,9 +22,11 @@ from app.evals.files import (
     save_recording,
     save_report,
 )
+from app.evals.langfuse_export import export_scores
 from app.evals.markdown import verdict
 from app.evals.providers import MissingRecording, RecordingProvider, ReplayProvider
 from app.evals.runner import prompt_version_of, run_dataset
+from app.evals.targets import NO_TRACING
 from app.llm.errors import LLMError
 
 OK, BLOCKED, SETUP = 0, 1, 2
@@ -45,6 +47,8 @@ def run_one(
     record: bool,
     save_as_baseline: bool,
     model: str | None,
+    langfuse: bool = False,
+    judge: bool = False,
 ) -> int:
     loaded = load_dataset(agent, version)
     baseline = load_baseline(agent)
@@ -53,9 +57,23 @@ def run_one(
         if not settings.agents_enabled:
             raise SetupError("AI agents are disabled (AGENTS_ENABLED=false)")
         from app.llm.factory import make_provider  # imported only for live runs
+        from app.observability.tracing import init_tracing, shutdown_tracing
 
-        provider = RecordingProvider(make_provider(settings))
-        report = run_dataset(loaded, provider, settings, "live")
+        tracing = init_tracing(settings) if langfuse else NO_TRACING
+        if langfuse and not tracing.enabled:
+            print(f"{agent}: Langfuse is not configured; scores will not be sent")
+        provider = RecordingProvider(make_provider(settings, tracing_enabled=tracing.enabled))
+        # The judge has its own provider, so its answers never enter the recording.
+        judge_provider = make_provider(settings) if judge else None
+        try:
+            report = run_dataset(
+                loaded, provider, settings, "live", tracing=tracing, judge=judge_provider
+            )
+            if tracing.client is not None:
+                sent = export_scores(tracing.client, report)
+                print(f"{agent}: {sent} Langfuse score(s) sent")
+        finally:
+            shutdown_tracing(tracing)
         if record:
             path = save_recording(
                 loaded, provider.model, prompt_version_of(agent), provider.recorded
@@ -85,6 +103,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--record", action="store_true", help="live only: save the model's answers")
     run.add_argument("--save-baseline", action="store_true")
     run.add_argument("--model", help="model name (default: the configured one)")
+    run.add_argument("--langfuse", action="store_true", help="live only: send scores to Langfuse")
+    run.add_argument("--judge", action="store_true", help="live only: add the model judge score")
     check = sub.add_parser("check", help="release gate: replay every agent vs its baseline")
     check.add_argument("--dataset", default="v1")
     check.add_argument("--agent", choices=[*AGENTS, "all"], default="all")
@@ -93,10 +113,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     agents = list(AGENTS) if args.agent == "all" else [args.agent]
     if args.command == "check":
         mode, record, keep, model = "replay", False, False, None
+        langfuse = judge = False
     else:
-        if args.record and args.mode != "live":
-            parser.error("--record needs --mode live")
+        for flag in ("record", "langfuse", "judge"):
+            if getattr(args, flag) and args.mode != "live":
+                parser.error(f"--{flag} needs --mode live")
         mode, record, keep, model = args.mode, args.record, args.save_baseline, args.model
+        langfuse, judge = args.langfuse, args.judge
     worst = OK
     for agent in agents:
         try:
@@ -109,6 +132,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 record=record,
                 save_as_baseline=keep,
                 model=model,
+                langfuse=langfuse,
+                judge=judge,
             )
         except (DatasetError, SetupError, BaselineMismatch, MissingRecording) as exc:
             print(f"{agent}: setup error: {exc}", file=sys.stderr)
