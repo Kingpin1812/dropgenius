@@ -46,3 +46,6 @@ shop/.dropshop-pids
 # Phase 9: evaluation reports are generated (keep the folder)
 evals/reports/*
 !evals/reports/.gitkeep
+
+# Phase 11b: database backups (never committed)
+backups/
