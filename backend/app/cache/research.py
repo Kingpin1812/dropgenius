@@ -1,6 +1,6 @@
 """Cache wrappers for research sources (Google Trends, SearXNG, YouTube).
 
-- Only `success` answers are stored, so an outage is never "remembered".
+- Only non-empty `success` answers are stored, so an outage is never "remembered".
 - A cached answer keeps each item's original `retrieved_at` and gets the warning
   FROM_CACHE, so nobody mistakes it for a fresh fetch.
 - Any cache problem means: ask the source (counted as result="error").
@@ -10,7 +10,9 @@
 import hashlib
 import json
 import logging
+from collections.abc import Callable
 
+from opentelemetry import trace
 from pydantic import ValidationError
 
 from app.cache.store import Cache, CacheError
@@ -22,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 FROM_CACHE = "From cache: fetched earlier (each item shows when)."
 KEY_PREFIX = "research:"
+# Bump when the meaning of a cached field changes but old values would still validate.
 _KEY_VERSION = "v1"
 
 
@@ -31,37 +34,48 @@ def cache_key(source: str, **params: str | int) -> str:
     return f"{KEY_PREFIX}{source}:{_KEY_VERSION}:{digest}"
 
 
+def _mark_span(hit: bool) -> None:
+    """Show on the current trace whether this answer came from the cache."""
+    span = trace.get_current_span()
+    if span.is_recording():
+        span.set_attribute("cache.hit", hit)
+
+
 class _Cached:
-    def __init__(self, cache: Cache, *, source: str, ttl_seconds: int) -> None:
+    def __init__(self, cache: Cache, *, source: str, ttl_seconds: int, scope: str) -> None:
         self._cache = cache
         self._source = source
         self._ttl = ttl_seconds
+        self._scope = scope  # e.g. the SearXNG address: another instance, other answers
 
     def _count(self, result: str) -> None:
         CACHE_REQUESTS.labels(self._source, result).inc()
 
-    def _read(self, key: str) -> ConnectorResult | None:
+    def _read(self, key: str) -> tuple[ConnectorResult | None, bool]:
+        """(cached answer or None, whether the cache could be reached)."""
         try:
             raw = self._cache.get(key)
         except CacheError as exc:
             self._count("error")
             logger.warning("Cache read failed for %s (%s)", self._source, exc)
-            return None
+            return None, False
         if raw is None:
             self._count("miss")
-            return None
+            return None, True
         try:
             result = ConnectorResult.model_validate_json(raw)
         except ValidationError:
             self._count("error")
-            return None
+            return None, True
         self._count("hit")
         if FROM_CACHE not in result.warnings:
             result.warnings.append(FROM_CACHE)
-        return result
+        return result, True
 
     def _write(self, key: str, result: ConnectorResult) -> None:
-        if result.status != "success":
+        # Empty "success" answers are not kept: SearXNG answers that way when its engines are
+        # blocked, and remembering it would hide the outage for the whole TTL.
+        if result.status != "success" or not (result.items or result.topics):
             self._count("skip")
             return
         try:
@@ -72,14 +86,30 @@ class _Cached:
             return
         self._count("store")
 
+    def _through(self, key: str, fetch: Callable[[], ConnectorResult]) -> ConnectorResult:
+        hit, reachable = self._read(key)
+        _mark_span(hit is not None)
+        if hit is not None:
+            return hit
+        result = fetch()
+        if reachable:  # a failed read already cost a timeout: don't pay a second one
+            self._write(key, result)
+        return result
+
 
 class CachedSearch(_Cached):
     """A search connector (SearXNG, YouTube) with a cache in front."""
 
     def __init__(
-        self, inner: ResearchConnector, cache: Cache, *, source: str, ttl_seconds: int
+        self,
+        inner: ResearchConnector,
+        cache: Cache,
+        *,
+        source: str,
+        ttl_seconds: int,
+        scope: str = "",
     ) -> None:
-        super().__init__(cache, source=source, ttl_seconds=ttl_seconds)
+        super().__init__(cache, source=source, ttl_seconds=ttl_seconds, scope=scope)
         self.inner = inner
         self.name = inner.name
 
@@ -87,20 +117,15 @@ class CachedSearch(_Cached):
         return self.inner.health_check()  # never cached: it is the live signal
 
     def search(self, query: str, *, geo: str, limit: int) -> ConnectorResult:
-        key = cache_key(self._source, query=query, geo=geo, limit=limit)
-        hit = self._read(key)
-        if hit is not None:
-            return hit
-        result = self.inner.search(query, geo=geo, limit=limit)
-        self._write(key, result)
-        return result
+        key = cache_key(self._source, scope=self._scope, query=query, geo=geo, limit=limit)
+        return self._through(key, lambda: self.inner.search(query, geo=geo, limit=limit))
 
 
 class CachedTrends(_Cached):
     """Google Trends with a cache in front."""
 
     def __init__(self, inner: TrendsSource, cache: Cache, *, ttl_seconds: int) -> None:
-        super().__init__(cache, source="trends", ttl_seconds=ttl_seconds)
+        super().__init__(cache, source="trends", ttl_seconds=ttl_seconds, scope="")
         self.inner = inner
         self.name = inner.name
 
@@ -109,9 +134,4 @@ class CachedTrends(_Cached):
 
     def fetch_topics(self, *, geo: str, limit: int) -> ConnectorResult:
         key = cache_key("trends", geo=geo, limit=limit)
-        hit = self._read(key)
-        if hit is not None:
-            return hit
-        result = self.inner.fetch_topics(geo=geo, limit=limit)
-        self._write(key, result)
-        return result
+        return self._through(key, lambda: self.inner.fetch_topics(geo=geo, limit=limit))

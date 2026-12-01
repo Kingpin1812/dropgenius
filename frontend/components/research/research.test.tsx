@@ -175,7 +175,7 @@ describe("CachePanel (Phase 10)", () => {
     });
     const user = userEvent.setup();
     render(<ResearchHome canRun isAdmin />);
-    expect(await screen.findByText(/Google Trends for 30 min, searches for 6 h/)).toBeInTheDocument();
+    expect(await screen.findByText(/Google Trends for 30 min, searches for 6 h, YouTube for 6 h/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear cached results" }));
     const dialog = screen.getByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Clear" }));

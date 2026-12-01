@@ -56,6 +56,27 @@ The cache probe ran in its own process, so the server's `dropgenius_cache_reques
 - **Clearing a report wrote a JSON `null`, not an SQL NULL,** so the row still counted as "has a report". It now writes an SQL NULL. Found by `test_apply_removes_only_old_rows`.
 - **The proxy has no DELETE support,** so clearing is `POST /cache/research/clear` instead of the plan's `DELETE`.
 
+## Final review (fresh reviewer, whole branch)
+
+Verdict: **with fixes**. 0 critical, 3 important, 8 minor. All 3 important findings are fixed:
+
+1. **`prune` deleted the "opened" record of incidents still open,** so the Observer opened and announced them again. Incidents whose latest record is "opened" are now kept however old. Test: `test_open_incidents_are_kept_however_old`.
+2. **Empty "success" answers were cached for 6 hours.** SearXNG answers that way when its engines are blocked. Empty answers are no longer cached. Test: `test_empty_answers_are_not_cached`.
+3. **A stopped Redis added about 1 s to every research call.** After a failure, Redis now counts as down for 30 seconds: no network attempt and no write after a failed read. The timeout is 0.2 s. Tests: `test_unreachable_redis_is_skipped_for_a_while` and `test_a_failed_read_skips_the_write`.
+
+Minors fixed:
+- **Traces:** spans carry `cache.hit`.
+- **Failed clears** are audited (`cache.clear_failed`).
+- **Cache key:** includes the SearXNG address.
+- **Cache panel:** shows the YouTube time limit, reloads after Clear, and shows errors as alerts.
+- **`bench.py`:** refuses plain http to another machine.
+- **A Phase 9 test** depended on the order of report file names. It now checks all the reports.
+
+Minors left, with the reason:
+- **The prune preview counts checkpoints by row of `checkpoints` only;** the related writes and blobs go too. It is a count, not a promise of size.
+- **After pruning, a workflow's trace list or an evaluation's case list is simply empty,** with no "pruned" note. The run summary and the logs remain.
+- **`bench.py` leaves its login session to retention.**
+
 ## Tests
 
 | Suite | Result |

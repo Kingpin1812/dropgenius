@@ -120,7 +120,7 @@ def test_cache_errors_fall_through() -> None:
     before = counter("searxng", "error")
     result = search.search("neck fan", geo="IN", limit=5)
     assert result.status == "success" and len(inner.calls) == 1
-    assert counter("searxng", "error") - before == 2  # the read and the write
+    assert counter("searxng", "error") - before == 1  # the read; the write is then skipped
 
 
 def test_corrupt_cached_value_is_ignored() -> None:
@@ -180,3 +180,59 @@ def test_memory_cache_clear_only_removes_prefix() -> None:
     store.set("other:b", "2", 60)
     assert store.clear("research:") == 1
     assert store.get("other:b") == "2"
+
+
+# --- final review fixes ------------------------------------------------------------------
+
+
+class EmptySearch(FakeSearch):
+    def search(self, query: str, *, geo: str, limit: int) -> ConnectorResult:
+        self.calls.append((query, geo, limit))
+        return ConnectorResult(
+            connector=self.name, status="success", warnings=["SearXNG found no results"]
+        )
+
+
+def test_empty_answers_are_not_cached() -> None:
+    # Review finding: SearXNG answers "success, no results" when its engines are blocked;
+    # caching that remembered an outage for 6 hours.
+    inner = EmptySearch()
+    search = cached(inner)
+    search.search("neck fan", geo="IN", limit=5)
+    search.search("neck fan", geo="IN", limit=5)
+    assert len(inner.calls) == 2
+
+
+def test_a_failed_read_skips_the_write() -> None:
+    class CountingBroken(BrokenCache):
+        sets = 0
+
+        def set(self, key: str, value: str, ttl_seconds: int) -> None:
+            CountingBroken.sets += 1
+            raise CacheError("down")
+
+    search = cached(FakeSearch(), CountingBroken())
+    search.search("neck fan", geo="IN", limit=5)
+    assert CountingBroken.sets == 0  # one slow failure per call at most
+
+
+def test_unreachable_redis_is_skipped_for_a_while() -> None:
+    # Review finding: a stopped Redis added ~1 s to every research call.
+    import time
+
+    from app.cache.store import RedisCache
+
+    cache = RedisCache("redis://127.0.0.1:6399/0", timeout_s=0.2)
+    with pytest.raises(CacheError):
+        cache.get("research:x")
+    started = time.perf_counter()
+    for _ in range(5):
+        with pytest.raises(CacheError):
+            cache.get("research:x")
+    assert time.perf_counter() - started < 0.1  # no network attempts while marked down
+
+
+def test_source_scope_is_part_of_the_key() -> None:
+    a = cache_key("searxng", scope="http://127.0.0.1:8080", query="fan", geo="IN", limit=5)
+    b = cache_key("searxng", scope="http://other:8080", query="fan", geo="IN", limit=5)
+    assert a != b

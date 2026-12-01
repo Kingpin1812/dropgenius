@@ -75,10 +75,16 @@ def test_status_when_cache_is_off(api_client: TestClient, op: dict[str, str]) ->
     assert (body["enabled"], body["reachable"]) == (False, False)
 
 
-def test_clear_when_redis_down_is_503(api_client: TestClient, admin: dict[str, str]) -> None:
+def test_clear_when_redis_down_is_503_and_audited(
+    api_client: TestClient, admin: dict[str, str], db_session: Session
+) -> None:
     use_cache(api_client, BrokenCache())
     r = api_client.post("/api/v1/cache/research/clear", headers=admin)
     assert r.status_code == 503 and r.json()["detail"] == "The cache is not reachable"
+    failed = db_session.scalars(
+        select(AuditEvent).where(AuditEvent.action == "cache.clear_failed")
+    ).one()
+    assert failed.details == {"error": "The cache is not reachable"}
 
 
 def test_clear_when_cache_off_is_409(api_client: TestClient, admin: dict[str, str]) -> None:

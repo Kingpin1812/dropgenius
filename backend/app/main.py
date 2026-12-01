@@ -48,7 +48,11 @@ def _make_research_connectors(settings: Settings, client: Any, cache: Any) -> Re
     if cache is not None:
         trends = CachedTrends(trends, cache, ttl_seconds=settings.cache_ttl_trends_seconds)
         searxng = CachedSearch(
-            searxng, cache, source="searxng", ttl_seconds=settings.cache_ttl_search_seconds
+            searxng,
+            cache,
+            source="searxng",
+            ttl_seconds=settings.cache_ttl_search_seconds,
+            scope=settings.searxng_base_url,  # another instance gives other answers
         )
         youtube = CachedSearch(
             youtube, cache, source="youtube", ttl_seconds=settings.cache_ttl_youtube_seconds

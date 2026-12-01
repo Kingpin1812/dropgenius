@@ -35,6 +35,10 @@ def main() -> int:
     parser.add_argument("--users", type=int, default=10, help="concurrent users")
     parser.add_argument("--requests", type=int, default=200, help="requests per endpoint")
     args = parser.parse_args()
+    host = httpx.URL(args.base).host
+    if httpx.URL(args.base).scheme != "https" and host not in ("127.0.0.1", "localhost"):
+        print("Refusing to send a password over plain http to another machine.", file=sys.stderr)
+        return 2
     email, password = os.environ.get("BENCH_EMAIL"), os.environ.get("BENCH_PASSWORD")
     if not email or not password:
         print("Set BENCH_EMAIL and BENCH_PASSWORD (an existing user).", file=sys.stderr)
@@ -56,7 +60,8 @@ def main() -> int:
             return (time.perf_counter() - started) * 1000, ok
 
         print(f"{args.users} concurrent users, {args.requests} requests per endpoint")
-        print(f"{'endpoint':<26}{'ok':>6}{'errors':>8}{'p50 ms':>9}{'p95 ms':>9}{'p99 ms':>9}{'max ms':>9}")
+        header = "".join(f"{h:>9}" for h in ("p50 ms", "p95 ms", "p99 ms", "max ms"))
+        print(f"{'endpoint':<26}{'ok':>6}{'errors':>8}{header}")
         with ThreadPoolExecutor(max_workers=args.users) as pool:
             for path in ENDPOINTS:
                 results = list(pool.map(call, [path] * args.requests))

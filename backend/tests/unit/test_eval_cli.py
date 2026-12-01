@@ -86,8 +86,8 @@ def test_check_exit_1_on_tampered_recording(
     path.write_text(json.dumps(data), encoding="utf-8")
     assert main(["check", "--agent", "product_extraction"]) == 1
     assert "BLOCKED" in capsys.readouterr().out
-    md = sorted((evals / "reports").glob("*.md"))[-1].read_text(encoding="utf-8")
-    assert "Release gate: BLOCKED" in md and "fan_injection" in md
+    reports = [p.read_text(encoding="utf-8") for p in (evals / "reports").glob("*.md")]
+    assert any("Release gate: BLOCKED" in md and "fan_injection" in md for md in reports)
 
 
 def test_replay_missing_case_is_setup_error(
