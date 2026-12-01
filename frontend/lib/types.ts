@@ -261,3 +261,49 @@ export type MarketingDraft = {
   review_reason: string | null;
   created_at: string;
 };
+
+export type EvalAgent = "product_extraction" | "trend_candidates" | "marketing_copy";
+
+export type EvalMetric = { passed: number; total: number; rate: number };
+
+export type EvalComparisonRow = {
+  metric: string;
+  baseline_rate: number | null;
+  current_rate: number;
+  min_rate: number | null;
+  critical: boolean;
+  status: "ok" | "improved" | "regressed" | "below_min";
+};
+
+export type EvalCase = {
+  case_id: string;
+  critical: boolean;
+  passed: boolean;
+  error: string | null;
+  output_excerpt: string;
+  metrics: { name: string; passed: boolean; detail: string }[];
+};
+
+/** One evaluation run of an AI agent against its test cases (Phase 9). */
+export type EvalRun = {
+  id: string;
+  agent: EvalAgent;
+  dataset_version: string;
+  dataset_sha256: string;
+  prompt_version: string;
+  model: string;
+  mode: "live" | "replay";
+  status: "running" | "completed" | "failed";
+  error: string | null;
+  blocking: boolean | null;
+  metrics: Record<string, EvalMetric>;
+  case_count: number;
+  failed_cases: { case_id: string; critical: boolean; metrics: string[] }[];
+  started_at: string;
+  finished_at: string | null;
+};
+
+export type EvalRunDetail = EvalRun & {
+  comparison: { rows: EvalComparisonRow[]; reasons: string[]; blocking: boolean } | null;
+  cases: EvalCase[];
+};
