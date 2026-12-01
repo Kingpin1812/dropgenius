@@ -59,6 +59,10 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T30 | AI or user input silently altering financial numbers | Calculations are pure Decimal code with fixed versions; no AI path touches money; inputs are validated (ranges, 2/4 decimals); percent → rate conversion is done on digits, never floats | 5 |
 | T31 | Stale or changed settings making old results misleading; unapproved status changes | Settings are append-only versions; every validation stores its inputs and results as a snapshot; overrides are admin-only with a reason, audited | 5 |
 | T32 | Approval bypass (a workflow, an operator, a crafted resume, or the AI moving a protected action on without an admin) | Approval is a LangGraph interrupt backed by an `approvals` row; only the admin-only decision endpoint changes it; the decision must quote the SHA-256 hash of the exact payload shown (else 409); `resume` refuses runs waiting for approval and the resume value is ignored; no AI node can reach the decision | 6 |
+| T39 | Harmful or deceptive marketing copy (health claims, guarantees, fake urgency, fake reviews or discounts, wrong prices) | Deterministic `marketing-rules-v2` on every version after normalisation (invisible characters, look-alike letters, hashtags); blocking findings make approval impossible; approval re-checks against today's facts and price; prices compared as Decimal with the product's price and currency; drafts are never posted (no publishing adapter). Residual risk: paraphrased claims and non-English copy pass the rules, so a human reads every approved version | 7c |
+| T40 | Prompt injection through product or supplier text used as facts | Facts are sanitised and fenced as untrusted data for the model; the rules check the output regardless; product and supplier text never counts as evidence for a claim (only the operator's key facts, and none that contain instructions); echoed instructions are flagged | 7c |
+| T37 | A listing sent to the store without approval, or different from what was approved (edited after the request, readiness undone, switched from dry run to live) | `publish_listing` waits in a LangGraph interrupt; only an admin decision quoting the payload hash moves it on; execution rebuilds the payload (listing fields, readiness, writes mode) and stops as stale on any change; product readiness is re-checked; one execution per approval | 7b |
+| T38 | Store credential leak, or a store error confusing state | The DropShop key lives only in `.env` (`SecretStr`), is sent only in the Authorization header, and never appears in errors, `repr()`, logs, audit details or API output; store errors are fixed texts; a failed send leaves the listing "failed" with the reason and the approval's outcome recorded, and can be retried safely (SKU idempotency) | 7b |
 | T34 | Overselling or price tampering in DropShop (a shopper edits prices, two buy the last unit) | Orders accept only product ids and quantities (extra fields 422); prices come from the database; stock is locked and decremented in one transaction; quantities 1–10 per product; tested with two real connections | 7a |
 | T35 | Order enumeration or someone else's order (guessed id) | Each order has its own random token (only its SHA-256 stored), kept in an httpOnly cookie; without it the order is 404 for viewing and paying; order creation limited to 10 a minute per shopper address (the website forwards it); unpaid orders expire after 30 minutes and release stock | 7a |
 | T36 | A stolen or over-powerful integration key | Keys are hashed, shown once, scoped (read or read_write), revocable, and can never delete; integration input has no status field (always draft); a key can change only drafts it added, never admin products or anything published; admin tokens and keys are not interchangeable | 7a |
@@ -132,6 +136,14 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 ## Enforced in Phase 5
 
 - **T30, T31** as listed above. Tests: `backend/tests/unit/test_pricing.py` (hand-worked fixtures), `test_risk_rules.py`, `backend/tests/integration/test_validation_api.py`, `frontend/lib/percent.test.ts`, `frontend/components/validation/*.test.tsx`.
+
+## Enforced in Phase 7c
+
+- **T39, T40** as listed above. Tests: `backend/tests/unit/test_marketing_rules.py`, `backend/tests/integration/test_marketing_api.py`, `test_marketing_generate.py` (`test_injected_facts_cannot_unlock_claims`), `frontend/components/marketing/marketing.test.tsx`.
+
+## Enforced in Phase 7b
+
+- **T37, T38** as listed above. Tests: `backend/tests/unit/test_store_adapter.py`, `backend/tests/integration/test_store_status_api.py`, `test_listings_api.py`, `test_listing_workflow.py`, `frontend/components/listings/listings.test.tsx`.
 
 ## Enforced in Phase 7a
 

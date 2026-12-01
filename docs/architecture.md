@@ -205,6 +205,35 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 50. **Versioned settings, frozen results.** Settings are never updated in place; each validation stores the settings version, the offer id, and every input and result as text, so later changes never alter what was shown. "Newest" is ordered by wall-clock time (not the transaction's `now()`).
 51. **Recommendation sets status; admins can override with a reason.** The override is audited with old/new status, the reason, and the latest validation id. After an override (`products.decided_by_admin`, migration 0006) an operator's calculation records its recommendation but keeps the admin decision; an admin's own calculation replaces it. Break-even that no price can reach is reported as `unreachable`, distinct from unknown inputs.
 
+## What Phase 7c added
+
+- `app/guardrails/marketing.py` (`marketing-rules-v1`): deterministic content rules.
+- `app/agents/marketing_copy.py`: one structured call per channel to the local model.
+- `marketing_drafts` (migration 0010).
+- Routes: `GET /api/v1/products/{id}/marketing`, `.../{channel}/history`, `POST .../marketing/drafts`, `POST .../marketing/generate`, `POST /api/v1/marketing/drafts/{id}/review`.
+- Dashboard: the "Marketing drafts" panel.
+
+## Phase 7c decisions
+
+66. **Rules decide, the model only writes.** Every draft (AI or typed) is checked by deterministic rules (`marketing-rules-v2`) after one normalisation step (NFKC, invisible characters removed, look-alike letters folded, CamelCase hashtags split); blocking findings make approval impossible, and approval re-runs the rules against today's facts and price. The LLM is never the judge of its own output (CLAUDE.md §5.5, FREE_APIS §3.5 "Marketing safety"). The rules are a first filter in front of human review, not a proof of honesty.
+67. **Only the operator's key facts can unlock a claim.** Product and supplier text reaches the model only inside the fenced untrusted block, and it never counts as evidence for a claim (supplier listings routinely say "Bestseller" or "Guaranteed"). Key facts count only as whole words, not after a negation, and not at all when they contain instruction-like text. The admin sees the key facts when reviewing. The first version used all fact text minus instruction sentences; the final review showed three bypasses of that (split sentences, instructions without signal words, invisible characters), so it was narrowed.
+68. **Versioned drafts, review on the latest only, never posted.** Each edit or generation adds a version with its findings, rules version, model and prompt version. Review is admin-only, needs a reason and is audited; there is no publishing adapter at all.
+
+## What Phase 7b added
+
+- `app/stores/`: the `StoreAdapter` interface, `DropShopAdapter` (DropShop's integration API) and `FakeStore` for tests.
+  - Settings `DROPSHOP_API_URL`, `DROPSHOP_WEB_URL`, `DROPSHOP_API_KEY`; route `GET /api/v1/store/status`.
+- `listings` table (migration 0009) and `GET/PUT /api/v1/products/{id}/listing`.
+- Workflow kind `publish_listing` (`app/workflows/listing.py`) and `POST /api/v1/products/{id}/listing/publish`.
+- Dashboard: the "Listing in DropShop" panel and `publish_listing` approvals.
+
+## Phase 7b decisions
+
+62. **Stores behind an adapter.** Workflows depend on `StoreAdapter` (`health_check`, `find_by_sku`, `create_draft`), not on DropShop. Errors are normalised to fixed messages (`StoreUnavailable`, `StoreAuthError`, `StoreRejected`), so no store text or key reaches logs or the UI. WooCommerce or Shopify can be added as another adapter.
+63. **Publishing reuses the approval gate.** `publish_listing` is a second LangGraph workflow kind with the Phase 6 approval, hash, execute-once claim and runner. The runner picks the graph from `run.kind`; the store reaches background runs through the `get_store` dependency.
+64. **Dry run unless both flags say live, and the mode is part of the approval.** Writes happen only with `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`. The approval payload carries the writes mode, the listing fields and the product's readiness, so changing any of them after the request (including switching to live) needs a new approval.
+65. **Idempotent by SKU, drafts only.** The store SKU is the idempotency key: a duplicate on create links the existing product (`already_in_store`). DropShop creates every integration product as a draft and lets a key change only its own drafts (Phase 7a), so DropGenius can never publish to shoppers.
+
 ## What Phase 7a added
 
 - **DropShop**, a separate app the owner runs instead of a paid WooCommerce store (owner decision 2026-11-25).

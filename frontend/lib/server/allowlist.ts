@@ -15,7 +15,9 @@ const RULES: Record<string, RegExp[]> = {
     new RegExp(`^research/candidates/${ID}$`),
     /^products$/,
     new RegExp(`^products/${ID}$`),
-    new RegExp(`^products/${ID}/(offers|comparison|supplier-leads|validations)$`),
+    new RegExp(`^products/${ID}/(offers|comparison|supplier-leads|validations|listing|marketing)$`),
+    new RegExp(`^products/${ID}/marketing/(product_copy|social|email|ad)/history$`),
+    /^store\/status$/,
     /^suppliers$/,
     /^pricing\/assumptions$/,
     /^workflows$/,
@@ -33,8 +35,11 @@ const RULES: Record<string, RegExp[]> = {
     /^workflows\/product-pipeline$/,
     new RegExp(`^workflows/${ID}/resume$`),
     new RegExp(`^approvals/${ID}/decision$`),
+    new RegExp(`^products/${ID}/listing/publish$`),
+    new RegExp(`^products/${ID}/marketing/(drafts|generate)$`),
+    new RegExp(`^marketing/drafts/${ID}/review$`),
   ],
-  PUT: [/^pricing\/assumptions$/],
+  PUT: [/^pricing\/assumptions$/, new RegExp(`^products/${ID}/listing$`)],
 };
 
 export function isAllowed(method: string, path: string): boolean {

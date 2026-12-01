@@ -37,6 +37,15 @@ describe("isAllowed", () => {
     ["GET", "approvals"],
     ["GET", `approvals/${ID}`],
     ["POST", `approvals/${ID}/decision`],
+    ["GET", "store/status"],
+    ["GET", `products/${ID}/listing`],
+    ["PUT", `products/${ID}/listing`],
+    ["POST", `products/${ID}/listing/publish`],
+    ["GET", `products/${ID}/marketing`],
+    ["GET", `products/${ID}/marketing/ad/history`],
+    ["POST", `products/${ID}/marketing/drafts`],
+    ["POST", `products/${ID}/marketing/generate`],
+    ["POST", `marketing/drafts/${ID}/review`],
   ])("allows %s %s", (method, path) => {
     expect(isAllowed(method, path)).toBe(true);
   });
@@ -64,6 +73,12 @@ describe("isAllowed", () => {
     ["POST", `approvals/${ID}`],
     ["GET", `approvals/${ID}/decision`],
     ["POST", "workflows"],
+    ["POST", `products/${ID}/listing`],
+    ["PUT", `products/${ID}/listing/publish`],
+    ["GET", "store"],
+    ["GET", `products/${ID}/marketing/billboard/history`],
+    ["POST", `marketing/drafts/${ID}`],
+    ["PUT", `products/${ID}/marketing`],
   ])("refuses %s %s", (method, path) => {
     expect(isAllowed(method, path)).toBe(false);
   });

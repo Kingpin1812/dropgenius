@@ -85,9 +85,10 @@ _KEPT_CODES = {401, 403, 404, 429}
 
 # Start the series alerts depend on at 0: Prometheus' increase() cannot see the first
 # event of a series that did not exist before it.
-for _status in ("completed", "failed", "waiting_approval", "waiting_input"):
-    WORKFLOW_PASSES.labels("product_pipeline", _status)
-for _provider in ("searxng", "google_trends", "youtube", "ollama", "telegram"):
+for _kind in ("product_pipeline", "publish_listing"):
+    for _status in ("completed", "failed", "waiting_approval", "waiting_input"):
+        WORKFLOW_PASSES.labels(_kind, _status)
+for _provider in ("searxng", "google_trends", "youtube", "ollama", "telegram", "dropshop"):
     for _status in ("2xx", "401", "403", "429", "5xx", "timeout", "connection_error"):
         PROVIDER_REQUESTS.labels(_provider, _status)
 for _agent in ("supplier_discovery", "product_research"):

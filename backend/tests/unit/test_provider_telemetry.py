@@ -149,3 +149,17 @@ def test_health_probes_are_not_counted_as_provider_traffic() -> None:
         with pytest.raises(httpx.HTTPError):  # outside a probe it still counts
             c.get("http://127.0.0.1:8080/search")
     assert sample("dropgenius_provider_requests_total", **labels) == before + 1
+
+
+def test_store_client_counts_calls_as_dropshop(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.stores import make_store_client
+
+    client = make_store_client(Settings(_env_file=None, dropshop_api_url="http://127.0.0.1:8020"))
+    monkeypatch.setattr(
+        client._transport, "_inner", httpx.MockTransport(lambda r: httpx.Response(200, json={}))
+    )
+    before = sample("dropgenius_provider_requests_total", provider="dropshop", status="2xx")
+    client.get("http://127.0.0.1:8020/api/v1/integration/health")
+    after = sample("dropgenius_provider_requests_total", provider="dropshop", status="2xx")
+    assert after == before + 1
+    assert client.follow_redirects is False

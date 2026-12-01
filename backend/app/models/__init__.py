@@ -2,6 +2,8 @@
 
 from app.models.audit_event import AuditEvent
 from app.models.auth_session import AuthSession
+from app.models.listing import LISTING_STATUSES, Listing
+from app.models.marketing import MARKETING_CHANNELS, MarketingDraft
 from app.models.offer import OFFER_SOURCES, SupplierOffer
 from app.models.product import PRODUCT_STATUSES, Product
 from app.models.research import CandidateEvidence, ProductCandidate, ResearchRun
@@ -20,6 +22,10 @@ __all__ = [
     "AuditEvent",
     "AuthSession",
     "CandidateEvidence",
+    "LISTING_STATUSES",
+    "Listing",
+    "MARKETING_CHANNELS",
+    "MarketingDraft",
     "PricingAssumptions",
     "Product",
     "ProductCandidate",

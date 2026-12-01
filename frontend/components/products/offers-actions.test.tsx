@@ -20,6 +20,10 @@ const PREFER = `POST /api/backend/offers/${OID}/prefer`;
 const LEADS = `GET /api/backend/products/${PID}/supplier-leads`;
 // The workflow panel on the product page lists runs; none yet.
 const WORKFLOWS = "GET /api/backend/workflows";
+// The listing panel on the product page: no listing yet, DropShop not connected.
+const LISTING = `GET /api/backend/products/${PID}/listing`;
+const STORE = "GET /api/backend/store/status";
+const MARKETING = `GET /api/backend/products/${PID}/marketing`;
 
 const product = {
   id: PID,
@@ -92,7 +96,7 @@ describe("product page actions", () => {
     let release: () => void = () => {};
     const fetchMock = routeFetch({
       [PRODUCT]: { body: product },
-      [WORKFLOWS]: { body: [] },
+      [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } },
       [COMPARISON]: { body: comparisonWith(offer) },
       [SUPPLIERS]: { body: [] },
       [ADD]: () =>
@@ -127,7 +131,7 @@ describe("product page actions", () => {
     // Review I-5: "100 pcs" in a number field was silently sent as null.
     const fetchMock = routeFetch({
       [PRODUCT]: { body: product },
-      [WORKFLOWS]: { body: [] },
+      [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } },
       [COMPARISON]: { body: comparisonWith(offer) },
       [SUPPLIERS]: { body: [] },
     });
@@ -148,7 +152,7 @@ describe("product page actions", () => {
   it("csv preview shows row errors and blocks import", async () => {
     const fetchMock = routeFetch({
       [PRODUCT]: { body: product },
-      [WORKFLOWS]: { body: [] },
+      [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } },
       [COMPARISON]: { body: comparisonWith(offer) },
       [IMPORT]: {
         body: {
@@ -177,7 +181,7 @@ describe("product page actions", () => {
     let previewCall = true;
     const fetchMock = routeFetch({
       [PRODUCT]: { body: product },
-      [WORKFLOWS]: { body: [] },
+      [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } },
       [COMPARISON]: { body: comparisonWith(offer) },
       [IMPORT]: async () => {
         const body = previewCall
@@ -212,7 +216,7 @@ describe("product page actions", () => {
   it("rejects a file over 200 KB without a request", async () => {
     const fetchMock = routeFetch({
       [PRODUCT]: { body: product },
-      [WORKFLOWS]: { body: [] },
+      [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } },
       [COMPARISON]: { body: comparisonWith(offer) },
     });
     const user = userEvent.setup();
@@ -230,7 +234,7 @@ describe("product page actions", () => {
     let preferred = false;
     const fetchMock = routeFetch({
       [PRODUCT]: { body: product },
-      [WORKFLOWS]: { body: [] },
+      [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } },
       [COMPARISON]: async () => Response.json(comparisonWith({ ...offer, is_preferred: preferred })),
       [PREFER]: async () => {
         preferred = true;
@@ -251,7 +255,7 @@ describe("product page actions", () => {
   it("leads show unavailable status without crashing", async () => {
     routeFetch({
       [PRODUCT]: { body: product },
-      [WORKFLOWS]: { body: [] },
+      [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } },
       [COMPARISON]: { body: comparisonWith(offer) },
       [LEADS]: {
         body: { status: "unavailable", warnings: ["SearXNG is not running"], query: "q", leads: [] },
@@ -273,7 +277,7 @@ describe("product page actions", () => {
   it("says when an admin-approved action made the product ready for listing", async () => {
     routeFetch({
       [PRODUCT]: { body: { ...product, status: "approved", ready_for_listing_at: NOW } },
-      [WORKFLOWS]: { body: [] },
+      [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } },
       [COMPARISON]: { body: comparisonWith(offer) },
     });
     render(<ProductDetail id={PID} canAct />);
@@ -281,7 +285,7 @@ describe("product page actions", () => {
   });
 
   it("actions hidden for viewers", async () => {
-    routeFetch({ [PRODUCT]: { body: product }, [WORKFLOWS]: { body: [] }, [COMPARISON]: { body: comparisonWith(offer) } });
+    routeFetch({ [PRODUCT]: { body: product }, [WORKFLOWS]: { body: [] }, [LISTING]: { body: { listing: null, suggestion: null } }, [MARKETING]: { body: { drafts: {} } }, [STORE]: { body: { provider: "dropshop", configured: false, reachable: false, scope: null, currency: null, writes: "dry_run", message: "DropShop is not connected", web_url: "" } }, [COMPARISON]: { body: comparisonWith(offer) } });
     render(<ProductDetail id={PID} canAct={false} />);
     await screen.findByText("USB neck fan");
     for (const name of ["Add an offer", "Mark preferred", "Find supplier leads", "Check file"]) {

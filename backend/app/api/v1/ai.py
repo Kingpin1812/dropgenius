@@ -29,7 +29,7 @@ Admin = Annotated[User, Depends(require_roles("admin"))]
 Provider = Annotated[LLMProvider, Depends(get_llm_provider)]
 
 
-def _raise_http(exc: LLMError, model: str) -> NoReturn:
+def raise_llm_http(exc: LLMError, model: str) -> NoReturn:
     """Translate model errors into clear, actionable HTTP responses (no internals)."""
     if isinstance(exc, AgentsDisabled):
         raise HTTPException(503, "AI features are disabled (AGENTS_ENABLED=false)") from None
@@ -76,7 +76,7 @@ def extract_product(
             request_id=getattr(request.state, "request_id", None),
         )
     except LLMError as exc:
-        _raise_http(exc, provider.model)
+        raise_llm_http(exc, provider.model)
 
 
 @router.get("/status")

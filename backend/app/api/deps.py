@@ -112,6 +112,11 @@ def get_research_connectors(request: Request) -> ResearchConnectors:
     return connectors
 
 
+def get_store(request: Request) -> Any:
+    """The configured store adapter, or None when DropShop is not connected."""
+    return request.app.state.store
+
+
 def get_checkpointer(request: Request) -> Any:
     """LangGraph's Postgres checkpointer, or 503 when its tables were not set up at startup."""
     try:

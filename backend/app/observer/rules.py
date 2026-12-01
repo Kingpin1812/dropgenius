@@ -82,7 +82,8 @@ RECOMMEND = {
     ),
     "workflow_failed": (
         "Open the run's trace (GET /api/v1/workflows/{id}/traces) and read the failing "
-        "node; fix the cause (for example pricing settings or a preferred offer), then start "
+        "node; fix the cause (for example pricing settings, a preferred offer, or the "
+        "DropShop key or connection for a listing), then start "
         "the workflow again."
     ),
     "workflow_failure_spike": (

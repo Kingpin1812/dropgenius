@@ -25,11 +25,14 @@ from app.observability.spans import mark_error, observed
 from app.observability.telemetry import continued_context, current_trace_id
 from app.research.service import ResearchConnectors, SessionScope
 from app.workflows import approvals
+from app.workflows.listing import KIND as LISTING_KIND
+from app.workflows.listing import build_listing_graph
 from app.workflows.pipeline import build_pipeline
 
 logger = logging.getLogger(__name__)
 
 KIND = "product_pipeline"
+KINDS = (KIND, LISTING_KIND)  # bounded metric label values
 TRACE_KEY = "dg_trace_id"  # checkpoint metadata keys (Phase 8; no migration needed)
 REQUEST_KEY = "dg_request_id"
 
@@ -44,6 +47,7 @@ RECURSION_LIMIT = 25
 RESUME = "continue"  # never None: LangGraph 1.2.20 fails on Command(resume=None)
 MAX_PASSES = 3  # a decision that arrived while a pass was recording is picked up
 INTERRUPTED = "Interrupted: the server restarted. Start the workflow again."
+FAILED_OUTCOMES = ("failed", "stale", "store_error", "not_ready")
 WAITING_MESSAGES = {
     "approval": "Waiting for an admin to approve.",
 }
@@ -150,7 +154,7 @@ def _apply(run: WorkflowRun, result: dict[str, Any]) -> None:
     run.message = None
     run.outcome = str(outcome)[:40] if outcome else None
     run.error = str(result["error"])[:500] if result.get("error") else None
-    run.status = "failed" if outcome in ("failed", "stale") else "completed"
+    run.status = "failed" if outcome in FAILED_OUTCOMES else "completed"
 
 
 def claim_run(db: Session, run_id: uuid.UUID, *, expected: str, executor_id: str) -> bool:
@@ -231,52 +235,64 @@ def run_pipeline(
     connectors: ResearchConnectors,
     settings: Settings,
     executor_id: str,
+    store: Any = None,
     trace_context: dict[str, str] | None = None,
     request_id: str | None = None,
 ) -> None:
-    """Start (resume=False) or continue (resume=True) a run. Never raises: an unexpected
-    failure is recorded on the run, and its pending approval is closed.
+    """Start (resume=False) or continue (resume=True) a run of any kind. Never raises: an
+    unexpected failure is recorded on the run, and its pending approval is closed.
 
     `trace_context` (W3C headers captured in the request) continues the request's trace,
     so one trace id covers request -> workflow -> nodes -> agent -> tool -> provider. The
     trace and request ids go into this pass's checkpoint metadata (no extra table)."""
     started = time.monotonic()
-    attrs = {
-        "workflow.kind": KIND,
-        "workflow.run_id": str(run_id),
-        "workflow.resume": resume,
-        "dropgenius.request_id": request_id or "",
-    }
     status = "missing"
-    with (
-        continued_context(trace_context),
-        observed(f"workflow {KIND}", kind="chain", attributes=attrs) as span,
-    ):
-        _run_pass(
-            run_id,
-            resume=resume,
-            session_scope=session_scope,
-            checkpointer=checkpointer,
-            connectors=connectors,
-            settings=settings,
-            executor_id=executor_id,
-            metadata={TRACE_KEY: current_trace_id() or "", REQUEST_KEY: request_id or ""},
-        )
-        outcome = ""
-        try:
-            with session_scope() as db:
-                run = db.get(WorkflowRun, run_id)
-                if run is not None:
-                    status, outcome = run.status, run.outcome or ""
-        except Exception as exc:  # noqa: BLE001 - telemetry must never fail the runner
-            logger.warning("Workflow %s status unreadable (%s)", run_id, type(exc).__name__)
-        span.set_attribute("workflow.status", status)
-        span.set_attribute("workflow.outcome", outcome)
-        if status == "failed":
-            mark_error(span, "Workflow failed")
-            logger.warning("Workflow %s failed (outcome %s)", run_id, outcome or "none")
-    WORKFLOW_PASSES.labels(KIND, status).inc()
-    WORKFLOW_DURATION.labels(KIND).observe(time.monotonic() - started)
+    with continued_context(trace_context):
+        kind = _kind_of(session_scope, run_id)
+        attrs = {
+            "workflow.kind": kind,
+            "workflow.run_id": str(run_id),
+            "workflow.resume": resume,
+            "dropgenius.request_id": request_id or "",
+        }
+        with observed(f"workflow {kind}", kind="chain", attributes=attrs) as span:
+            _run_pass(
+                run_id,
+                resume=resume,
+                session_scope=session_scope,
+                checkpointer=checkpointer,
+                connectors=connectors,
+                settings=settings,
+                executor_id=executor_id,
+                store=store,
+                metadata={TRACE_KEY: current_trace_id() or "", REQUEST_KEY: request_id or ""},
+            )
+            outcome = ""
+            try:
+                with session_scope() as db:
+                    run = db.get(WorkflowRun, run_id)
+                    if run is not None:
+                        status, outcome = run.status, run.outcome or ""
+            except Exception as exc:  # noqa: BLE001 - telemetry must never fail the runner
+                logger.warning("Workflow %s status unreadable (%s)", run_id, type(exc).__name__)
+            span.set_attribute("workflow.status", status)
+            span.set_attribute("workflow.outcome", outcome)
+            if status == "failed":
+                mark_error(span, "Workflow failed")
+                logger.warning("Workflow %s failed (outcome %s)", run_id, outcome or "none")
+    WORKFLOW_PASSES.labels(kind, status).inc()
+    WORKFLOW_DURATION.labels(kind).observe(time.monotonic() - started)
+
+
+def _kind_of(session_scope: SessionScope, run_id: uuid.UUID) -> str:
+    """The run's workflow kind, for span names and metric labels (never raises)."""
+    try:
+        with session_scope() as db:
+            run = db.get(WorkflowRun, run_id)
+            return run.kind if run is not None and run.kind in KINDS else KIND
+    except Exception as exc:  # noqa: BLE001 - telemetry must never fail the runner
+        logger.warning("Workflow %s kind unreadable (%s)", run_id, type(exc).__name__)
+        return KIND
 
 
 def workflow_traces(checkpointer: Any, run_id: uuid.UUID, limit: int = 200) -> list[TraceRef]:
@@ -304,14 +320,9 @@ def _run_pass(
     connectors: ResearchConnectors,
     settings: Settings,
     executor_id: str,
+    store: Any,
     metadata: dict[str, str],
 ) -> None:
-    graph = build_pipeline(
-        checkpointer=checkpointer,
-        session_scope=session_scope,
-        connectors=connectors,
-        settings=settings,
-    )
     config: Any = {
         "configurable": {"thread_id": str(run_id)},
         "recursion_limit": RECURSION_LIMIT,
@@ -326,13 +337,29 @@ def _run_pass(
             run.executor_id = executor_id
             if resume:
                 run.resume_count += 1
-            state = {
+            kind = run.kind
+            state: dict[str, str] = {
                 "run_id": str(run.id),
                 "product_id": str(run.product_id),
-                "selling_price": str(run.selling_price),
                 "actor_id": str(run.created_by_id),
             }
+            if kind != LISTING_KIND:
+                state["selling_price"] = str(run.selling_price)
             db.commit()
+        if kind == LISTING_KIND:
+            graph = build_listing_graph(
+                checkpointer=checkpointer,
+                session_scope=session_scope,
+                settings=settings,
+                store=store,
+            )
+        else:
+            graph = build_pipeline(
+                checkpointer=checkpointer,
+                session_scope=session_scope,
+                connectors=connectors,
+                settings=settings,
+            )
         command: Any = Command(resume=RESUME) if resume else state
         for _ in range(MAX_PASSES):
             result = graph.invoke(command, config)

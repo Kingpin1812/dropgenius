@@ -822,6 +822,8 @@ Nothing here needs a paid account. Everything listens on `127.0.0.1` only.
    backend\.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(18))"
    ```
    Put the printed value after `GRAFANA_ADMIN_PASSWORD=` in `.env`.
+   Grafana reads it only the first time it starts (when its data volume is created). To change it later,
+   change it inside Grafana (profile → Change password).
 2. In `.env`, set `OTEL_EXPORT_ENABLED=true` and `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318`
    (4318, not 4317).
 3. In the project folder:
@@ -878,12 +880,113 @@ docker run --rm -v "${PWD}\infra\monitoring\prometheus:/p" --entrypoint promtool
   cookies, emails and phone numbers are masked in spans, span events, error messages and log lines; the collector
   deletes credential headers again. Metric labels are route templates and fixed status names, never ids or emails.
 - **`/metrics` in production needs `METRICS_TOKEN`** (without it the endpoint answers 404).
+- **Keep the backend on `127.0.0.1`.** In development `/metrics` is open; if you ever bind the backend to another
+  address (for example so Prometheus on Linux can reach it), set `METRICS_TOKEN` first.
 - **The Observer only reads, and writes only its own incident records.** It never changes products, prices,
   suppliers, budgets, approvals or settings; it only recommends what a person should check.
 - **The Observer is watched from outside:** Prometheus alerts when the backend (which hosts it) stops answering, or
   when its last check is older than 5 minutes.
 
-## 13. Running the checks
+## 13. Listing products in DropShop (Phase 7b)
+
+### a) What it does
+
+When a product is **Ready for listing** (section 11), DropGenius can put it into your shop, DropShop:
+
+1. On the product page, **Listing in DropShop** suggests a listing: SKU, title, description, and your calculated
+   price. Edit it and press **Save listing**. The preview shows how it will look.
+2. Press **Request approval to publish**. An admin sees exactly what will be sent on the **Approvals** page and
+   approves or rejects it.
+3. After approval the product is created in DropShop **as a draft**: shoppers don't see it yet. Open it from the
+   link, check it, and publish it in the DropShop admin when you are ready.
+
+DropGenius never publishes to shoppers and never deletes anything in DropShop.
+
+### b) Connect DropShop (once)
+
+1. Start DropShop (section 12) and open **Admin, API keys**. Create a key with **Read and write** and copy it.
+2. In the project's `.env`, add `DROPSHOP_API_KEY=` followed by the key. Never share this file.
+3. Restart the DropGenius backend. The listing panel then says **DropShop connected**.
+
+### c) Dry run (the default) and live
+
+By default an approved listing is a **dry run**: it is recorded as approved, but DropShop is **not** called. To
+really send approved listings, set both of these in `.env` and restart the backend:
+
+```text
+EXTERNAL_WRITES_ENABLED=true
+DRY_RUN=false
+```
+
+The approval always shows whether it is live or a dry run. An approval given for a dry run never authorises a live
+send: after switching, request approval again.
+
+### d) The safety rules (each one is tested)
+
+- Only a product that is **ready for listing** can be sent, checked when you ask **and** again just before sending.
+- The admin approves the **exact** listing. Any change afterwards (price, title, stock, readiness, live or dry run)
+  stops it as "details changed"; nothing is sent.
+- It is sent **once**. If DropShop already has the SKU (for example after a lost reply), DropGenius links that
+  product instead of creating a second one.
+- If DropShop is down, or the key is wrong or read-only, nothing is half-done: the listing says "Not sent: …" and
+  you can try again.
+- The key is never shown on a page, written to the logs, or stored in the audit trail.
+
+## 14. Marketing drafts (Phase 7c)
+
+### a) What it does
+
+On a product page, **Marketing drafts** writes copy for four channels: **Product copy**, a **Social post**, an
+**Email**, and an **Ad**. Your local AI model (Ollama) writes it, or you type it. Every version is checked by fixed
+content rules and kept. An admin can approve a version for use.
+
+**Drafts only: nothing is posted anywhere.** DropGenius has no connection to social media, email or ad accounts.
+
+### b) Write drafts
+
+Tick the channels, choose a tone, optionally add **key facts** (one per line, for example "Water-resistant
+(IPX4)"), and press **Write drafts with AI**. On this laptop it takes about 30 seconds per channel. If one channel
+fails, the others are still saved.
+
+The AI only uses the product facts: the listing if there is one (title, description, price), otherwise the product
+and its calculated price, plus your key facts. Product descriptions from suppliers are treated as data, never as
+instructions.
+
+### c) The content rules (`marketing-rules-v2`)
+
+**Must fix** (a version with these cannot be approved):
+
+- health or medical claims: "cures", "heals", "treats", "clinically", "FDA", "doctor-recommended";
+- guarantees and absolutes: "guaranteed", "100%", "risk-free", "#1";
+- fake urgency: "only 3 left", "hurry", "limited stock", "limited time", "act now", "while stocks last";
+- fake social proof: "10,000 happy customers", "10k+ customers", "4.8★", "bestseller", quoted testimonials;
+- discounts and offers: "30% off", "save 30%", "free gift", "free shipping";
+- any price other than the product's price, or in another currency (₹999, Rs 999, 999/-, 999 INR and 999.00
+  all count as 999.00; $999 is blocked).
+
+A claim is allowed only when **your key facts** say the same words (for example a key fact "100% cotton cover"
+allows "100% cotton"). Supplier or product text never allows a claim, and key facts that contain instructions
+allow nothing. The admin sees your key facts on the card and when reviewing.
+
+Hidden tricks are checked too: invisible characters, look-alike letters, full-width letters, odd spaces and
+hashtags such as #CuresHeadaches. The rules are a first filter in front of the admin's review: they catch
+common wording, not every clever sentence (and only in English).
+
+**Check** (shown, but approval is allowed):
+
+- numbers or ratings that are not in the facts (for example "IPX7", "5000 mAh");
+- text too long for the channel;
+- instruction-like text copied into the copy.
+
+### d) Edit, history and review
+
+**Edit** saves a **new version**; old versions stay in **History**. An admin presses **Approve** or **Reject** and
+gives a reason (kept in the audit log). Only the newest version can be reviewed. Approving one version does not
+approve later edits. **Approval checks the version again** against today's price and the current rules: if the
+price changed since it was written, approval is refused and the card shows what to fix. History shows the text
+of every version.
+
+## 15. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -902,7 +1005,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 14. Configuration
+## 16. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -946,7 +1049,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 15. Project layout
+## 17. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -963,7 +1066,7 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 16. Known limitations
+## 18. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
@@ -972,7 +1075,10 @@ PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering r
   (CJdropshipping, Alibaba) is connected: offers come from you (form or CSV).
 - A supplier typed with only a name that matches an existing one is reused. Give the website or country to keep two
   same-name companies apart (a different website or country always creates a new, unverified supplier).
-- Workflows can only mark a product **ready for listing**; DropGenius does not put products into DropShop yet (Phase 7b).
+- Marketing drafts are never posted: there is no social, email or ad integration (by design for now). The AI
+  model is small and slow on this CPU (about 30 seconds per channel); its copy needs a human read.
+- DropGenius creates listings in DropShop as drafts only. Updating a listing that is already in DropShop, or
+  syncing stock and price back, is not built yet. Edit it in the DropShop admin.
 - DropShop payments are test mode only. There are no real payments, no customer accounts and no emails. Unpaid
   orders expire after 30 minutes.
 - DropShop's cart page prices at most the first 100 published products.

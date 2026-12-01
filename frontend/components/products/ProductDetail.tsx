@@ -18,6 +18,8 @@ import { CsvImport } from "./CsvImport";
 import { LeadsPanel } from "./LeadsPanel";
 import { ValidationPanel } from "@/components/validation/ValidationPanel";
 import { WorkflowPanel } from "@/components/workflows/WorkflowPanel";
+import { ListingPanel } from "@/components/listings/ListingPanel";
+import { MarketingPanel } from "@/components/marketing/MarketingPanel";
 
 export function ProductDetail({
   id,
@@ -112,6 +114,10 @@ export function ProductDetail({
       </section>
 
       <WorkflowPanel productId={id} canAct={canAct} onChanged={product.retry} />
+
+      <ListingPanel productId={id} canAct={canAct} ready={Boolean(product.data.ready_for_listing_at)} />
+
+      <MarketingPanel productId={id} canAct={canAct} isAdmin={isAdmin} />
 
       <ValidationPanel
         productId={id}

@@ -33,6 +33,7 @@ from app.research.connectors.youtube import YouTubeConnector
 from app.research.http import make_http_client
 from app.research.service import ResearchConnectors
 from app.services.rate_limit import InMemoryRateLimiter, RateLimiter, RedisRateLimiter
+from app.stores import make_store, make_store_client
 from app.workflows.runner import Checkpoints
 
 
@@ -79,6 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         flush_telemetry()
         app.state.checkpoints.close()
         app.state.research_http.close()
+        app.state.store_http.close()
 
     # The interactive docs list every route: handy locally, needless exposure in production.
     hide_docs = settings.app_env == "production"
@@ -105,6 +107,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rate_limiter = _make_rate_limiter(settings)
     # One HTTP client shared by all research connectors (no request is made here).
     app.state.research_http = make_http_client(settings)
+    # The store gets its own client: no redirects; the adapter sets a timeout per call.
+    app.state.store_http = make_store_client(settings)
+    app.state.store = make_store(settings, app.state.store_http)
     # LangGraph checkpoints in PostgreSQL: tables set up at startup, pool opened on first use.
     app.state.checkpoints = Checkpoints(settings.database_url.get_secret_value())
     app.state.research_connectors = ResearchConnectors(

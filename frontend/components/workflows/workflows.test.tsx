@@ -100,6 +100,13 @@ describe("WorkflowPanel", () => {
     await vi.waitFor(() => expect(callsTo(fetchMock, RESUME)).toBe(1));
   });
 
+  it("asks only for product pipeline runs (listing runs have their own panel)", async () => {
+    const fetchMock = routeFetch({ [LIST]: { body: [] } });
+    render(<WorkflowPanel productId={PID} canAct />);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(String((fetchMock.mock.calls[0] as unknown as [string])[0])).toContain("kind=product_pipeline");
+  });
+
   it("shows how a finished run ended", async () => {
     routeFetch({ [LIST]: { body: [{ ...RUN, status: "completed", waiting_for: null, outcome: "ready_for_listing" }] } });
     render(<WorkflowPanel productId={PID} canAct={false} />);

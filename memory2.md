@@ -5,6 +5,236 @@
 
 ---
 
+## 000. UPDATE 2026-11-30 (resume)
+- Docker was down after a reboot; I started it.
+- The Phase 8 agent had stopped when the session ended, with uncommitted partial work in its worktree (plan + telemetry start). It was resumed with the same rules.
+- **Phase 7c Task 3 DONE (committed):**
+  - AI drafting agent + `/marketing/generate`;
+  - **a real hole was fixed:** injected "facts" could unlock a forbidden claim. The rules now ignore instruction-like fact sentences as evidence.
+  - Tests: rules 36, marketing API + generation 31.
+- **Phase 7c Task 4 DONE (committed):**
+  - Dashboard "Marketing drafts" panel: generate, cards with Must fix / Check, edit = new version, history, admin approve or reject.
+  - 225 dashboard tests; lint, types and build clean.
+- **Phase 7c Task 5:** docs committed `ae14eab`. They cover README §14, decisions 66–68, T39–T40 and `docs/phase-reports/phase-7c.md`.
+  - **Live check passed** with real llama3.2:
+    - 4 channels in 117 s, 0 findings;
+    - the deceptive typed ad was blocked (guarantee, urgency, price) and approving it gave 409;
+    - the clean ad was approved;
+    - the hostile description produced harmless copy;
+    - 0 server errors and 0 servers left running.
+  - **The first full check failed** because the shared Postgres restarted mid-run: a backend process exited with code 2 and 302 tests errored with "recovery mode". At that moment both suites (mine and the Phase 8 agent's) were running in the 4 GB Docker VM. **Rule: never run two full backend suites on the shared Postgres at once.** I told the Phase 8 agent.
+  - The rerun was started once the Phase 8 run had ended.
+- **Fresh opus final review of 7c:** started in the background (range `28d4e6e..ae14eab`).
+- **Phase 9 plan drafted** in the scratchpad (`2026-11-30-phase-9-evaluation.md`), 7 tasks:
+  1. datasets;
+  2. evaluators and runner (live/replay);
+  3. baselines, CLI and the release gate in CI;
+  4. Langfuse scores and an optional judge;
+  5. `eval_runs` table (migration 0011) and the API;
+  6. dashboard Evaluations page;
+  7. live check and docs.
+  It will be committed on `phase-9-evaluation` once 7c is merged.
+- **Phase 8 agent:** 2 tasks committed (OTel core, Prometheus `/metrics`); providers, spans and the Observer are in progress.
+- **7c gates passed** (backend 609, shop 74, dashboard 225, shop web 56, build clean), so Task 5 is done (`8a60b56`).
+- **7c final review: "with fixes"** (0 critical, 8 important). **Fix pass done (uncommitted while the full check runs):**
+  - **Rules v2:**
+    - the same cleanup (normalisation) for draft and facts;
+    - only the operator's key facts can allow a claim; supplier text never can;
+    - whole-word and negation-aware exemptions;
+    - more price formats (/-, INR, rupees, ₨, $ with a currency check);
+    - CamelCase and lower-case hashtags; more claim phrases; `%` numbers.
+  - **Approval re-checks** against today's price and rules (409 and refreshed findings).
+  - **Saves:** the product row is locked while a version is saved.
+  - **Generate:** the DB transaction ends before the model calls, and the channels already written are kept when the model stops midway.
+  - **Dashboard:** AI drafting gets a 10-minute proxy timeout; a 504 refreshes the panel; key facts are shown on the card and in the review dialog; history shows each version's text and findings; review errors appear inside the dialog.
+  - Docs: README §14, decisions 66/67, T39/T40 and the phase report (with a final review section) are corrected.
+- **Phase 8 DONE by the parallel agent:** branch `phase-8-observability`, 8 commits up to `bd16b88`, 526 tests passed.
+  - Its live check passed: Jaeger shows 29 spans from the request down to the provider; it also covered Langfuse, Prometheus alerts, Observer incidents, Grafana, and a secret scan with 0 hits.
+  - It uses decisions 70–79 and T45–T48.
+  - **Its fresh opus review is running.**
+  - Expected merge conflicts: `api/v1/__init__.py`, `main.py`, `config.py`, README, `.env.example`, architecture and threat-model docs.
+- **Phase 9:** worktree `C:\Users\ASUS\Desktop\dropgenius-phase9`, branch `phase-9-evaluation` (from 7c `8a60b56`). The plan is committed (`987c686`, `04b69ab`; decisions 80–82, T49–T50).
+  - Task 1's test file is written there (uncommitted); its implementation is not started.
+  - The main backend venv imports the worktree's code when run from `dropgenius-phase9\backend`.
+  - After 7c and 8 merge to main, merge main into `phase-9-evaluation`.
+- **Next:** check result → commit the fix pass → merge 7c → Phase 8 review fixes → merge 8 → Phase 9.
+
+## 00. CHECKPOINT 2026-11-27 (today's process; saved on the owner's request; READ THIS FIRST)
+
+### Done today
+1. **Phase 7b (DropGenius → DropShop listings): finished and MERGED to `main` (`6a68245`).**
+   - Tasks 3–5 were built:
+     - the `publish_listing` workflow;
+     - the dashboard listing panel;
+     - docs (README §13, decisions 62–65, T37–T38) and the report `docs/phase-reports/phase-7b.md`.
+   - **Live check passed:** dry run → 0 products in DropShop; live → 1 hidden draft with the same id; wrong version 409; publish again 409; no key in the logs.
+   - **Fresh review, then one fix pass (`d43749a` "fix(listings): final review fixes"):**
+     - a duplicate SKU links only our identical draft;
+     - a timeout after sending is checked: linked / "Can't reach" / "Unknown…";
+     - 3xx and non-JSON answers are clean rejections;
+     - the approval shows description, image, currency and a price-vs-calculated warning.
+   - Final checks: backend **542**, shop API 74, dashboard **210**, shop web 56.
+   - `memory.md` is updated (Phase 7b ✅, its deferred minors, 7c next, Phase 8 in parallel).
+2. **Phase 8 (observability) is being built IN PARALLEL by a separate agent** (owner asked "create another agent parallel do other phase"):
+   - worktree `C:\Users\ASUS\Desktop\dropgenius-phase8`, branch `phase-8-observability` (from main `daa4576`);
+   - its own DBs `dropgenius_p8`/`_p8_test`; ports 8011, Grafana 3001, Prometheus 9090, OTel 4317/4318;
+   - no migrations; it never touches main or the memory files.
+   - **When it reports:** fresh review of its branch, then merge after 7c (watch `main.py`, `pyproject`/lock, `docker-compose.yml`, README), then `git worktree remove`.
+   - At save time it had made no commits yet and was still working.
+3. **Phase 7c (marketing drafts)** on branch **`phase-7c-marketing`** (plan `docs/superpowers/plans/2026-11-27-phase-7c-marketing-drafts.md`, `ba1fb70`; ledger `.superpowers/sdd/2026-11-27-phase-7c-marketing-drafts/progress.md`):
+   - **Task 1 done (`beebdf9`):** content rules `app/guardrails/marketing.py` (`marketing-rules-v1`), 35 tests.
+   - **Task 2 done (`18fa465`):**
+     - `marketing_drafts` (migration **0010**, **applied to the dev DB `dropgenius`**);
+     - manual versions, history and admin review API (`app/api/v1/marketing.py`, `services/marketing.py`, `schemas/marketing.py`); 18 tests.
+   - **Task 3 IN PROGRESS (stopped by the owner mid-step; code written, NOT committed, tests not yet confirmed green):**
+     - new: `backend/app/agents/marketing_copy.py` (the drafting agent) and `backend/tests/integration/test_marketing_generate.py` (13 tests, **RED was seen**: all 13 failed before the code);
+     - modified: `app/api/v1/marketing.py` (`generation_lock` + `POST /products/{id}/marketing/generate`), `app/schemas/marketing.py` (`GenerateIn`, `GenerateOut`), `app/api/v1/ai.py` (`_raise_http` renamed to `raise_llm_http`, shared).
+     - A broken import in `marketing.py` was fixed just before the stop. The import list now includes `GenerateIn` and `GenerateOut`.
+     - **To resume:**
+       1. `ruff check --fix`, `ruff format`, `mypy app`.
+       2. Run `REQUIRE_SERVICES=1 pytest tests/integration/test_marketing_generate.py tests/integration/test_marketing_api.py tests/unit/test_ai*.py` (the AI route rename must still pass).
+       3. Fix if needed, commit, then `task-done 3`.
+
+### Still to do (in order)
+1. **Phase 7c:**
+   - finish Task 3 (above);
+   - Task 4: the dashboard "Marketing drafts" panel (generate, cards with findings, edit = new version, history, admin approve/reject; "Drafts only: nothing is posted anywhere"; allowlist additions);
+   - Task 5: docs (README section, decisions 66–68, T39–T40, `phase-7c.md`) + live check (real Ollama if running);
+   - then the fresh review → fix pass → `--no-ff` merge → memory.md.
+2. **Phase 8:** wait for the parallel agent's report → fresh review → fix → merge.
+3. **Phases 9** (evaluation), **10** (cache/pgvector), **11** (analytics, backups, security, deployment).
+4. **Apple-style UI redesign.**
+
+### Environment notes from today
+- Docker must be started after a reboot (`Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"`, then `docker compose --profile core --profile research up -d`).
+- The full backend suite takes about 4.5–7.5 minutes (slower while the Phase 8 agent also runs tests). Run it in the background, not with a 590 s timeout.
+- The automatic agent worktree tool fails on this Windows path (case `c:\` vs `C:/`). Use `git worktree add` manually.
+
+## 0. (previous) CHECKPOINT (2026-11-26)
+
+### Done
+- **Phase 6** (workflows + approvals): merged to `main` (`15e1f24`).
+  - All final-review fixes were made: ready_for_listing, locks, orphan runs, live payload, migration 0008.
+- **Phase 7a** (DropShop, our own shop): merged to `main` (`8bc76c3`).
+  - Shop API `shop/api` (port 8020, DB `dropshop` at migration 0005) and shop website `shop/web` (port 3100, `/admin`).
+  - Start and stop with `scripts\start-dropshop.ps1` / `stop-dropshop.ps1`. README §12; report `docs/phase-reports/phase-7a.md`.
+  - Review fixes:
+    - integration keys always create drafts and can change only their own drafts;
+    - product `version` (a stale save gives 409);
+    - SKU race → 409;
+    - per-shopper order limit;
+    - unpaid orders expire after 30 minutes;
+    - the safe stop script;
+    - 422 responses don't echo input.
+  - Tests: shop API 74, shop web 56; DropGenius backend 469, dashboard 189; live check passed.
+- **Phase 7b** (DropGenius → DropShop listings), on branch **`phase-7b-store-listings`**:
+  - plan `docs/superpowers/plans/2026-11-26-phase-7b-store-listings.md` (`63179cb`);
+  - ledger `.superpowers/sdd/2026-11-26-phase-7b-store-listings/progress.md`.
+  - **Task 1 done (`486a4e4`):**
+    - `app/stores/` (base, dropshop adapter, fake); settings `DROPSHOP_API_URL/WEB_URL/API_KEY`; `GET /api/v1/store/status`.
+    - The adapter never sends `status`.
+  - **Task 2 done (`9a248f1`):**
+    - `listings` table (migration **0009**, applied to the dev DB `dropgenius`);
+    - `GET/PUT /api/v1/products/{id}/listing` (with a suggestion), 17 tests;
+    - the shared `product` fixture moved to `tests/integration/conftest.py`.
+
+### UPDATE 2026-11-27: Task 3 DONE and committed
+- The full suite (525) had 1 failure: `test_locked_while_pending_or_published[pending_approval]`, caused by the new release-stuck rule. The test now creates a real waiting run, and a new test covers the release.
+- Full suite time: 279 s (the earlier cut-off was a one-off).
+- **Task 4 DONE:**
+  - The dashboard "Listing in DropShop" panel: store status, form, preview, save, request approval, statuses.
+  - Approvals shows `publish_listing`; the workflow box filters `kind=product_pipeline`. Dashboard tests: 209.
+- **Task 5 DONE (`735d3eb`):**
+  - Docs: README §13, decisions 62–65, T37–T38, `docs/phase-reports/phase-7b.md`.
+  - **Live check passed:**
+    - dry run → DropShop has 0;
+    - live → 1 draft in DropShop with the same id, hidden from shoppers;
+    - wrong version 409; publish again 409; 0 key lines in the logs.
+  - Full `check.ps1`: backend 526, shop API 74, dashboard 209, shop web 56, all green.
+- **2026-11-27: PHASE 7b MERGED to main (`6a68245`).**
+  - Fix pass: a duplicate SKU links only our identical draft; an uncertain send is "Unknown"; non-JSON/3xx answers are rejections; the approval shows description, image, currency and the price-vs-calculated warning.
+  - Backend 542, dashboard 210.
+- **PHASE 7c in progress** on branch `phase-7c-marketing` (ledger `.superpowers/sdd/2026-11-27-phase-7c-marketing-drafts/`):
+  - **Task 1 done (`beebdf9`):** `app/guardrails/marketing.py`, 35 tests.
+  - **Task 2 done:** `marketing_drafts` (migration **0010**, applied to the dev DB); manual versions, history and admin review API; 18 tests.
+  - **Next:** Task 3 (AI drafting agent + `/marketing/generate`), Task 4 (dashboard panel), Task 5 (docs + live check).
+- **PARALLEL AGENT (owner request 2026-11-27, "create another agent parallel do other phase"): Phase 8 is being built by a separate agent.**
+  - Worktree: `C:\Users\ASUS\Desktop\dropgenius-phase8`, branch `phase-8-observability` (from main `daa4576`).
+  - **Its rules:**
+    - no migrations; its own DBs `dropgenius_p8` / `dropgenius_p8_test` (its own copy of `.env`, DB name changed);
+    - ports 8011/3010, Grafana 3001, Prometheus 9090, OTel 4317/4318;
+    - it never touches main, other branches or the memory files; architecture decisions from 70, threats from T45.
+  - **When it reports:** review its branch (fresh reviewer), then merge after 7b/7c. Watch for merge conflicts in `backend/app/main.py`, `pyproject.toml`/lock, `docker-compose.yml`, README.
+  - **Afterwards:** remove the worktree (`git worktree remove`).
+  - (The automatic tool worktree failed on Windows path case; a leftover empty worktree in `.claude/worktrees` was removed.)
+- **Phase 7c Task 1 staged** in `scratchpad/t7c1/`: `tests/unit/test_marketing_rules.py` and `app/guardrails/marketing.py`.
+  - On the 7c branch: copy the tests in, see them fail, then copy the code.
+- **Phase 7c Task 2 staged** in `scratchpad/t7c2/`:
+  - `tests/integration/test_marketing_api.py`;
+  - migration `0010_marketing_drafts.py`; `app/models/marketing.py`; `app/schemas/marketing.py`; `app/services/marketing.py`; `app/api/v1/marketing.py`.
+  - Wiring needed on the branch: export `MarketingDraft` (+ `MARKETING_CHANNELS`) from `app/models/__init__.py`, and include the router in `app/api/v1/__init__.py`.
+- **Phase 7c plan written** (untracked; commit it on a `phase-7c-marketing` branch after the 7b merge): `docs/superpowers/plans/2026-11-27-phase-7c-marketing-drafts.md`, 5 tasks:
+  1. content rules `marketing-rules-v1`;
+  2. versioned `marketing_drafts` (0010) + admin review;
+  3. AI drafting agent (Ollama, structured, guardrails, tracing) + the generate endpoint;
+  4. the dashboard Marketing panel;
+  5. docs + live check.
+  - Nothing is ever posted.
+- **ALL 5 TASKS OF 7b DONE. Now:** the fresh final review is running in the background. Then one fix pass, the `--no-ff` merge to main, a memory.md update, then Phase 7c.
+
+### (history) Task 3 code written
+- Written:
+  - `app/workflows/listing.py`;
+  - the runner builds its graph by `run.kind` (store param; `FAILED_OUTCOMES`);
+  - `workflows.py`: `continue_run` (public, passes the store from the `get_store` dependency) and the `kind` filter;
+  - `writes_mode` in `app/stores/__init__.py`;
+  - `POST /products/{id}/listing/publish` and `release_if_stuck` in `api/v1/listings.py` and `services/listings.py`.
+- `test_listing_workflow.py`: **17/17 pass**; ruff and mypy clean.
+- **The full suite showed 1 failure (`F` at ~27%) and now runs longer than 590 s** (it was about 200 s). Investigating before commit.
+
+### Earlier note: Phase 7b Task 3 (publish workflow); stopped here
+- **Written, NOT committed:** `backend/tests/integration/test_listing_workflow.py` (17 tests). It was run and **all 17 fail (RED seen)**.
+- **Still to write (the GREEN step):**
+  1. **`backend/app/workflows/listing.py`:**
+     - `build_listing_payload(db, product_id, *, settings)`: product, listing fields, `ready_approval_id`, `store:"dropshop"`, `writes: "live"|"dry_run"`.
+     - The graph `request_approval → await_approval → execute`. Execute:
+       - pending → wait;
+       - rejected → listing back to `draft`, outcome `rejected_by_admin`;
+       - stale or a hash mismatch → `mark_stale`, listing `draft`, outcome `stale`;
+       - product `ready_for_listing_at` None → outcome `not_ready`, error "The product is no longer ready for listing", listing `draft`;
+       - `claim_execution` once;
+       - dry run → listing `dry_run`, approval outcome "Dry run: DropShop was not called";
+       - live → `store.create_draft` → listing `published` (store_name, store_product_id, published_at), outcome `listed` or `already_in_store`, approval outcome "Created in DropShop as a draft";
+       - `StoreError` (or store None → "DropShop is not connected") → listing `failed` with the error, outcome `store_error`, audit `listing.publish_failed` (never the key).
+  2. **`runner.run_pipeline`:**
+     - read `run.kind` first and build the matching graph (product_pipeline → `build_pipeline`, publish_listing → the listing graph); add a `store` param;
+     - publish state is `{run_id, product_id, actor_id}`;
+     - `_apply`: outcomes `store_error` and `not_ready` also mean failed.
+  3. **`api/v1/workflows.py`:** `_continue` passes `request.app.state.store`; `GET /workflows` gets an optional `kind` filter.
+  4. **`api/v1/listings.py`:** `POST /products/{id}/listing/publish` (Writer).
+     - Lock the product; `recover_orphaned_runs`.
+     - 409s:
+       - "Approve the product first (it is not ready for listing)";
+       - "Save the listing first";
+       - "A workflow is already active for this product" (any kind);
+       - "This listing is already in the shop".
+     - Create a `WorkflowRun(kind="publish_listing")`, set the listing to `pending_approval`, commit, start it in the background → 202.
+     - Also: a `pending_approval` listing with no active run goes back to `draft` (orphan release).
+- Then: ruff + mypy + all backend tests, commit, `task-done 3`.
+
+### Pending after that
+- **7b Task 4:** dashboard listing panel.
+  - Store status line, form plus preview, save, "Request approval to publish", status line.
+  - ApprovalsList renders `publish_listing`; WorkflowPanel asks for `kind=product_pipeline`; proxy allowlist plus a `kind` query filter.
+- **7b Task 5:** docs (README section, decisions 62–65, T37–T38, `phase-7b.md`).
+  - Live check: both apps running; the key is passed by process env only, never written to `.env`.
+- **7b wrap-up:** fresh final review → one fix pass → `--no-ff` merge → memory.md.
+- **Then:**
+  - Phase **7c** (marketing drafts + content guardrails, nothing posted);
+  - Phases **8** (OpenTelemetry/Prometheus/Grafana/Observer), **9** (evaluation), **10** (cache/pgvector), **11** (analytics, backups, security, deployment);
+  - then the **Apple-style UI** redesign.
+- **Owner actions later (not needed yet):** to really send listings, create a DropShop API key (Admin → API keys → "Read and write"), set `DROPSHOP_API_KEY` in `.env`, and set `EXTERNAL_WRITES_ENABLED=true` and `DRY_RUN=false`.
+
 ## 1. Where things stand
 
 - **Branch:** `phase-6-workflows`. Not merged to `main` yet.
@@ -224,7 +454,15 @@ The scratchpad can be wiped by a reboot. If these files are gone, rebuild them f
   - The review fix pass (`c35469c`) fixed all 6 important findings plus the 422 echo.
   - Shop API 74, shop web 56; the live check passed.
   - The dev DB `dropshop` is at 0005.
-- **Now:** Phase 7b on branch `phase-7b-store-listings` (plan committed there).
+- **Now:** Phase 7b on branch `phase-7b-store-listings` (plan committed there; ledger `.superpowers/sdd/2026-11-26-phase-7b-store-listings/progress.md`).
+  - **7b Task 1 done:**
+    - store adapter, `/store/status`, settings `DROPSHOP_API_URL/WEB_URL/API_KEY`;
+    - the adapter never sends `status` (DropShop refuses it).
+  - **7b Task 2 done:**
+    - listing drafts: migration 0009, applied to the dev DB `dropgenius`;
+    - `GET/PUT /products/{id}/listing` with a suggestion;
+    - 17 tests; the shared `product` fixture now lives in `tests/integration/conftest.py`.
+  - **Next:** Task 3: the `publish_listing` workflow (approval gate → dry run or a DropShop draft).
 - **Phase 7b Task 1 staged** (not in the repo yet), in `scratchpad/t7b1/`:
   - `tests/unit/test_store_adapter.py` (13 tests, MockTransport);
   - `app/stores/{base,dropshop,fake}.py`.
