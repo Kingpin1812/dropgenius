@@ -94,11 +94,45 @@ under half a second.
 
 ## Final review (fresh reviewer, whole branch)
 
-REVIEW
+Verdict: **ready after fixes**. It found nothing that could touch the real databases and no way around the
+production checks. 1 critical, 5 important and several minor findings, all fixed except the two noted at the end:
+
+1. **Critical: the guide ran the backend with 2 worker processes.** Workflows, research runs and the Observer run
+   inside the server process. A second process would mark the first one's running work as failed, close its
+   approvals and send every alert twice. The guide now says one process, never `--workers`.
+2. **The e2e clean-up could stop halfway** (PowerShell 5.1 treats "process not found" on stderr as an error). Each
+   clean-up step now runs on its own. The key-in-log check now reads DropShop's logs too.
+3. **DropShop's per-address limits are shared in production.** Checkout runs through the website, so "10 orders per
+   minute" applies to the whole shop. This is now documented, with advice to block abusive addresses in front of the
+   app. A code fix (passing the real visitor address) is listed as a limitation.
+4. **Prometheus could not scrape a server set up this way.** The guide now says plainly that Prometheus and Grafana
+   are not wired for a server, and that production alerts come from the Observer through Telegram.
+5. **The rollback runbook skipped DropShop's migrations and the lock file.** Both are covered now.
+6. **The vLLM URL (which carries its API key) and the trace collector URL were not checked.** Both are now; there
+   are tests for `localhost`, `[::1]`, `localhost.example.com` and credentials on a local URL.
+
+Minor fixes:
+- the DropShop auth test lists each public route (and checks that an order needs its own token);
+- the secret scan refuses `.env.local` and `.env.production`;
+- `backup.ps1` accepts `-Keep` from 1 to 365 only, never leaves a half-written dump, and always removes its
+  temporary file;
+- the restore runbook uses an all-or-nothing restore, checks the exit code, and asks for encrypted copies;
+- the websites get their own small environment files;
+- the cron backups are spelled out;
+- Python 3.12 is named for Ubuntu 24.04.
+
+Not changed: the secret scan still skips test folders (they hold fake keys on purpose), and `--no-owner` was dropped
+from `pg_dump` (it had no effect there).
 
 ## Tests
 
-TESTS
+| Suite | Result |
+|---|---|
+| Backend (lint, format, types, all tests) | **896 passed**: production settings 15 (new), auth matrix 2 (new), plus everything before. Two older tests that started production without a `METRICS_TOKEN` were updated |
+| DropShop API | **84 passed**: auth matrix 4 (new) |
+| End-to-end check after the fixes | **18 PASS, 0 FAIL** in 116 s, AI step included |
+| Security scan | nothing found |
+| Dashboard / DropShop website | not changed in this phase. Last run on main: 254 and 56 |
 
 ## How to use it
 
