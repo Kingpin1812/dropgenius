@@ -22,7 +22,21 @@ PRD Phase 11, first half: "Integrate order and campaign analytics. Add business 
 
 ## Live verification
 
-LIVE_CHECK
+2026-12-01, this laptop. DropShop ran on 8020 with a read-only key, DropGenius on 8010, both on the dev databases, after the merge to main.
+
+Test orders for a published DropShop product (`DG11A-…`, ₹999): 2 units paid; 1 unit paid and shipped; 1 unit paid then cancelled; 1 left unpaid. DropGenius had a product with a real validation (landed cost ₹370.00, prices include 18% tax) and a listing under the same SKU.
+
+| Check | Result |
+|---|---|
+| First sync | fetched 9, created 9 (it includes orders from earlier phase checks) |
+| Second sync | created 0, updated 0, **unchanged 4** |
+| Product revenue | **2997.00** = 3 × 999 (hand maths: 2997.00) |
+| Revenue without tax | **2539.83** = 2997 / 1.18 (hand maths: 2539.83) |
+| Estimated gross margin | **1429.83** = 2539.83 − 3 × 370.00 (hand maths: 1429.83), 56.3% |
+| Cancellations | 1 cancelled after payment; 2 older unpaid checkouts reported as "expired without payment", not as cancellations |
+| Notes | facts only (revenue, expired checkouts, top product, unknown margins of older test products without a DropGenius listing); no advice, because there were too few orders |
+| Personal data in DropShop's orders answer | **none** (buyer name, email and address absent) |
+| Errors / servers left running | 0 / 0 |
 
 ## Final review (fresh reviewer, whole branch)
 
@@ -54,9 +68,9 @@ Minors left, with the reason:
 
 | Suite | Result |
 |---|---|
-| Backend | TESTS_BACKEND: store orders 4, analytics maths 7, sync and summary 8 |
-| DropShop API | TESTS_SHOP: integration orders 6 |
-| Dashboard | TESTS_DASH: analytics page 4 |
+| Backend (main, after the merge) | **879** passed: store orders 6, analytics maths 11, sync and summary 9, plus everything before |
+| DropShop API | **80** (integration orders 6 new) |
+| Dashboard | **254** (analytics page 4); DropShop website 56 unchanged. One dashboard test timed out once under heavy CPU load and passed on a rerun |
 
 ## How to use it
 

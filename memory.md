@@ -28,7 +28,7 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ✅ **Done**, merged to `main` (`d39c37e`) |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ✅ **Done**, merged to `main` (`0475cee`). Report `docs/phase-reports/phase-9.md`; README §15 |
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ✅ **Done**, merged to `main`. Research cache (Redis, research answers only), `/cache` status and clear, retention with `python -m app.cli prune [--apply]`, `scripts/bench.py`; no pgvector or vLLM (decisions 85–86). Report `docs/phase-reports/phase-10.md`; README §16 |
-| 11 | Sales analytics, backups, security hardening, deployment | 🟡 **11a (sales analytics) in progress**: worktree `C:\Users\ASUS\Desktop\dropgenius-phase11`, branch `phase-11a-analytics`. 11b (backups, security, deployment) next |
+| 11 | Sales analytics, backups, security hardening, deployment | 🟡 **11a ✅ merged** (`57f55fe`; report `docs/phase-reports/phase-11a.md`, README §17). **11b in progress**: worktree `C:\Users\ASUS\Desktop\dropgenius-phase11b`, branch `phase-11b-hardening` (backups ✅, security scans ✅, production checks and auth matrix in progress) |
 
 **Tests at the last full run (merged `main`, 2026-11-24):** backend 362 passed, dashboard 125 passed (`scripts\check.ps1` runs both), 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
