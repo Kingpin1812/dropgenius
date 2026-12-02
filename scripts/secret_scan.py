@@ -8,6 +8,7 @@ can opt out with the comment `secret-scan: ignore`. Exit code 1 when something i
 """
 
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -33,8 +34,12 @@ FORBIDDEN_FILES = {".env"}  # must never be tracked
 
 
 def tracked_files(root: Path) -> list[Path]:
-    out = subprocess.run(
-        ["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True
+    git = shutil.which("git")
+    if git is None:
+        raise SystemExit("git is not installed or not on PATH")
+    # Fixed arguments, no user input: S603 does not apply.
+    out = subprocess.run(  # noqa: S603
+        [git, "ls-files"], cwd=root, capture_output=True, text=True, check=True
     ).stdout
     return [root / line for line in out.splitlines() if line]
 
