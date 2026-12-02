@@ -32,7 +32,19 @@
 - **Lessons:**
   - adding a production validator broke 2 old tests that built production Settings without a token. Grep for `app_env="production"` when adding validators;
   - ruff S607/S603 flag `subprocess` with bare `git`: use `shutil.which` + `# noqa: S603`.
-- **Next:** the Apple-style UI redesign (memory.md "AFTER ALL PHASES"). Plan it first.
+- **Today's sequence (2026-12-02):**
+  1. Task 4 docs (`b98995c`).
+  2. Task 5: e2e + bench + docs (`8dd97b3`); first e2e 18/18 PASS in 276 s.
+  3. ruff S607 fix, then 2 old tests fixed for the token rule.
+  4. Fresh review, then fix pass `46f0b79`.
+  5. Final run: e2e 18/18 in 116 s, backend 896, shop 84.
+  6. Merged `0d65fed`; worktree removed; memory `65c711a`.
+- **Apple-style redesign: STARTED (brainstorming), nothing built yet.**
+  - Found: the dashboard (`frontend/`) has 54 components and 9 pages, uses Tailwind v4 with only `@import "tailwindcss"` (no tokens, no dark mode), and a top text nav in `app/(app)/layout.tsx`. Shared UI is in `components/ui/` (ConfirmDialog, ErrorPanel, ExternalLink, StatusBadge, Time).
+  - DropShop web (`shop/web/`) has separate styling.
+  - **Open question to the owner (unanswered):** redesign only the DropGenius dashboard, or the DropShop shop website too? Covering both roughly doubles the work. If they say "just dive in": dashboard only.
+  - Then: lay out the approaches, write the design doc in `docs/superpowers/specs/`, get approval, then writing-plans. Use the `.claude/skills/` skills: apple-design, emil-design-eng, animate, choreograph, break-ui, mobile-native.
+  - Keep tests green and the security rules intact.
 - **Owner's optional actions:**
   - a DropShop key in `.env`;
   - `EXTERNAL_WRITES_ENABLED`/`DRY_RUN` for real listing writes;
