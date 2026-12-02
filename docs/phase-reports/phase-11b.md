@@ -15,7 +15,7 @@ Add deployment and rollback procedures. Perform end-to-end, load, and security t
     with the live one, and drops the scratch copies. Exit code 0 only when all counts match.
   - Runbook: `docs/runbooks/backup-restore.md`, with Task Scheduler steps and a real restore.
 - **Security scan** (`scripts/security-scan.ps1`, read-only):
-  - pip-audit on both Python lock files;
+  - pip-audit on the backend lock file and on DropShop's installed packages;
   - npm audit (high, production dependencies) for both websites;
   - `scripts/secret_scan.py` over git-tracked files.
 - **Production refuses unsafe settings at startup:**
@@ -55,11 +55,12 @@ the main branch's virtual environments.
 same row counts in every table (dropgenius 21 tables, dropshop 7). `Restore check: OK`.
 
 **Security scan** (Task 2):
-- pip-audit, backend lock: no known vulnerabilities.
-- pip-audit, shop lock: setuptools in the shop's own virtual environment was outdated. It was upgraded to 84.2.1;
-  nothing else was found.
-- npm audit, both websites: 0 high or critical.
+- pip-audit, backend lock file: no known vulnerabilities.
+- pip-audit, DropShop's installed packages: the first run flagged an old setuptools in the shop's virtual environment.
+  It was upgraded to 84.2.1; nothing else was found.
+- npm audit, both websites: 0 vulnerabilities.
 - Secret scan: no findings.
+- Re-run on the final branch: `Security scan: nothing found` (exit code 0).
 
 **End-to-end check** (`scripts/e2e-check.ps1`): **18 PASS, 0 FAIL**, in 276 s, including the AI step.
 

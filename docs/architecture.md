@@ -286,7 +286,7 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 
 90. **Backups are proven by restoring them.** `scripts/backup.ps1` takes a `pg_dump -Fc` of both databases inside the Postgres container and keeps the newest 14. `scripts/restore-check.ps1` restores the newest dumps into scratch `<db>_restore_check` databases, compares the row count of every table with the live database, then drops the scratch copies. It never writes to the real databases. A backup that has never been restored is not counted as a backup. Copying the files off the machine is the owner's job (`docs/runbooks/backup-restore.md`).
 91. **Scans report, people decide.** `scripts/security-scan.ps1` is read-only:
-    - pip-audit runs on both Python lock files, from an isolated `.tools-venv`. It verifies TLS through the Windows certificate store (truststore), so verification is never switched off behind the antivirus.
+    - pip-audit runs on the backend lock file and on DropShop's installed packages, from an isolated `.tools-venv`. It verifies TLS through the Windows certificate store (truststore), so verification is never switched off behind the antivirus.
     - npm audit runs at level high, without dev dependencies.
     - A secret scan reads git-tracked files only.
 
