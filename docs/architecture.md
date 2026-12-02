@@ -270,6 +270,18 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 55. **Interrupting nodes stay small.** A node that calls `interrupt()` loses its return value, so the approval is created in `request_approval` and awaited in `await_approval`. Runs always resume with `"continue"`: `Command(resume=None)` fails in LangGraph 1.2.20.
 56. **Checkpoint tables are created at startup, never in a request.** `PostgresSaver.setup()` runs `CREATE INDEX CONCURRENTLY`, which waits for every transaction holding a snapshot, including the calling request's own session, so the first workflow request on a fresh database hung forever (found by the live check). Setup now runs in the app lifespan; `saver()` only reads whether the migrations are complete and otherwise answers 503.
 
+## What Phase 11a added
+
+- DropShop: `GET /api/v1/integration/orders` (read key; no personal data; cursor paging by `updated_at`).
+- DropGenius: `StoreAdapter.list_orders()`, the `store_orders` / `store_order_items` / `store_sync_state` read copy (migration 0012), `services/store_sync.py`, `services/analytics.py`, `GET /api/v1/analytics/summary`, `GET|POST /api/v1/analytics/sync`.
+- Dashboard: the **Analytics** page.
+
+## Phase 11a decisions
+
+87. **A synced read copy, the store stays the truth.** DropGenius copies orders (read-only on the store) and recomputes reports from the copy, so reports are fast and work while DropShop is down. Each sync re-reads everything changed since the last watermark minus 5 minutes and upserts by `(store, order id)`: re-syncing is safe, and a status change (paid → cancelled) replaces the copy.
+88. **No personal data crosses.** DropShop's integration endpoint returns no name, email, address, postal code or order token, so DropGenius never stores shopper data (CLAUDE.md §9: avoid unnecessary personal data). The country is kept for one coarse breakdown.
+89. **Deterministic numbers, labelled notes.** Revenue, averages, rates and margins are Decimal maths per currency (never mixed or converted). Margins are estimates from the latest validation's `landed_cost` and say so; missing cost is "unknown", never 0. The "analytics agent" writes fixed, data-backed sentences tagged `fact` or `hypothesis`, with no LLM, so it cannot invent numbers (CLAUDE.md §5.6).
+
 ## What Phase 10 added
 
 - `app/cache/` (Redis and in-memory stores; `CachedSearch` and `CachedTrends` wrap the research connectors), the `dropgenius_cache_requests_total` metric, `GET /api/v1/cache/status` and `POST /api/v1/cache/research/clear`.

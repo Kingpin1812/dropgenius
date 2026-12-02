@@ -5,7 +5,70 @@
 
 ---
 
-## 000. NEWEST — 2026-12-01 evening (read this first)
+## 0000. LATEST — end of 2026-12-01 (read this first)
+
+| Phase | State |
+|---|---|
+| 0–10 | ✅ merged to main |
+| **11a Sales analytics** | ✅ **merged to main** (`57f55fe`) after fix pass `5c0d05f`. Migration **0012 is applied to the dev DB**. |
+| **11b Hardening** | 🟡 In progress in worktree `C:\Users\ASUS\Desktop\dropgenius-phase11b`, branch `phase-11b-hardening`, from main `cc69535` (**merge main into it before finishing**). |
+| Apple-style redesign | After 11b |
+
+**Phase 11a: still to commit on main.** `docs/phase-reports/phase-11a.md` has its LIVE_CHECK section filled in but is **uncommitted**. It still needs TESTS_BACKEND, TESTS_SHOP and TESTS_DASH filled from `scratchpad/checkmain11a.log` (the full check on main, which was running and had passed ruff at the time). Then commit, update memory.md (11a ✅), and remove the 11a worktree:
+1. delete the `.env` copy in `dropgenius-phase11`;
+2. remove its frontend node_modules junction with `cmd /c rmdir`;
+3. `git worktree remove C:/Users/ASUS/Desktop/dropgenius-phase11`.
+
+**Phase 11a review fixes (fresh review: 0 critical, 3 important, all fixed):**
+- **Margin before tax:** the margin now uses revenue **without tax**, with the validation's own tax settings. The revenue note says so.
+- **Cancellations:** "cancelled" means cancelled **after payment**; expired unpaid checkouts are counted separately; advice needs at least 5 orders.
+- **Test:** a DB test covers SKU → listing → latest validation cost.
+- **Minors:**
+  - top product per currency;
+  - order-read error messages;
+  - naive datetimes rejected;
+  - race-free first sync;
+  - "unchanged" re-reads;
+  - `ordered_at` index;
+  - unknown-margin reasons and the cost source shown in the UI.
+
+**Phase 11a live check (passed, matches hand maths):**
+- **Orders:** a ₹999 DropShop product with 3 units paid or shipped, 1 cancelled after payment and 1 pending.
+- **Results:** revenue 2997.00, net of 18% tax **2539.83**, margin **1429.83** (landed cost 370.00).
+- **Second sync:** 4 orders unchanged.
+- **Privacy:** no personal data in DropShop's answer.
+- Script: `scratchpad/run-11a.ps1`.
+
+**Phase 11b progress (worktree `dropgenius-phase11b`; it has a `.env` copy, delete it at the end):**
+- **Plan committed** (`0e3e7b3`), with 5 tasks:
+  1. backups;
+  2. security scans;
+  3. production settings checks and an auth matrix test;
+  4. deployment, HTTPS and runbooks;
+  5. an end-to-end journey plus load checks and docs.
+- **Task 1 ✅ committed** (`140bef3`, `2112d6c`):
+  - `scripts/backup.ps1` runs `pg_dump -Fc` inside the container, copies the file out and keeps 14;
+  - `scripts/restore-check.ps1` restores into `<db>_restore_check`, compares every table's row count, then drops it;
+  - runbook `docs/runbooks/backup-restore.md`;
+  - `backups/` is gitignored;
+  - **live run OK**: dropgenius 21 tables and dropshop 7 tables restored with identical counts.
+  - Lesson: in PS 5.1, `2>&1` on a native exe under `ErrorActionPreference=Stop` turns stderr notices into errors. Use a function with `$ErrorActionPreference = "Continue"` and `2>$null`.
+- **Task 2 written, NOT committed and NOT run yet:**
+  - `scripts/secret_scan.py` scans git-tracked files and prints file:line only. It skips tests, evals and `docs/superpowers`, ignores templates and the CI placeholder, and was verified to still catch real keys. The current repo gives **"nothing found"**.
+  - `scripts/security-scan.ps1` runs the secret scan, `pip-audit==2.9.0` in a gitignored `.tools-venv` (backend lock plus the DropShop installed site-packages), and `npm audit --omit=dev --audit-level=high` for frontend and shop/web.
+  - `.gitignore` gets `.tools-venv/` (uncommitted).
+  - **Next:** run `security-scan.ps1`, review the findings (fix only small safe ones, list the rest), commit.
+- **Tasks 3–5 to do:**
+  - production checks: `METRICS_TOKEN` required, no plain http to non-local DropShop or Ollama, no credentials in URLs;
+  - `test_auth_matrix.py` for both APIs;
+  - `docs/deployment.md` with a Caddy HTTPS example in `infra/caddy/Caddyfile.example`;
+  - runbooks: incident-response, rotate-keys, deploy-and-rollback;
+  - `scripts/e2e-check.ps1` for the full journey;
+  - bench at 20 users;
+  - README section, decisions 90–93, T55–T57, report;
+  - fresh review → fixes → merge.
+
+## 000. 2026-12-01 evening
 
 - **Phases 0–10 are merged to main.**
   - Phase 9 was merged with its live check filled in (`9a86b54`).

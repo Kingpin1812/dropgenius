@@ -67,6 +67,8 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T35 | Order enumeration or someone else's order (guessed id) | Each order has its own random token (only its SHA-256 stored), kept in an httpOnly cookie; without it the order is 404 for viewing and paying; order creation limited to 10 a minute per shopper address (the website forwards it); unpaid orders expire after 30 minutes and release stock | 7a |
 | T36 | A stolen or over-powerful integration key | Keys are hashed, shown once, scoped (read or read_write), revocable, and can never delete; integration input has no status field (always draft); a key can change only drafts it added, never admin products or anything published; admin tokens and keys are not interchangeable | 7a |
 | T33 | Replay, double execution, or approving one thing and running another | Decisions lock the approval and its run (two admins at once: the second gets 409; a run that is over or a superseded approval: 409); the payload includes live settings, supplier verification, quote freshness and product status; only an executed approval sets `ready_for_listing_at`; Before executing, the payload is rebuilt from the database and re-hashed; a change marks the approval stale and stops; execution is claimed once with a conditional UPDATE; decisions are one-time (409 on a second); single active workflow per product under a row lock; who/what/when/reason audited | 6 |
+| T53 | Shopper personal data copied into DropGenius (privacy, larger breach impact) | The integration orders endpoint returns only status, money, country, times and items (a test asserts the exact field set and that no name, email, address or postal code appears); DropGenius models have no such columns | 11a |
+| T54 | Misleading sales numbers (pending counted as revenue, currencies mixed, unknown costs shown as 0, invented explanations) | Deterministic Decimal maths per currency; revenue = paid + shipped only; margins only from same-currency validations, otherwise "unknown"; notes are fixed templates tagged fact or hypothesis, with no LLM | 11a |
 | T51 | A stale or poisoned cache shown as fresh, or overriding real data | Only research answers are cached (never business records); only successful answers; original retrieval times kept and "From cache" shown; TTLs; admins can clear; cache keys hold hashes, not user text; a Redis failure falls back to the source | 10 |
 | T52 | Over-eager deletion (prune removing business records, active runs or audit history) | Four narrow policies with fixed tables; preview by default, `--apply` audited; never products, offers, suppliers, listings, drafts, approvals, runs, candidates or non-incident audit events; checkpoints only of runs completed or failed beyond the cutoff | 10 |
 | T49 | A poisoned or edited dataset, recording or baseline hides a regression | Content SHA-256 in every report, recording and baseline; a mismatch is refused (setup error), never compared; new results become the baseline only by an explicit `--save-baseline` and a reviewed commit of `evals/` | 9 |
@@ -156,6 +158,10 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 ## Enforced in Phase 6
 
 - **T32, T33** as listed above. Tests: `backend/tests/integration/test_approvals.py`, `test_pipeline.py`, `test_workflows_api.py` (wrong hash, operator 403, double decide, fake resume, change → stale, execute once, restart from Postgres), `test_checkpoints.py`, `frontend/components/workflows/workflows.test.tsx`.
+
+## Enforced in Phase 11a
+
+- **T53, T54** as listed above. Tests: `shop/api/tests/test_integration_orders.py` (no personal data, paging, key needed), `backend/tests/unit/test_store_orders.py`, `test_analytics.py` (exact sums, currencies, unknown costs, periods, notes), `backend/tests/integration/test_analytics_sync.py` (idempotent sync, status changes, errors, roles, audit), `frontend/components/analytics/analytics.test.tsx`.
 
 ## Enforced in Phase 10
 

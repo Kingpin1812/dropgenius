@@ -1096,7 +1096,35 @@ backend\.venv\Scripts\python.exe scripts\bench.py --users 10 --requests 100
 
 Measured on this laptop: see `docs/phase-reports/phase-10.md`.
 
-## 17. Running the checks
+## 17. Sales analytics (Phase 11a)
+
+### a) What it shows
+
+**Analytics** in the dashboard shows how your shop is selling, from your DropShop orders:
+
+- **Revenue, paid orders, average order, units and cancellations** for the last 7, 30 or 90 days, with the period
+  before for comparison. Each currency is shown on its own (never added together).
+- **Products:** units and revenue per product, and an **estimated gross margin before fees**: revenue minus units x the
+  landed cost from the product's latest validation (section 10). A product without a validation shows "Unknown",
+  never 0.
+- **What the numbers say:** short sentences marked **Fact** (read straight from the orders) or **To check** (a
+  possible reason worth checking, such as many cancellations or a low margin).
+- **Marketing activity:** your marketing drafts per channel and their review status. No ad platform is connected, so
+  there is no ad spend or click data.
+- **Paid orders by country.**
+
+Every number is calculated by fixed code from the orders. No AI calculates or guesses anything here.
+
+### b) Getting the orders
+
+Press **Sync orders from DropShop** (admins and operators). DropGenius reads new and changed orders through the
+DropShop key from section 13 (a "Read only" key is enough) and keeps a copy for the reports. Syncing again is
+always safe.
+
+DropShop sends **no personal data**: no names, emails, addresses or order links, only status, money, country, times
+and the items. Pending orders are not counted as revenue; cancelled orders are counted separately.
+
+## 18. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
 project folder (run `npm ci` in `frontend` once first):
@@ -1115,7 +1143,7 @@ They never touch your real data. Don't keep anything in `dropgenius_test`: the t
 
 **Only the integration tests** — in the `backend` folder: `.\.venv\Scripts\python.exe -m pytest -m integration -rs`
 
-## 18. Configuration
+## 19. Configuration
 
 All settings live in `.env` (copied from `.env.example`). The important ones right now:
 
@@ -1159,7 +1187,7 @@ The dashboard has one setting of its own, in `frontend/.env.local` (optional, se
 `DROPGENIUS_API_URL` (default `http://127.0.0.1:8000`), the backend address. Only the dashboard's server uses it;
 your browser never sees it.
 
-## 19. Project layout
+## 20. Project layout
 
 ```text
 backend/app/        FastAPI app: api/ (routes), services/ (logic), models/ (tables), schemas/ (request shapes)
@@ -1176,7 +1204,7 @@ docker-compose.yml  local Postgres (pgvector) + Redis
 PRD.md, CLAUDE.md, FREE_APIS_AND_AGENT_TOOLS.md   product spec and engineering rules
 ```
 
-## 20. Known limitations
+## 21. Known limitations
 
 - AI extraction results are not saved yet, and the dashboard has no page for AI extraction or user management (use
   the API for those).
