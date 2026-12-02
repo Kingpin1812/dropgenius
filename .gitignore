@@ -49,3 +49,6 @@ evals/reports/*
 
 # Phase 11b: database backups (never committed)
 backups/
+
+# Phase 11b: security tools (pip-audit), installed by scripts/security-scan.ps1
+.tools-venv/
