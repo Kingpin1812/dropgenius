@@ -1,0 +1,33 @@
+# Caddy reverse proxy with automatic HTTPS (Phase 11b). A template: copy it to the server as
+# /etc/caddy/Caddyfile, replace the two domain names, and point both domains' DNS records at
+# the server. Caddy gets and renews the TLS certificates by itself (Let's Encrypt).
+#
+# Only the two websites are public. Both talk to their APIs on the same machine
+# (127.0.0.1), so the APIs, Postgres, Redis, Ollama and the monitoring tools are never exposed.
+
+dropgenius.example.com {
+	encode zstd gzip
+	# The dashboard (Next.js, `npm run start -- -p 3000`). It forwards allow-listed calls to the
+	# DropGenius API at 127.0.0.1:8000 itself.
+	reverse_proxy 127.0.0.1:3000
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	log {
+		output file /var/log/caddy/dropgenius.log
+	}
+}
+
+shop.example.com {
+	encode zstd gzip
+	# The DropShop website (Next.js on 3100). It calls the DropShop API at 127.0.0.1:8020.
+	reverse_proxy 127.0.0.1:3100
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	log {
+		output file /var/log/caddy/shop.log
+	}
+}
