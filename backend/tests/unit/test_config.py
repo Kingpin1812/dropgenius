@@ -105,3 +105,49 @@ def test_research_defaults() -> None:
 def test_invalid_geo_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, research_default_geo="india")
+
+
+# --- Phase 11b: production refuses unsafe settings ---------------------------------------
+
+PROD_DB = "postgresql+psycopg://dropgenius:a-real-strong-password@db.internal:5432/dropgenius"
+
+
+def prod(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "app_env": "production",
+        "database_url": PROD_DB,
+        "metrics_token": "m" * 32,
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)  # type: ignore[arg-type]
+
+
+def test_a_safe_production_configuration_starts() -> None:
+    assert prod().app_env == "production"
+
+
+def test_production_needs_a_metrics_token() -> None:
+    with pytest.raises(ValidationError, match="METRICS_TOKEN"):
+        prod(metrics_token="")
+    with pytest.raises(ValidationError, match="METRICS_TOKEN"):
+        prod(metrics_token="short")
+
+
+@pytest.mark.parametrize(
+    "field", ["dropshop_api_url", "ollama_base_url", "searxng_base_url", "langfuse_base_url"]
+)
+def test_production_refuses_plain_http_to_another_machine(field: str) -> None:
+    with pytest.raises(ValidationError, match="https"):
+        prod(**{field: "http://shop.example.com"})
+    assert prod(**{field: "https://shop.example.com"})  # https is fine
+    assert prod(**{field: "http://127.0.0.1:8020"})  # the same machine is fine
+
+
+def test_production_refuses_credentials_in_service_urls() -> None:
+    with pytest.raises(ValidationError, match="credentials"):
+        prod(dropshop_api_url="https://user:pass@shop.example.com")
+
+
+def test_development_keeps_local_defaults() -> None:
+    s = Settings(_env_file=None)
+    assert s.app_env == "development" and s.dropshop_api_url.startswith("http://127.0.0.1")
