@@ -46,3 +46,9 @@ shop/.dropshop-pids
 # Phase 9: evaluation reports are generated (keep the folder)
 evals/reports/*
 !evals/reports/.gitkeep
+
+# Phase 11b: database backups (never committed)
+backups/
+
+# Phase 11b: security tools (pip-audit), installed by scripts/security-scan.ps1
+.tools-venv/

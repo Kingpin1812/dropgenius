@@ -1124,6 +1124,49 @@ always safe.
 DropShop sends **no personal data**: no names, emails, addresses or order links, only status, money, country, times
 and the items. Pending orders are not counted as revenue; cancelled orders are counted separately.
 
+## 17b. Operations and deployment (Phase 11b)
+
+All commands run in PowerShell in the project folder, with Docker running.
+
+| What | Command | Result |
+|---|---|---|
+| **Back up** both databases | `powershell -ExecutionPolicy Bypass -File scripts\backup.ps1` | Files in `backups\`. The newest 14 are kept |
+| **Prove the backup restores** | `powershell -ExecutionPolicy Bypass -File scripts\restore-check.ps1` | Row counts per database and `Restore check: OK` (exit code 0) |
+| **Security scan** | `powershell -ExecutionPolicy Bypass -File scripts\security-scan.ps1` | Vulnerable packages and secret-like text in tracked files. Read only |
+| **End-to-end check** | `powershell -ExecutionPolicy Bypass -File scripts\e2e-check.ps1` | `PASS`/`FAIL` per step (exit code 0 = all passed) |
+| **Load check, DropShop** | `backend\.venv\Scripts\python.exe scripts\bench.py --target shop --users 20` | Latency per endpoint (DropShop must be running) |
+
+**The end-to-end check** walks the whole journey and prints `PASS` or `FAIL` for each step. An error in a step
+ends the journey there, but the clean-up still runs.
+1. A product, a supplier offer and pricing.
+2. Approving the validation.
+3. Approving the listing, which then appears in DropShop **as a draft**.
+4. Publishing it as the shop admin.
+5. A test order paid in test mode.
+6. Syncing, and checking the revenue in Analytics.
+7. AI marketing drafts (only when Ollama is running).
+8. A backup and a restore check.
+
+What it leaves and changes:
+- It uses ports 8010, 8020 and 3100, and refuses to start if they are busy.
+- It leaves test records named `E2E-<time>` in your local databases.
+- Your `.env` is never changed. The temporary DropShop key is revoked at the end.
+- `-SkipMarketing` and `-SkipBackup` make it faster.
+
+**Production settings.** With `APP_ENV=production` the backend refuses to start if:
+- the database password is the placeholder;
+- `METRICS_TOKEN` is missing or shorter than 24 characters;
+- a service URL contains a password;
+- DropShop, Ollama, vLLM, SearXNG, Langfuse or the trace collector (OTLP) is on plain `http` on another machine.
+
+**Going live** is a separate step that you do yourself, when you are ready: follow `docs/deployment.md`. One server; Caddy gives both websites HTTPS; everything else stays private.
+
+**Runbooks** (step-by-step lists for bad days), in `docs/runbooks/`:
+- `backup-restore.md`, which includes scheduling backups with Task Scheduler;
+- `incident-response.md`;
+- `rotate-keys.md`;
+- `deploy-and-rollback.md`.
+
 ## 18. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the

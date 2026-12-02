@@ -282,6 +282,31 @@ LangGraph Workflow Orchestrator ............................. Phase 6 ✅ produc
 88. **No personal data crosses.** DropShop's integration endpoint returns no name, email, address, postal code or order token, so DropGenius never stores shopper data (CLAUDE.md §9: avoid unnecessary personal data). The country is kept for one coarse breakdown.
 89. **Deterministic numbers, labelled notes.** Revenue, averages, rates and margins are Decimal maths per currency (never mixed or converted). Margins are estimates from the latest validation's `landed_cost` and say so; missing cost is "unknown", never 0. The "analytics agent" writes fixed, data-backed sentences tagged `fact` or `hypothesis`, with no LLM, so it cannot invent numbers (CLAUDE.md §5.6).
 
+## Phase 11b decisions
+
+90. **Backups are proven by restoring them.** `scripts/backup.ps1` takes a `pg_dump -Fc` of both databases inside the Postgres container and keeps the newest 14. `scripts/restore-check.ps1` restores the newest dumps into scratch `<db>_restore_check` databases, compares the row count of every table with the live database, then drops the scratch copies. It never writes to the real databases. A backup that has never been restored is not counted as a backup. Copying the files off the machine is the owner's job (`docs/runbooks/backup-restore.md`).
+91. **Scans report, people decide.** `scripts/security-scan.ps1` is read-only:
+    - pip-audit runs on the backend lock file and on DropShop's installed packages, from an isolated `.tools-venv`. It verifies TLS through the Windows certificate store (truststore), so verification is never switched off behind the antivirus.
+    - npm audit runs at level high, without dev dependencies.
+    - A secret scan reads git-tracked files only.
+
+    Upgrading a flagged package is a separate, reviewed change.
+92. **Production fails closed at startup.** With `APP_ENV=production`, the settings refuse:
+    - the placeholder database password;
+    - a missing or short `METRICS_TOKEN`;
+    - credentials inside service URLs;
+    - plain `http` to another machine.
+
+    Starting with unsafe settings is an error, not a warning. The auth matrix tests read the routes from the app's own OpenAPI document, so a new route without a login check fails the tests rather than relying on a reviewer to notice.
+93. **One machine, two public websites, templates only.** Caddy (automatic HTTPS) fronts only the two Next.js apps. The APIs, Postgres, Redis, Ollama and monitoring listen on 127.0.0.1. Nothing is deployed for the owner (CLAUDE.md §17): `docs/deployment.md` and `infra/caddy/Caddyfile.example` are instructions. The end-to-end check (`scripts/e2e-check.ps1`) runs the whole journey on the local dev databases with prefixed test records. It switches shop writes on only in the process it starts, so `.env` never changes.
+
+## What Phase 11b added
+
+- `scripts/backup.ps1`, `scripts/restore-check.ps1`, `scripts/security-scan.ps1`, `scripts/secret_scan.py`, `scripts/e2e-check.ps1`, `bench.py --target shop`.
+- The production settings checks in `app/core/config.py`.
+- The auth matrix tests for both APIs.
+- `docs/deployment.md`, `infra/caddy/Caddyfile.example`, and `docs/runbooks/` (backup and restore, incident response, key rotation, deploy and rollback).
+
 ## What Phase 10 added
 
 - `app/cache/` (Redis and in-memory stores; `CachedSearch` and `CachedTrends` wrap the research connectors), the `dropgenius_cache_requests_total` metric, `GET /api/v1/cache/status` and `POST /api/v1/cache/research/clear`.

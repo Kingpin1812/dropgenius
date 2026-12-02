@@ -130,6 +130,33 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _reject_unsafe_production_settings(self) -> "Settings":
+        """Production refuses settings that would expose data or secrets (Phase 11b).
+        Development keeps its local defaults."""
+        if self.app_env != "production":
+            return self
+        if len(self.metrics_token.get_secret_value()) < 24:
+            raise ValueError("METRICS_TOKEN must be set (24+ characters) in production")
+        for name in (
+            "dropshop_api_url",
+            "ollama_base_url",
+            "searxng_base_url",
+            "langfuse_base_url",
+            "vllm_base_url",  # carries VLLM_API_KEY
+            "otel_exporter_otlp_endpoint",
+        ):
+            url = getattr(self, name)
+            if not url:
+                continue
+            parts = urlsplit(url)
+            if parts.username or parts.password:
+                raise ValueError(f"{name.upper()} must not contain credentials")
+            local = parts.hostname in ("127.0.0.1", "localhost", "::1")
+            if parts.scheme != "https" and not local:
+                raise ValueError(f"{name.upper()} must use https when it is on another machine")
+        return self
+
+    @model_validator(mode="after")
     def _check_otlp_endpoint(self) -> "Settings":
         parts = urlsplit(self.otel_exporter_otlp_endpoint)
         if parts.scheme not in ("http", "https") or not parts.hostname:
