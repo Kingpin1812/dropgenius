@@ -5,6 +5,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 from prometheus_client import REGISTRY
+from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
 from app.main import create_app
@@ -97,10 +98,19 @@ def test_metrics_need_the_token_when_one_is_set() -> None:
 
 
 def test_production_without_a_token_hides_metrics() -> None:
-    client = make_client(
+    database_url = "postgresql+psycopg://u:not-the-placeholder@127.0.0.1:5432/x"
+    # Production refuses to start without a token (Phase 11b) ...
+    with pytest.raises(ValidationError, match="METRICS_TOKEN"):
+        make_client(app_env="production", database_url=database_url)
+    # ... and /metrics still hides itself if settings ever skip that check.
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
         app_env="production",
-        database_url="postgresql+psycopg://u:not-the-placeholder@127.0.0.1:5432/x",
-    )
+        rate_limit_backend="memory",
+        database_url=database_url,
+        metrics_token="m" * 32,
+    ).model_copy(update={"metrics_token": SecretStr("")})
+    client = TestClient(create_app(settings), raise_server_exceptions=False)
     assert client.get("/metrics").status_code == 404
 
 

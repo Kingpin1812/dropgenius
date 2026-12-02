@@ -54,6 +54,7 @@ def test_docs_disabled_in_production() -> None:
         _env_file=None,  # type: ignore[call-arg]
         app_env="production",
         database_url="postgresql+psycopg://app:s3cret-value@127.0.0.1:5432/dropgenius",
+        metrics_token="m" * 32,
     )
     prod = TestClient(create_app(settings))
     for path in ("/docs", "/redoc", "/openapi.json"):
