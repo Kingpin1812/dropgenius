@@ -69,6 +69,9 @@ an LLM call, or a write path. Requirements come from `PRD.md` §9, §19 and `CLA
 | T33 | Replay, double execution, or approving one thing and running another | Decisions lock the approval and its run (two admins at once: the second gets 409; a run that is over or a superseded approval: 409); the payload includes live settings, supplier verification, quote freshness and product status; only an executed approval sets `ready_for_listing_at`; Before executing, the payload is rebuilt from the database and re-hashed; a change marks the approval stale and stops; execution is claimed once with a conditional UPDATE; decisions are one-time (409 on a second); single active workflow per product under a row lock; who/what/when/reason audited | 6 |
 | T53 | Shopper personal data copied into DropGenius (privacy, larger breach impact) | The integration orders endpoint returns only status, money, country, times and items (a test asserts the exact field set and that no name, email, address or postal code appears); DropGenius models have no such columns | 11a |
 | T54 | Misleading sales numbers (pending counted as revenue, currencies mixed, unknown costs shown as 0, invented explanations) | Deterministic Decimal maths per currency; revenue = paid + shipped only; margins only from same-currency validations, otherwise "unknown"; notes are fixed templates tagged fact or hypothesis, with no LLM | 11a |
+| T55 | Data loss with no working way back (disk failure, bad migration, deleted rows) | Daily `pg_dump` of both databases with 14 kept; a restore check that restores into scratch databases and compares every table's row count; runbooks for restoring and for rolling back a deploy (migration downgrade, then restore only if data was damaged) | 11b |
+| T56 | A known-vulnerable dependency or a secret committed to the repository | `scripts/security-scan.ps1`: pip-audit on both lock files, npm audit (high, production dependencies), and a secret scan of git-tracked files for key formats, private keys and passwords in URLs; TLS verification is kept on (system trust store) | 11b |
+| T57 | An unsafe production setup (an API, database or monitoring tool exposed, plain http, missing metrics token, a route left without a login check) | The backend refuses to start in production with unsafe settings; auth matrix tests walk every route of both APIs from OpenAPI and expect 401 except a short public list; the deployment guide exposes only the two websites behind Caddy HTTPS, with everything else on 127.0.0.1 and a firewall allowing 22, 80 and 443 only | 11b |
 | T51 | A stale or poisoned cache shown as fresh, or overriding real data | Only research answers are cached (never business records); only successful answers; original retrieval times kept and "From cache" shown; TTLs; admins can clear; cache keys hold hashes, not user text; a Redis failure falls back to the source | 10 |
 | T52 | Over-eager deletion (prune removing business records, active runs or audit history) | Four narrow policies with fixed tables; preview by default, `--apply` audited; never products, offers, suppliers, listings, drafts, approvals, runs, candidates or non-incident audit events; checkpoints only of runs completed or failed beyond the cutoff | 10 |
 | T49 | A poisoned or edited dataset, recording or baseline hides a regression | Content SHA-256 in every report, recording and baseline; a mismatch is refused (setup error), never compared; new results become the baseline only by an explicit `--save-baseline` and a reviewed commit of `evals/` | 9 |
@@ -158,6 +161,15 @@ Tests: `tests/unit/test_http_hardening.py`, `test_password_slots.py`, additions 
 ## Enforced in Phase 6
 
 - **T32, T33** as listed above. Tests: `backend/tests/integration/test_approvals.py`, `test_pipeline.py`, `test_workflows_api.py` (wrong hash, operator 403, double decide, fake resume, change → stale, execute once, restart from Postgres), `test_checkpoints.py`, `frontend/components/workflows/workflows.test.tsx`.
+
+## Enforced in Phase 11b
+
+- **T55, T56, T57** as listed above. Checks:
+  - `scripts/restore-check.ps1` (exit 0 only when every count matches);
+  - `scripts/security-scan.ps1`;
+  - `backend/tests/unit/test_config.py` (production refusals);
+  - `backend/tests/integration/test_auth_matrix.py` and `shop/api/tests/test_auth_matrix.py`;
+  - `scripts/e2e-check.ps1` (nothing reaches DropShop before approval, products arrive as drafts, no buyer data in what DropGenius reads, no key in any log).
 
 ## Enforced in Phase 11a
 
