@@ -6,7 +6,6 @@ import uuid
 from typing import Any
 
 import pytest
-from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.integration
@@ -26,13 +25,15 @@ def concrete(path: str) -> str:
 
 
 def routes(client: TestClient) -> list[tuple[str, str]]:
+    """Every documented route (from the OpenAPI schema, which includes routers that this
+    FastAPI version mounts lazily)."""
     app: Any = client.app
     found = []
-    for route in app.routes:
-        if isinstance(route, APIRoute):
-            for method in sorted(route.methods - {"HEAD", "OPTIONS"}):
-                found.append((method, route.path))
-    return found
+    for path, methods in app.openapi()["paths"].items():
+        for method in methods:
+            if method.upper() not in ("HEAD", "OPTIONS"):
+                found.append((method.upper(), path))
+    return sorted(found)
 
 
 def test_every_private_route_needs_a_login(api_client: TestClient) -> None:
