@@ -28,7 +28,7 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 | 8 | OpenTelemetry + Prometheus + Grafana + Observer agent | ✅ **Done**, merged to `main` (`d39c37e`) |
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ✅ **Done**, merged to `main` (`0475cee`). Report `docs/phase-reports/phase-9.md`; README §15 |
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ✅ **Done**, merged to `main`. Research cache (Redis, research answers only), `/cache` status and clear, retention with `python -m app.cli prune [--apply]`, `scripts/bench.py`; no pgvector or vLLM (decisions 85–86). Report `docs/phase-reports/phase-10.md`; README §16 |
-| 11 | Sales analytics, backups, security hardening, deployment | 🟡 **11a ✅ merged** (`57f55fe`; report `docs/phase-reports/phase-11a.md`, README §17). **11b in progress**: worktree `C:\Users\ASUS\Desktop\dropgenius-phase11b`, branch `phase-11b-hardening` (backups ✅, security scans ✅, production checks and auth matrix in progress) |
+| 11 | Sales analytics, backups, security hardening, deployment | ✅ **Done.** 11a (`57f55fe`, report `phase-11a.md`, README §17) and **11b merged** (`0d65fed`, report `docs/phase-reports/phase-11b.md`, README §17b). 11b added backup/restore-check, security scan, production settings checks, auth matrix tests, `docs/deployment.md` + Caddy template + runbooks, `scripts/e2e-check.ps1` (18/18 PASS) and `bench.py --target shop`. **Nothing deployed.** Backend must stay ONE process (no `--workers`). |
 
 **Tests at the last full run (merged `main`, 2026-11-24):** backend 362 passed, dashboard 125 passed (`scripts\check.ps1` runs both), 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
@@ -224,7 +224,7 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 - Report: `docs/phase-reports/phase-7c.md`; README §14; decisions 66–68; T39–T40.
 - **Rule learned:** never run two full backend test suites on the shared Postgres at once (it restarted mid-run once).
 
-### ▶ NEXT: Phase 11a sales analytics (worktree `dropgenius-phase11`), then 11b hardening, then the Apple-style redesign
+### ▶ NEXT (as of 2026-12-02): all phases 0–11 are merged. Next is the Apple-style redesign below (plan it first, as its own phase)
 
 ### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
 

@@ -5,7 +5,43 @@
 
 ---
 
-## 0000. LATEST — end of 2026-12-01 (read this first)
+## 00000. LATEST — 2026-12-02: Phase 11b merged, ALL PHASES 0–11 DONE (read this first)
+
+- **11b merged to main** (`0d65fed`), and the 11a report is committed (`0f7ed50`).
+  - The worktree `dropgenius-phase11b` is removed, along with its `.env` copy and its branch.
+  - 6 backup dumps were moved from the worktree into main's `backups\` (gitignored).
+- **11b contents:**
+  - `scripts/backup.ps1` (-Keep 1..365, no half-written dumps) and `restore-check.ps1`;
+  - `security-scan.ps1` + `secret_scan.py` (pip-audit via `.tools-venv` with truststore, npm audit; refuses `.env` variants; on a worktree pass `-Root <main>`);
+  - production validator in `config.py`: `METRICS_TOKEN` of 24+ characters; https to non-local DropShop/Ollama/SearXNG/Langfuse/vLLM/OTLP; no URL credentials;
+  - auth matrix tests (backend OpenAPI walk; shop with an explicit public list);
+  - `docs/deployment.md`, `infra/caddy/Caddyfile.example`, runbooks (backup-restore, incident-response, rotate-keys, deploy-and-rollback);
+  - `scripts/e2e-check.ps1` and `bench.py --target shop`;
+  - README §17b, decisions 90–93, T55–T57.
+- **Final checks:**
+  - backend **896** passed, DropShop API **84**, both websites unchanged (254 / 56 on main);
+  - e2e **18/18 PASS** (116 s, AI step included);
+  - security scan: nothing found;
+  - bench at 20 users: 0 errors; DropGenius p95 0.75–1.05 s, shop catalog p95 0.33 s.
+- **Review (fresh):** 1 critical. The deployment guide had `--workers 2`, but workflows, research and the Observer run in-process, so a second worker kills the first one's runs. Fixed: **ONE backend process only**. 5 important (all fixed or documented):
+  - the e2e clean-up could abort under PS 5.1;
+  - **DropShop per-address limits are shared in production** (checkout limit 10/min for the whole shop). Documented; a real fix needs the BFF to pass the visitor address with a shared secret, a later code change;
+  - Prometheus is not wired for a server (production alerts come from Observer + Telegram);
+  - the rollback runbook now covers shop migrations and the lock file;
+  - the validator now covers vLLM and OTLP.
+- **Lessons:**
+  - adding a production validator broke 2 old tests that built production Settings without a token. Grep for `app_env="production"` when adding validators;
+  - ruff S607/S603 flag `subprocess` with bare `git`: use `shutil.which` + `# noqa: S603`.
+- **Next:** the Apple-style UI redesign (memory.md "AFTER ALL PHASES"). Plan it first.
+- **Owner's optional actions:**
+  - a DropShop key in `.env`;
+  - `EXTERNAL_WRITES_ENABLED`/`DRY_RUN` for real listing writes;
+  - a Grafana password;
+  - Task Scheduler for `backup.ps1` and `prune`;
+  - `prune --apply` when ready;
+  - to go live: a server + 2 domains + new secrets, following `docs/deployment.md`.
+
+## 0000. End of 2026-12-01
 
 | Phase | State |
 |---|---|
