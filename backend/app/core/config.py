@@ -142,6 +142,8 @@ class Settings(BaseSettings):
             "ollama_base_url",
             "searxng_base_url",
             "langfuse_base_url",
+            "vllm_base_url",  # carries VLLM_API_KEY
+            "otel_exporter_otlp_endpoint",
         ):
             url = getattr(self, name)
             if not url:

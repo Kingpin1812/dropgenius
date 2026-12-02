@@ -1136,7 +1136,8 @@ All commands run in PowerShell in the project folder, with Docker running.
 | **End-to-end check** | `powershell -ExecutionPolicy Bypass -File scripts\e2e-check.ps1` | `PASS`/`FAIL` per step (exit code 0 = all passed) |
 | **Load check, DropShop** | `backend\.venv\Scripts\python.exe scripts\bench.py --target shop --users 20` | Latency per endpoint (DropShop must be running) |
 
-**The end-to-end check** walks the whole journey. It stops at the first error and always cleans up after itself.
+**The end-to-end check** walks the whole journey and prints `PASS` or `FAIL` for each step. An error in a step
+ends the journey there, but the clean-up still runs.
 1. A product, a supplier offer and pricing.
 2. Approving the validation.
 3. Approving the listing, which then appears in DropShop **as a draft**.
@@ -1156,7 +1157,7 @@ What it leaves and changes:
 - the database password is the placeholder;
 - `METRICS_TOKEN` is missing or shorter than 24 characters;
 - a service URL contains a password;
-- DropShop, Ollama, SearXNG or Langfuse is on plain `http` on another machine.
+- DropShop, Ollama, vLLM, SearXNG, Langfuse or the trace collector (OTLP) is on plain `http` on another machine.
 
 **Going live** is a separate step that you do yourself, when you are ready: follow `docs/deployment.md`. One server; Caddy gives both websites HTTPS; everything else stays private.
 

@@ -13,7 +13,7 @@ backend\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe
 |---|---|---|---|
 | `DROPSHOP_API_KEY` | DropShop admin → API keys | 1. Create a new "Read and write" key. 2. Put it in `.env`. 3. Restart the backend. 4. Check the dashboard's store status says connected. 5. **Revoke** the old key. | Nobody |
 | `POSTGRES_PASSWORD` / `DATABASE_URL` | You (random value) | See below | Short downtime |
-| `METRICS_TOKEN` | You (random value) | 1. Put the new value in `.env`. 2. If Prometheus uses the token (the `credentials_file` line in `infra/monitoring/prometheus/prometheus.yml`), put the same value in that file. 3. Restart the backend. 4. `docker compose --profile observability restart prometheus`. | Nobody |
+| `METRICS_TOKEN` | You (random value) | 1. Put the new value in `.env`. 2. Only if you set Prometheus up to send a token (the commented `credentials_file` line in `infra/monitoring/prometheus/prometheus.yml`, plus a token file mounted into its container): put the new value in that token file. By default Prometheus sends none. 3. Restart the backend. 4. `docker compose --profile observability restart prometheus`. | Nobody |
 | `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` | Langfuse → Settings → API keys | 1. Create new keys. 2. `.env`. 3. Restart the backend. 4. Delete the old keys in Langfuse. | Nobody |
 | `TELEGRAM_BOT_TOKEN` | Telegram @BotFather → `/revoke` | 1. Revoke, which gives a new token. 2. `.env`. 3. Restart the backend. | Nobody |
 | `YOUTUBE_API_KEY` | Google Cloud console → Credentials | 1. Create a new key. 2. `.env`. 3. Restart. 4. Delete the old key. | Nobody |

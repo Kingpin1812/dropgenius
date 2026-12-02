@@ -5,7 +5,11 @@
 #
 # Each run writes backups\<database>-<UTC time>.dump (pg_dump custom format) and keeps the
 # newest -Keep files per database. Credentials come from .env and are never printed.
-param([int]$Keep = 14, [string]$Container = "aidropshippingagent-postgres-1")
+# The dumps hold customer orders and password hashes: keep copies encrypted (see the runbook).
+param(
+    [ValidateRange(1, 365)][int]$Keep = 14,
+    [string]$Container = "aidropshippingagent-postgres-1"
+)
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $folder = Join-Path $repo "backups"
@@ -35,9 +39,19 @@ foreach ($db in $databases) {
     $inside = "/tmp/$name"
     # Dump inside the container, then copy the file out: piping binary data through
     # PowerShell 5.1 would corrupt it.
-    Invoke-Docker @("exec", $Container, "pg_dump", "-U", $user, "-Fc", "--no-owner", "-f", $inside, $db)
-    Invoke-Docker @("cp", "${Container}:$inside", (Join-Path $folder $name))
-    Invoke-Docker @("exec", $Container, "rm", "-f", $inside)
+    $target = Join-Path $folder $name
+    try {
+        Invoke-Docker @("exec", $Container, "pg_dump", "-U", $user, "-Fc", "-f", $inside, $db)
+        Invoke-Docker @("cp", "${Container}:$inside", $target)
+    }
+    catch {
+        # A half-written file must never look like a backup.
+        if (Test-Path $target) { Remove-Item $target }
+        throw
+    }
+    finally {
+        try { & docker exec $Container rm -f $inside 2>$null | Out-Null } catch { }
+    }
     $size = (Get-Item (Join-Path $folder $name)).Length
     Write-Output ("Backed up {0} -> backups\{1} ({2:N0} KB)" -f $db, $name, ($size / 1KB))
 

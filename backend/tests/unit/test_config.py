@@ -133,19 +133,33 @@ def test_production_needs_a_metrics_token() -> None:
         prod(metrics_token="short")
 
 
-@pytest.mark.parametrize(
-    "field", ["dropshop_api_url", "ollama_base_url", "searxng_base_url", "langfuse_base_url"]
-)
+SERVICE_URLS = [
+    "dropshop_api_url",
+    "ollama_base_url",
+    "searxng_base_url",
+    "langfuse_base_url",
+    "vllm_base_url",  # carries VLLM_API_KEY
+    "otel_exporter_otlp_endpoint",
+]
+
+
+@pytest.mark.parametrize("field", SERVICE_URLS)
 def test_production_refuses_plain_http_to_another_machine(field: str) -> None:
     with pytest.raises(ValidationError, match="https"):
         prod(**{field: "http://shop.example.com"})
+    with pytest.raises(ValidationError, match="https"):
+        prod(**{field: "http://localhost.example.com"})  # only the exact local names count
     assert prod(**{field: "https://shop.example.com"})  # https is fine
-    assert prod(**{field: "http://127.0.0.1:8020"})  # the same machine is fine
+    for local in ("http://127.0.0.1:8020", "http://localhost:8020", "http://[::1]:8020"):
+        assert prod(**{field: local})  # the same machine is fine
 
 
-def test_production_refuses_credentials_in_service_urls() -> None:
+@pytest.mark.parametrize("field", SERVICE_URLS)
+def test_production_refuses_credentials_in_service_urls(field: str) -> None:
     with pytest.raises(ValidationError, match="credentials"):
-        prod(dropshop_api_url="https://user:pass@shop.example.com")
+        prod(**{field: "https://user:pass@shop.example.com"})
+    with pytest.raises(ValidationError, match="credentials"):
+        prod(**{field: "http://user:pass@127.0.0.1:8020"})  # even on this machine
 
 
 def test_development_keeps_local_defaults() -> None:

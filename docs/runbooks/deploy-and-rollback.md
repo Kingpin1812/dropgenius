@@ -8,17 +8,18 @@ The same steps work on your laptop (PowerShell, shown here) and on a server (the
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\backup.ps1          # a fresh backup
 git tag "before-$(Get-Date -Format yyyyMMdd-HHmm)"                    # remember where you were
-cd backend; .\.venv\Scripts\python.exe -m alembic current; cd ..      # note the migration number
+cd backend; .\.venv\Scripts\python.exe -m alembic current; cd ..      # DropGenius migration number
+cd shop\api; .\.venv\Scripts\python.exe -m alembic current; cd ..\..  # DropShop migration number
 ```
 
-Write down the tag and the migration number (for example `0012`). They are your way back.
+Write down the tag and **both** migration numbers (for example `0012` and `0005`). They are your way back.
 
 ## 2. Update
 
 1. Stop the backend, the DropShop API and both websites (`scripts\stop-dropshop.ps1`, and close the uvicorn and
    `npm` windows).
 2. `git pull` (or `git checkout <new tag>`).
-3. Dependencies, **only if** their files changed (`git diff --stat <old tag> -- backend/pyproject.toml shop/api/pyproject.toml frontend/package-lock.json shop/web/package-lock.json`):
+3. Dependencies, **only if** their files changed (`git diff --stat <old tag> -- backend/pyproject.toml backend/requirements-lock.txt shop/api/pyproject.toml frontend/package-lock.json shop/web/package-lock.json`):
    - Python: `.\.venv\Scripts\python.exe -m pip install -c requirements-lock.txt -e ".[dev]"` (in `backend` and
      in `shop\api`);
    - Node: `npm ci` (in `frontend` and in `shop\web`).
@@ -44,13 +45,16 @@ git checkout <before-tag>
 
 Then repeat section 2 steps 3, 5 and 6.
 
-**The update added migrations:** go back down to the number you wrote down, while the **new** code is still checked
-out (the downgrade steps live in the new migration files), then switch the code back:
+**The update added migrations:** go back down to the numbers you wrote down, while the **new** code is still
+checked out (the downgrade steps live in the new migration files). Then switch the code back:
 
 ```powershell
-cd backend; .\.venv\Scripts\python.exe -m alembic downgrade 0012; cd ..     # your noted number
+cd backend; .\.venv\Scripts\python.exe -m alembic downgrade 0012; cd ..         # your noted DropGenius number
+cd shop\api; .\.venv\Scripts\python.exe -m alembic downgrade 0005; cd ..\..     # your noted DropShop number
 git checkout <before-tag>
 ```
+
+If a number did not change, its downgrade does nothing.
 
 Then repeat section 2 steps 3, 5 and 6.
 

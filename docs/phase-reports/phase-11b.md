@@ -88,8 +88,9 @@ same row counts in every table (dropgenius 21 tables, dropshop 7). `Restore chec
 | DropGenius `/api/v1/approvals` | 458 / 756 / 853 | 0 |
 
 No errors at 20 users. Answers are about 4× slower than with 10 users in Phase 10 (p95 under 260 ms). The requests
-queue on a single process, and the database now holds more test records. The deployment guide runs the backend with 2
-worker processes; the shop catalog stays well under half a second.
+queue on a single process, and the database now holds more test records. The backend must stay one process, because
+workflows run inside it (`docs/deployment.md`). For a team of operators that is enough. The shop catalog stays well
+under half a second.
 
 ## Final review (fresh reviewer, whole branch)
 
@@ -116,8 +117,17 @@ Nothing new for local use. For going live (when you decide to):
 
 - **Not deployed:** going live is a manual step that follows `docs/deployment.md`.
 - **Backups stay on this PC** until you copy them elsewhere. A disk failure would take both the data and the backups.
-- **Behind the dashboard, all logins come from one address** (the dashboard server), so the per-address login limit is
-  shared. The per-account limit still works (`docs/deployment.md` §5).
+- **Per-address limits are shared by all visitors in production.** Each API sees only its website's address. This
+  affects:
+  - DropGenius logins;
+  - DropShop admin logins;
+  - **DropShop checkout: 10 orders per minute for the whole shop.**
+
+  Until the websites pass the real visitor address (a code change), block abusive addresses in front of the app
+  (`docs/deployment.md` §5).
+- **Prometheus and Grafana are not wired for a server.** In production, alerts come from the Observer through
+  Telegram.
+- **The backend must run as one process** (workflows and the Observer run inside it).
 - **The end-to-end check uses your local dev databases** and leaves test records named `E2E-…`. This is the same
   approach as the earlier phase checks.
 - **No third-party penetration test.**

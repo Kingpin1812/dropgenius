@@ -178,16 +178,24 @@ finally {
         try { Invoke-RestMethod "$shop/api/v1/admin/api-keys/$keyId" -Method Delete -Headers $SH | Out-Null; Note "info  temporary DropShop key revoked" }
         catch { Note "WARN  could not revoke the temporary DropShop key: revoke 'E2E check $stamp' in DropShop admin" }
     }
-    if ($dgProc) { & taskkill.exe /PID $dgProc.Id /T /F 2>$null | Out-Null }
-    & powershell -ExecutionPolicy Bypass -File "$Repo\scripts\stop-dropshop.ps1" *> $null
+    # Each clean-up step runs even if the one before it fails ("process not found" on stderr
+    # would otherwise stop the script under -ErrorAction Stop in PowerShell 5.1).
+    $ErrorActionPreference = "Continue"
+    if ($dgProc) { try { & taskkill.exe /PID $dgProc.Id /T /F 2>$null | Out-Null } catch { } }
+    try { & powershell -ExecutionPolicy Bypass -File "$Repo\scripts\stop-dropshop.ps1" *> $null } catch { }
+    $secret = $env:DROPSHOP_API_KEY
     $env:E2E_SHOP_PW = $null; $env:E2E_DG_PW = $null; $env:DROPSHOP_API_KEY = $null
     Start-Sleep -Seconds 1
     $left = @(Get-NetTCPConnection -LocalPort 8010, 8020, 3100 -State Listen -ErrorAction SilentlyContinue).Count
     Check "Servers stopped" ($left -eq 0) "still listening: $left"
     $errors = @(Get-Content "$logs\dropgenius.err.log" -ErrorAction SilentlyContinue | Where-Object { $_ -match "Traceback|\bERROR\b" })
     Check "No server errors in the DropGenius log" ($errors.Count -eq 0) "$($errors.Count) lines"
-    $leak = @(Get-ChildItem $logs -File | Get-Content -ErrorAction SilentlyContinue | Where-Object { $_ -match "dsk_" }).Count
-    Check "No DropShop key in any log" ($leak -eq 0)
+    # This run's logs and DropShop's own logs must never contain the key itself.
+    $logFiles = @(Get-ChildItem $logs -File) + @(Get-ChildItem "$Repo\shop\logs" -File -Filter *.log -ErrorAction SilentlyContinue)
+    $leak = 0
+    if ($secret) { $leak = @($logFiles | Get-Content -ErrorAction SilentlyContinue | Where-Object { $_.Contains($secret) }).Count }
+    $secret = $null
+    Check "No DropShop key in any log (this run's and DropShop's)" ($leak -eq 0)
     Note ("Done in {0:N0} s. {1} failed. Logs: {2}" -f ((Get-Date) - $started).TotalSeconds, $script:failed, $logs)
 }
 if ($script:failed -gt 0) { exit 1 } else { exit 0 }

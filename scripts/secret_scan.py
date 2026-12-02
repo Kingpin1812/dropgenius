@@ -30,7 +30,12 @@ PATTERNS = {
 SKIP_PARTS = {"tests", "test", "evals", "node_modules", ".venv"}
 SKIP_PREFIXES = ("docs/superpowers/",)  # implementation plans quote fake example keys
 SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".webp", ".lock", ".dump", ".pdf"}
-FORBIDDEN_FILES = {".env"}  # must never be tracked
+ALLOWED_ENV_FILES = {".env.example"}  # placeholders only
+
+
+def is_forbidden(name: str) -> bool:
+    """`.env` and its variants (.env.local, .env.production, ...) must never be tracked."""
+    return (name == ".env" or name.startswith(".env.")) and name not in ALLOWED_ENV_FILES
 
 
 def tracked_files(root: Path) -> list[Path]:
@@ -48,7 +53,7 @@ def scan(root: Path) -> list[str]:
     findings: list[str] = []
     for path in tracked_files(root):
         rel = path.relative_to(root)
-        if rel.name in FORBIDDEN_FILES:
+        if is_forbidden(rel.name):
             findings.append(f"{rel}: this file must never be committed")
             continue
         if SKIP_PARTS & set(rel.parts) or rel.suffix.lower() in SKIP_SUFFIXES:
