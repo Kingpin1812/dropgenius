@@ -1,27 +1,95 @@
 # DropGenius AI
 
-An AI-assisted dropshipping operations platform. Specialised agents will research
-products, compare suppliers, calculate margins with plain (non-AI) code, draft
-store listings and marketing, and **always wait for your approval** before
-anything spends money or publishes.
+**An AI-assisted dropshipping operations platform that never spends money or publishes anything without a human's approval.**
 
-> **Current status: Phase 5 — product validation (costs and margin), with a web dashboard.**
-> What works today:
-> - Login with roles, user admin, an audit log, products and suppliers (Phase 1).
-> - The local AI model with safety checks and Langfuse tracing (Phase 2).
-> - **Product research:** start a run from Google Trends (India) and/or topics you type. The system finds product
->   candidates, gathers evidence from the web (SearXNG) and YouTube, scores each candidate 0–100 with a fixed formula,
->   and lets you shortlist the good ones into products.
->
-> - **Dashboard (Phase 3b):** log in at http://127.0.0.1:3000, start research, watch it run, read the evidence, and
->   shortlist or dismiss candidates. See section 8.
-> - **Suppliers (Phase 4):** for each shortlisted product, record supplier offers by hand or from a CSV file, compare
->   them side by side (missing details shown as "Unknown", never guessed), mark a preferred offer, and find supplier
->   leads on the web. Only an admin can mark a supplier verified. See section 9.
-> - **Validation (Phase 5):** set your pricing settings once, then enter a selling price on a product to see landed
->   cost, margins, break-even price and break-even ROAS, worked out exactly (no AI), with every formula shown. The
->   result is approved / needs review / rejected with reasons; an admin can override with a reason. See section 10.
-> See `PRD.md` for the roadmap, `memory.md` for progress, and `docs/phase-reports/` for what each phase built.
+AI agents research trending products, compare suppliers and draft listings and marketing. Plain code (not AI) works out every price, margin and total. Every step that would spend money or reach customers stops and waits for a person to approve it. DropGenius comes with **DropShop**, its own small test shop, so the whole journey from product idea to paid test order can run on one computer.
+
+> **Status:** all planned phases (0–12b) are built, tested and merged. The project runs **locally** and is **local-first**: the AI model runs on your own machine through Ollama, and DropShop takes **test payments only**, so no money moves. It has not been through a production security review; read [docs/deployment.md](docs/deployment.md) before putting it on the internet.
+
+![DropGenius AI architecture](docs/architecture.png)
+
+## What it does
+
+| Area | What you get |
+|---|---|
+| **Product research** | Collects signals from Google Trends, a private SearXNG search engine and YouTube. Scores each candidate 0–100 with a fixed, explainable formula, keeping the source links and times as evidence. |
+| **Suppliers** | Records supplier offers by hand or from a CSV file and compares them side by side. Missing details show as *Unknown*, never guessed. Only an admin can mark a supplier verified. |
+| **Validation** | Works out landed cost, margin, break-even price and break-even ROAS with exact decimal arithmetic and shows every formula. Gives a verdict (approved / needs review / rejected) with its reasons. |
+| **Workflows and approvals** | A LangGraph pipeline with real approval steps. Each approval is tied to the exact action it approves, so a changed action needs a new approval. The workflow can resume after a restart. |
+| **Store (DropShop)** | Its own shop: storefront, cart, test-mode checkout and an admin area. DropGenius sends listings to it as **drafts only**, and a person publishes them. |
+| **Marketing drafts** | AI-written product copy for several channels. They stay drafts: nothing is ever posted. |
+| **Sales analytics** | Revenue, orders, costs and profit from synced DropShop orders, all worked out in code. |
+| **Monitoring** | OpenTelemetry traces (Jaeger), Prometheus metrics, Grafana dashboards, and an Observer that raises incidents (optionally to Telegram). |
+| **Evaluations** | Fixed test cases for three AI agents (product extraction, trend products and marketing copy), scored by fixed rules rather than by another AI. They include prompt-injection cases. A drop below the saved baseline blocks a release. |
+| **Look and feel** | An Apple-style interface for both websites, with automatic dark mode and support for reduced motion, reduced transparency and higher contrast. |
+
+## Safety by design
+
+- **Human approval is a real workflow step**, not an instruction in a prompt, and the AI cannot skip it. Tests prove that protected actions cannot run without approval.
+- **AI never does the maths.** Prices, margins, totals and analytics come from tested, deterministic code.
+- **Dry run by default:** `DRY_RUN=true` and `EXTERNAL_WRITES_ENABLED=false`.
+- **Outside content is untrusted.** Web pages, videos and supplier text are kept apart from the agents' instructions, and the agents' structured output is checked before it is used.
+- **Logins and audit:** user roles (admin and operator), login rate limits, account lockout, and an audit log of approvals and writes.
+- **No secrets in git.** Keys live only in a local `.env`, and a secret scanner runs over the tracked files.
+
+More detail: [docs/safety.md](docs/safety.md) and [docs/threat-model.md](docs/threat-model.md).
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Dashboard and shop websites | Next.js 16, React 19, Tailwind CSS 4, Vitest |
+| Backend APIs | Python 3.11, FastAPI, Pydantic, SQLAlchemy, Alembic |
+| Agent workflows | LangGraph (Postgres checkpointer) |
+| AI model | Ollama, running locally (`llama3.2` by default) |
+| Data | PostgreSQL 16 (pgvector image), Redis 7 |
+| Research sources | Google Trends, SearXNG (self-hosted), YouTube Data API |
+| Observability | Langfuse, OpenTelemetry, Jaeger, Prometheus, Grafana |
+| Tests | pytest, Vitest and Testing Library, evaluation datasets, an end-to-end script |
+
+## Quick start (Windows PowerShell)
+
+You need Python 3.11+, Node.js 20.9+, Docker Desktop (running) and Ollama. Run these commands in the project folder; the numbered sections further down explain each step.
+
+```powershell
+# 1. Settings: copy the template. Your real keys go in .env, which git ignores.
+Copy-Item .env.example .env
+
+# 2. Database and cache
+docker compose --profile core up -d
+
+# 3. Backend: install, create the tables, create your admin login (it asks for a password)
+cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -c requirements-lock.txt -e ".[dev]"
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m app.cli create-admin --email you@example.com
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --timeout-keep-alive 30
+
+# 4. Dashboard (in a second PowerShell window, from the project folder)
+cd frontend
+npm ci
+npm run dev
+```
+
+Then open **http://127.0.0.1:3000** and log in. To set up DropShop, follow [section 12](#12-dropshop-your-own-shop-phase-7a). After that, start it with `scripts\start-dropshop.ps1` and open http://127.0.0.1:3100.
+
+Run every quality check (lint, types and tests) with `powershell -ExecutionPolicy Bypass -File scripts\check.ps1`.
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| This README, sections 1–21 below | The full step-by-step guide to setting up and using each feature |
+| [PRD.md](PRD.md) | Product requirements and roadmap |
+| [docs/architecture.md](docs/architecture.md) | How the pieces fit together |
+| [docs/phase-reports/](docs/phase-reports/) | What each phase built and how it was tested |
+| [docs/deployment.md](docs/deployment.md) and [docs/runbooks/](docs/runbooks/) | Going live, backups, incidents and rotating keys |
+| [FREE_APIS_AND_AGENT_TOOLS.md](FREE_APIS_AND_AGENT_TOOLS.md) | The external APIs and tools considered, with their free-tier limits |
+
+## Known limitations
+
+DropShop payments are test-mode only, and marketing drafts are never posted. No live supplier marketplace is connected yet, and the small local model is slow on a CPU. [Section 21](#21-known-limitations) has the full list.
 
 ---
 
