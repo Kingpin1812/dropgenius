@@ -1167,6 +1167,45 @@ What it leaves and changes:
 - `rotate-keys.md`;
 - `deploy-and-rollback.md`.
 
+## 17c. Look and feel (Phase 12)
+
+The dashboard was restyled in an Apple-like way. Nothing about what it does changed: same pages, buttons, approvals and safety rules.
+
+**What changed**
+- **Layout:** a translucent sidebar on the left on a computer. On a phone, a sticky bar of tabs at the top that you can swipe sideways.
+- **Colours and type:** calmer colours, the system font (San Francisco on a Mac, Segoe UI on Windows), and one set of text sizes (title, headline, body, footnote).
+- **Shapes:** rounded cards and inputs.
+- **Feedback:** buttons shrink slightly when you press them. Dialogs fade in.
+- **Dark mode follows your computer.** Windows: Settings → Personalization → Colors → "Choose your mode". macOS: System Settings → Appearance. There is no switch inside the app.
+- **Accessibility:**
+  - If you turn on "reduce motion" (Windows: Settings → Accessibility → Visual effects → Animation effects off), the press and fade animations stop.
+  - With "reduce transparency" on, the sidebar becomes solid.
+  - With "increase contrast" on, borders get darker.
+  - Every button and link shows a blue ring when you reach it with the Tab key.
+
+**For developers.** Colours live in one place, `frontend/app/globals.css`, as named tokens with a light value and a dark value: `bg-surface`, `text-label-2`, `bg-accent-fill`, and so on. Shared button, card and input styles are in `frontend/lib/ui.ts`. A test (`frontend/lib/palette-guard.test.ts`) fails if anyone writes a raw Tailwind colour such as `bg-stone-100` or `text-red-700`. Use a token instead, so dark mode keeps working.
+
+**Screenshot tool.** It takes pictures of every main page in light and dark mode, on a computer-sized screen (1280×800) and a phone-sized screen (375×812). Use it after changing the look.
+
+1. **First time only.** Run these in PowerShell, from the repo folder. They create a private tools folder and install Playwright 1.65.3. Playwright drives your installed Microsoft Edge, so no browser is downloaded.
+   ```powershell
+   .\backend\.venv\Scripts\python.exe -m venv .tools-venv
+   $tools = "$PWD\.tools-venv\Scripts\python.exe"
+   .\backend\.venv\Scripts\python.exe -m pip --python $tools install "playwright==1.65.3"
+   ```
+2. **Each time.** Docker's Postgres must be running (`docker compose --profile core up -d`). Ports 3000 and 8010 must be free, so stop your own `npm run dev` first.
+   ```powershell
+   .\.tools-venv\Scripts\python.exe scripts\ui-screenshots.py
+   ```
+
+The tool does the following:
+- It starts the backend and the dashboard, then stops both at the end.
+- It logs in as a new temporary admin, `ui-shot-<time>@example.org`. The password is random and is never shown or saved.
+- It adds one test product with a 120-character name, to prove long names don't break the layout.
+- It prints the folder with the pictures: `%TEMP%\dropgenius-ui-<time>\`.
+
+The test user and product stay in your local dev database, clearly named, like the other check scripts. Nothing leaves your PC.
+
 ## 18. Running the checks
 
 **All quality checks** (backend: lint, formatting, type check, all tests; dashboard: lint, types, tests) — in the
