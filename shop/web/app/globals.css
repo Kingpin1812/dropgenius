@@ -1,1 +1,162 @@
 @import "tailwindcss";
+
+/* Phase 12 design tokens (Apple-style). Light values here, dark values below; every
+   component uses these through Tailwind (bg-surface, text-label-2, border-separator, …).
+   Raw palette classes are banned by lib/palette-guard.test.ts. */
+:root {
+  color-scheme: light dark;
+  --bg: #f5f5f7;
+  --surface: #ffffff;
+  --surface-2: #fbfbfd;
+  --fill: #e8e8ed;
+  --label: #1d1d1f;
+  --label-2: #6e6e73;
+  --separator: #d2d2d7;
+  --accent: #0066cc;
+  --accent-fill: #0071e3;
+  --accent-tint: #e8f2fd;
+  --success: #1d7a35;
+  --success-tint: #e3f4e7;
+  --warning: #a14a00;
+  --warning-tint: #fdf0e0;
+  --danger: #c4001a;
+  --danger-tint: #fdecee;
+  --card-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 1px 1px rgb(0 0 0 / 0.02);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --surface-2: #2c2c2e;
+    --fill: #2c2c2e;
+    --label: #f5f5f7;
+    --label-2: #a1a1a6;
+    --separator: #38383a;
+    --accent: #2997ff;
+    --accent-fill: #0071e3;
+    --accent-tint: #0a2540;
+    --success: #30d158;
+    --success-tint: #0f2e18;
+    --warning: #ffb340;
+    --warning-tint: #33230a;
+    --danger: #ff6961;
+    --danger-tint: #3a1214;
+    --card-shadow: none;
+  }
+}
+
+/* Increase contrast: hairlines become clearly visible. */
+@media (prefers-contrast: more) {
+  :root {
+    --separator: var(--label-2);
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fill: var(--fill);
+  --color-label: var(--label);
+  --color-label-2: var(--label-2);
+  --color-separator: var(--separator);
+  --color-accent: var(--accent);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-tint: var(--accent-tint);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-warning: var(--warning);
+  --color-warning-tint: var(--warning-tint);
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --shadow-card: var(--card-shadow);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+
+  /* Type scale: tight, negative tracking on large sizes; looser on small ones. */
+  --text-title1: 1.75rem;
+  --text-title1--line-height: 1.15;
+  --text-title1--letter-spacing: -0.022em;
+  --text-title1--font-weight: 700;
+  --text-title2: 1.375rem;
+  --text-title2--line-height: 1.2;
+  --text-title2--letter-spacing: -0.018em;
+  --text-title2--font-weight: 600;
+  --text-headline: 1.0625rem;
+  --text-headline--line-height: 1.3;
+  --text-headline--letter-spacing: -0.01em;
+  --text-headline--font-weight: 600;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-callout: 0.9375rem;
+  --text-callout--line-height: 1.45;
+  --text-footnote: 0.8125rem;
+  --text-footnote--line-height: 1.4;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.35;
+  --text-caption--letter-spacing: 0.01em;
+  --text-caption--font-weight: 500;
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  ::selection {
+    background: var(--accent-tint);
+  }
+}
+
+@layer components {
+  /* Translucent chrome (sidebar, phone bar): content shows softly through it. */
+  .material {
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .material {
+    background: var(--surface);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* Dialogs materialize: fade and grow slightly from 96 %; the backdrop fades. */
+dialog[open] {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 200ms cubic-bezier(0.2, 0, 0, 1),
+    transform 200ms cubic-bezier(0.2, 0, 0, 1);
+}
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+dialog[open]::backdrop {
+  opacity: 1;
+  transition: opacity 200ms ease-out;
+}
+@starting-style {
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog[open] {
+    transform: none;
+    transition: opacity 150ms ease-out;
+  }
+  @starting-style {
+    dialog[open] {
+      transform: none;
+    }
+  }
+}
