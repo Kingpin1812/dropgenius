@@ -1167,12 +1167,14 @@ What it leaves and changes:
 - `rotate-keys.md`;
 - `deploy-and-rollback.md`.
 
-## 17c. Look and feel (Phase 12)
+## 17c. Look and feel (Phases 12 and 12b)
 
-The dashboard was restyled in an Apple-like way. Nothing about what it does changed: same pages, buttons, approvals and safety rules.
+The dashboard (Phase 12) and DropShop's website (Phase 12b: the shop and the shop admin) were restyled in the same Apple-like way. Nothing about what they do changed: same pages, buttons, cart, test payments, approvals and safety rules.
 
 **What changed**
-- **Layout:** a translucent sidebar on the left on a computer. On a phone, a sticky bar of tabs at the top that you can swipe sideways, with your email and role under the name.
+- **Layout:**
+  - **Dashboard and shop admin:** a translucent sidebar on the left on a computer. On a phone, a sticky bar of tabs at the top that you can swipe sideways, with your email (and, in the dashboard, your role) under the name.
+  - **Shop:** a translucent header with the cart that stays at the top while you scroll. The "test mode, no money moves" line stays at the bottom of every page.
 - **Colours and type:** calmer colours, the system font (San Francisco on a Mac, Segoe UI on Windows), and one set of text sizes (title, headline, body, footnote).
 - **Shapes:** rounded cards and inputs.
 - **Feedback:** buttons shrink slightly when you press them. Dialogs fade in.
@@ -1183,7 +1185,7 @@ The dashboard was restyled in an Apple-like way. Nothing about what it does chan
   - With "increase contrast" on, borders get darker.
   - With the Tab key you always see where you are. Buttons, fields, sidebar rows and evidence links show a blue ring. A few other links, checkboxes and drop-downs show the browser's own outline. With a Windows contrast theme on, the outline shows in that theme's colours.
 
-**For developers.** Colours live in one place, `frontend/app/globals.css`, as named tokens with a light value and a dark value: `bg-surface`, `text-label-2`, `bg-accent-fill`, and so on. Shared button, card and input styles are in `frontend/lib/ui.ts`. A test (`frontend/lib/palette-guard.test.ts`) fails if anyone writes a raw Tailwind colour such as `bg-stone-100` or `text-red-700`. Use a token instead, so dark mode keeps working.
+**For developers.** Each website has its own copy of the same files: `frontend/` for the dashboard and `shop/web/` for DropShop. Keep the two in step. Colours live in one place, `app/globals.css`, as named tokens with a light value and a dark value: `bg-surface`, `text-label-2`, `bg-accent-fill`, and so on. Shared button, card and input styles are in `lib/ui.ts`. A test (`lib/palette-guard.test.ts`) fails if anyone writes a raw Tailwind colour such as `bg-stone-100` or `text-red-700`. Use a token instead, so dark mode keeps working.
 
 **Screenshot tool.** It takes pictures of every main page in light and dark mode, on a computer-sized screen (1280×800) and a phone-sized screen (375×812). Use it after changing the look.
 
@@ -1193,18 +1195,21 @@ The dashboard was restyled in an Apple-like way. Nothing about what it does chan
    $tools = "$PWD\.tools-venv\Scripts\python.exe"
    .\backend\.venv\Scripts\python.exe -m pip --python $tools install "playwright==1.65.3"
    ```
-2. **Each time.** Docker's Postgres must be running (`docker compose --profile core up -d`). Ports 3000 and 8010 must be free, so stop your own `npm run dev` first.
+2. **Each time.** Docker's Postgres must be running (`docker compose --profile core up -d`).
+   - For the dashboard, ports 3000 and 8010 must be free, so stop your own `npm run dev` first.
+   - For DropShop, ports 3100 and 8020 must be free, so stop DropShop first (`scripts\stop-dropshop.ps1`).
    ```powershell
-   .\.tools-venv\Scripts\python.exe scripts\ui-screenshots.py
+   .\.tools-venv\Scripts\python.exe scripts\ui-screenshots.py                 # the dashboard
+   .\.tools-venv\Scripts\python.exe scripts\ui-screenshots.py --target shop   # DropShop
    ```
 
 The tool does the following:
-- It starts the backend and the dashboard, then stops both at the end.
+- It starts that website and its server, then stops both at the end.
 - It logs in as a new temporary admin, `ui-shot-<time>@example.org`. The password is random and is never shown or saved.
-- It uses one test product with a 120-character name, to prove long names don't break the layout. It makes the product on the first run and reuses it after that.
-- It prints the folder with the pictures: `%TEMP%\dropgenius-ui-<time>\`.
+- It uses one test product with a 120-character name, to prove long names don't break the layout. It makes the product on the first run and reuses it after that. In DropShop the test product is a draft (SKU `UICHECK-LONG`), so shoppers never see it.
+- It prints the folder with the pictures: `%TEMP%\dropgenius-ui-<time>\` or `%TEMP%\dropshop-ui-<time>\`.
 
-The test product and the test users stay in your local dev database. Each run adds one user. They are clearly named, like the other check scripts' records. The dashboard has no delete button for them; they are harmless, because nobody knows their passwords. The tool prints which records it used, even when a run fails. Nothing leaves your PC.
+The test product and the test users stay in your local dev database. Each run adds one user. They are clearly named, like the other check scripts' records. Neither website has a delete button for test admins; they are harmless, because nobody knows their passwords. The tool prints which records it used, even when a run fails. Nothing leaves your PC.
 
 ## 18. Running the checks
 
