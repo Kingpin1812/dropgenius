@@ -4,9 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { detailOf, UNREACHABLE } from "@/lib/detail";
-
-const INPUT =
-  "rounded-md border border-stone-300 bg-white px-3 py-2 text-base font-normal outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
+import { BUTTON_PRIMARY, INPUT } from "@/lib/ui";
 
 export function LoginForm({ expired }: { expired: boolean }) {
   const router = useRouter();
@@ -41,20 +39,20 @@ export function LoginForm({ expired }: { expired: boolean }) {
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       {expired && !error && (
-        <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <p className="rounded-[10px] bg-warning-tint px-3 py-2 text-callout text-warning">
           Your session ended. Please log in again.
         </p>
       )}
       {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-callout text-danger">
           {error}
         </p>
       )}
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className="flex flex-col gap-1.5 text-footnote font-medium text-label-2">
         Email
         <input name="email" type="email" autoComplete="username" required className={INPUT} />
       </label>
-      <label className="flex flex-col gap-1 text-sm font-medium">
+      <label className="flex flex-col gap-1.5 text-footnote font-medium text-label-2">
         Password
         <input
           name="password"
@@ -67,7 +65,7 @@ export function LoginForm({ expired }: { expired: boolean }) {
       <button
         type="submit"
         disabled={busy}
-        className="rounded-md bg-stone-900 px-4 py-2 font-medium text-white transition-colors hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-60"
+        className={`${BUTTON_PRIMARY} mt-1 py-2.5`}
       >
         {busy ? "Logging in…" : "Log in"}
       </button>

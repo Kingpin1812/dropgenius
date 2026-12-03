@@ -13,6 +13,11 @@ export const MIGRATED: string[] = [
   "lib/ui.ts",
   "components/ui",
   "components/evals/GateBadge.tsx",
+  "app",
+  "components/AppNav.tsx",
+  "components/LogoutButton.tsx",
+  "components/LoginForm.tsx",
+  "components/BackendDown.tsx",
 ];
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
