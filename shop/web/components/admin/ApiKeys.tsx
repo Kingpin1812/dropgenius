@@ -69,11 +69,11 @@ export function ApiKeys() {
 
   return (
     <div className="flex flex-col gap-6">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
       {created && (
-        <div className={`${CARD} flex flex-col gap-2 border-amber-300 bg-amber-50`}>
+        <div className="flex flex-col gap-2 rounded-[14px] border border-warning/40 bg-warning-tint p-5 text-label">
           <p className="font-medium">Your new key</p>
-          <code className="break-all rounded bg-white px-2 py-1 text-sm">{created}</code>
+          <code className="break-all rounded bg-surface px-2 py-1 text-sm">{created}</code>
           <p className="text-sm">Copy it now. It won&apos;t be shown again.</p>
           <div className="flex gap-3">
             <button type="button" className={BUTTON_SECONDARY} onClick={() => void navigator.clipboard?.writeText(created)}>
@@ -99,7 +99,7 @@ export function ApiKeys() {
         </label>
         <button type="submit" disabled={busy} className={BUTTON_PRIMARY}>Create key</button>
       </form>
-      {keys && keys.length === 0 && <p className="text-sm text-stone-600">No keys yet.</p>}
+      {keys && keys.length === 0 && <p className="text-sm text-label-2">No keys yet.</p>}
       {keys && keys.length > 0 && (
         <ul className="flex flex-col gap-2">
           {keys.map((k) => (
@@ -107,7 +107,7 @@ export function ApiKeys() {
               <div className="text-sm">
                 <p className="font-medium">{k.name} · {SCOPES[k.scope]}</p>
                 <p className="font-mono">{k.prefix}</p>
-                <p className="text-stone-600">Last used: {when(k.last_used_at)}{k.revoked_at ? " · Revoked" : ""}</p>
+                <p className="text-label-2">Last used: {when(k.last_used_at)}{k.revoked_at ? " · Revoked" : ""}</p>
               </div>
               {!k.revoked_at && (
                 <button type="button" className={BUTTON_DANGER} onClick={() => setRevoking(k)}>Revoke</button>

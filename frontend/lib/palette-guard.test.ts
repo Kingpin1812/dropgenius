@@ -47,6 +47,13 @@ describe("palette guard", () => {
     expect(linesMatching(LOW_CONTRAST)).toEqual([]);
   });
 
+  // `none` inside the shadow list voids the whole box-shadow, focus ring included, so a card
+  // that is also a link would lose its ring in dark mode (found in Phase 12b on shop tiles).
+  it("never sets --card-shadow to none (it would erase focus rings on cards)", () => {
+    const css = readFileSync(join(ROOT, "app/globals.css"), "utf8");
+    expect(css).not.toMatch(/--card-shadow:\s*none/);
+  });
+
   it("globals.css defines the tokens and the type scale", () => {
     const css = readFileSync(join(ROOT, "app/globals.css"), "utf8");
     for (const token of ["--color-surface", "--color-label-2", "--text-title1", "--color-accent-fill"]) {

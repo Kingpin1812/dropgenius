@@ -14,7 +14,7 @@ export function DeleteProduct({ id, name }: { id: string; name: string }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-2">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
       <div>
         <button type="button" className={BUTTON_DANGER} onClick={() => setOpen(true)}>
           Delete product

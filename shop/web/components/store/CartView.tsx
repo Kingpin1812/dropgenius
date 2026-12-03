@@ -39,8 +39,8 @@ export function CartView() {
       </p>
     );
   }
-  if (error) return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>;
-  if (!products) return <p className="text-sm text-stone-500">Loading your cart…</p>;
+  if (error) return <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>;
+  if (!products) return <p className="text-sm text-label-2">Loading your cart…</p>;
 
   const available = lines.filter((l) => products.has(l.productId));
   const currency = available[0] ? products.get(available[0].productId)!.currency : "INR";
@@ -57,7 +57,7 @@ export function CartView() {
             <li key={line.productId} className={`${CARD} flex flex-wrap items-center justify-between gap-3`}>
               <div className="min-w-0">
                 <p className="font-medium [overflow-wrap:anywhere]">{p ? p.name : "No longer available"}</p>
-                {p && <p className="text-sm text-stone-600">{formatPrice(p.price, p.currency)} each</p>}
+                {p && <p className="text-sm text-label-2">{formatPrice(p.price, p.currency)} each</p>}
               </div>
               <div className="flex items-center gap-2">
                 {p && (
@@ -82,8 +82,8 @@ export function CartView() {
           );
         })}
       </ul>
-      <p className="text-lg font-semibold">Estimated subtotal: {formatPrice(subtotal, currency)}</p>
-      <p className="text-sm text-stone-600">The final total is confirmed when you place the order.</p>
+      <p className="text-headline">Estimated subtotal: {formatPrice(subtotal, currency)}</p>
+      <p className="text-sm text-label-2">The final total is confirmed when you place the order.</p>
       {available.length > 0 && (
         <div>
           <Link href="/checkout" className={BUTTON_PRIMARY}>Checkout</Link>

@@ -1,15 +1,31 @@
-// Shared class names. Buttons get press feedback (scale 0.97, 150 ms ease-out) and no
-// other motion: this dashboard is used many times a day. Reduced-motion users get none.
-const PRESS =
-  "transition-[transform,background-color,color] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-60";
+// Shared class names (Phase 12b: the same Apple-style tokens and values as the DropGenius
+// dashboard's frontend/lib/ui.ts; keep the two in step). Buttons press in (scale 0.97, 120 ms
+// ease-out) and do nothing else. Reduced-motion users get no scale. Every control shows a
+// focus ring for keyboards.
+// `outline-hidden` (not `outline-none`): Windows contrast themes drop the box-shadow ring but
+// paint this transparent outline, so keyboard focus stays visible there too.
+export const FOCUS =
+  "outline-hidden focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg";
 
-export const BUTTON_PRIMARY = `rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white [@media(hover:hover)]:hover:bg-stone-700 ${PRESS}`;
+const PRESS = `transition-[transform,background-color,color,filter] duration-[120ms] ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
 
-export const BUTTON_SECONDARY = `rounded-md border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-stone-800 [@media(hover:hover)]:hover:bg-stone-100 ${PRESS}`;
+const BUTTON = "rounded-[10px] px-4 py-2 text-callout font-medium";
 
-export const BUTTON_DANGER = `rounded-md border border-red-200 bg-white px-4 py-2 text-sm font-medium text-red-700 [@media(hover:hover)]:hover:bg-red-50 ${PRESS}`;
+// White on #0071e3 is 4.6:1 in both themes (the fill does not change in dark mode).
+export const BUTTON_PRIMARY = `${BUTTON} bg-accent-fill text-[#fff] [@media(hover:hover)]:hover:brightness-110 ${PRESS}`;
 
-export const CARD = "rounded-lg border border-stone-200 bg-white p-4";
+export const BUTTON_SECONDARY = `${BUTTON} bg-fill text-label [@media(hover:hover)]:hover:brightness-95 dark:[@media(hover:hover)]:hover:brightness-125 ${PRESS}`;
 
-export const INPUT =
-  "rounded-md border border-stone-300 bg-white px-3 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-stone-900";
+export const BUTTON_DANGER = `${BUTTON} bg-danger-tint text-danger [@media(hover:hover)]:hover:brightness-95 dark:[@media(hover:hover)]:hover:brightness-125 ${PRESS}`;
+
+export const CARD = "rounded-[14px] border border-separator/60 bg-surface p-5 shadow-card";
+
+export const INPUT = `rounded-[10px] border border-separator bg-surface px-3 py-2 text-base text-label placeholder:text-label-2 ${FOCUS}`;
+
+export const LINK = `rounded-sm text-accent underline-offset-2 [@media(hover:hover)]:hover:underline ${FOCUS}`;
+
+export const PAGE_TITLE = "text-title1 text-label";
+
+export const SECTION_TITLE = "text-headline text-label";
+
+export const MUTED = "text-footnote text-label-2";

@@ -79,7 +79,7 @@ export function CheckoutForm() {
   return (
     <form onSubmit={onSubmit} noValidate className={`${CARD} flex flex-col gap-4`}>
       {failure && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {failure}
         </p>
       )}
@@ -99,13 +99,13 @@ export function CheckoutForm() {
             className={INPUT}
           />
           {errors[f.name] && (
-            <span id={`checkout-${f.name}-error`} className="text-red-700">
+            <span id={`checkout-${f.name}-error`} className="text-danger">
               {errors[f.name]}
             </span>
           )}
         </div>
       ))}
-      <p className="text-sm text-stone-600">Delivery in India. You pay on the next page (test mode).</p>
+      <p className="text-sm text-label-2">Delivery in India. You pay on the next page (test mode).</p>
       <div>
         <button type="submit" disabled={busy} className={BUTTON_PRIMARY}>
           {busy ? "Placing order…" : "Place order"}

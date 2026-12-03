@@ -9,7 +9,7 @@ import { BUTTON_PRIMARY, INPUT } from "@/lib/ui";
 export function AddToCart({ productId, stock }: { productId: string; stock: number }) {
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
-  if (stock <= 0) return <p className="font-medium text-stone-600">Sold out</p>;
+  if (stock <= 0) return <p className="font-medium text-label-2">Sold out</p>;
   const max = Math.min(10, stock);
 
   return (

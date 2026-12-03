@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { LINK } from "@/lib/ui";
+
 export function LogoutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -10,7 +12,7 @@ export function LogoutButton() {
     <button
       type="button"
       disabled={busy}
-      className="text-sm text-stone-700 hover:text-stone-950"
+      className={`${LINK} px-1 py-0.5 text-footnote disabled:opacity-50`}
       onClick={async () => {
         setBusy(true);
         await fetch("/api/admin/logout", { method: "POST" }).catch(() => null);

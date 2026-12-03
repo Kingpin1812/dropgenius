@@ -85,7 +85,7 @@ export function ProductForm({ product }: { product?: AdminProduct }) {
       <label htmlFor={`product-${name}`} className="font-medium">{label}</label>
       {input}
       {name !== "description" && errors[name] && (
-        <span id={`product-${name}-error`} className="text-red-700">{errors[name]}</span>
+        <span id={`product-${name}-error`} className="text-danger">{errors[name]}</span>
       )}
     </div>
   );
@@ -97,7 +97,7 @@ export function ProductForm({ product }: { product?: AdminProduct }) {
   return (
     <form onSubmit={onSubmit} noValidate className={`${CARD} flex flex-col gap-4`}>
       {failure && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {failure.message}
           {failure.existingId && (
             <>

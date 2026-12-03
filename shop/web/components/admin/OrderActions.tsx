@@ -31,7 +31,7 @@ export function OrderActions({ order }: { order: Pick<Order, "id" | "status"> })
   const canCancel = order.status === "pending" || order.status === "paid";
   return (
     <div className="flex flex-col gap-3">
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
       <div className="flex flex-wrap gap-3">
         {order.status === "paid" && (
           <button type="button" disabled={busy} className={BUTTON_PRIMARY} onClick={() => void act("ship")}>
