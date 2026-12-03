@@ -4,7 +4,7 @@
 export function ProductImage({ src, alt }: { src: string | null; alt: string }) {
   if (!src) {
     return (
-      <div className="flex aspect-square w-full items-center justify-center rounded-md bg-stone-100 text-sm text-stone-500">
+      <div className="flex aspect-square w-full items-center justify-center rounded-[10px] bg-fill text-footnote text-label">
         No image
       </div>
     );
@@ -15,7 +15,7 @@ export function ProductImage({ src, alt }: { src: string | null; alt: string }) 
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
-      className="aspect-square w-full rounded-md bg-stone-100 object-cover"
+      className="aspect-square w-full rounded-[10px] bg-fill object-cover"
     />
   );
 }

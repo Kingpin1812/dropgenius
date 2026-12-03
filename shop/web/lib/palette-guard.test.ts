@@ -7,7 +7,15 @@ import { describe, expect, it } from "vitest";
 // Phase 12b: DropShop uses the same design tokens as the dashboard (app/globals.css), never raw palette colours,
 // so every screen follows dark mode. Each migrated folder or file is added here; at the end
 // this covers all of app/ and components/.
-export const MIGRATED: string[] = ["app/layout.tsx", "app/globals.css", "lib/ui.ts"];
+export const MIGRATED: string[] = [
+  "app/layout.tsx",
+  "app/globals.css",
+  "lib/ui.ts",
+  "app/(store)",
+  "app/not-found.tsx",
+  "components/store",
+  "components/ui",
+];
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RAW =

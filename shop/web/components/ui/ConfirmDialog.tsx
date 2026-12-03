@@ -35,12 +35,12 @@ export function ConfirmDialog({ open, title, body, confirmLabel, busy, onConfirm
         event.preventDefault(); // we decide: never close mid-request
         if (!busy) onCancel();
       }}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg bg-white p-6 shadow-xl backdrop:bg-stone-950/40"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-[18px] bg-surface p-6 text-label shadow-2xl backdrop:bg-[rgb(0_0_0/0.4)]"
     >
-      <h2 id={titleId} className="text-lg font-semibold">
+      <h2 id={titleId} className="text-headline">
         {title}
       </h2>
-      <p className="mt-2 text-sm text-stone-700 [overflow-wrap:anywhere]">{body}</p>
+      <p className="mt-2 text-sm text-label-2 [overflow-wrap:anywhere]">{body}</p>
       <div className="mt-6 flex justify-end gap-3">
         <button type="button" onClick={onCancel} disabled={busy} className={BUTTON_SECONDARY}>
           Cancel
