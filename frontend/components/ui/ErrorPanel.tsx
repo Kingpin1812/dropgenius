@@ -4,7 +4,7 @@ export function ErrorPanel({ message, onRetry }: { message: string; onRetry?: ()
   return (
     <div
       role="alert"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] bg-danger-tint px-4 py-3 text-callout text-danger"
     >
       <span className="min-w-0 break-words">{message}</span>
       {onRetry && (

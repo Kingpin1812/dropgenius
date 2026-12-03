@@ -125,7 +125,9 @@ describe("product page actions", () => {
       delivery_max_days: null,
       source_url: null,
     });
-  });
+    // Types into many fields: about 4–5 s alone, over the 5 s default when every test file
+    // runs at once on this laptop. A longer limit, same assertions.
+  }, 15_000);
 
   it("a mistyped number is reported, never saved as Unknown", async () => {
     // Review I-5: "100 pcs" in a number field was silently sent as null.

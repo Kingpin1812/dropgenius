@@ -17,9 +17,9 @@ const MISSING_LABELS: Record<string, string> = {
 };
 
 const VERIFICATION: Record<VerificationStatus, { label: string; tone: string }> = {
-  unverified: { label: "Unverified", tone: "bg-stone-100 text-stone-700" },
-  partially_verified: { label: "Partly verified", tone: "bg-amber-50 text-amber-800" },
-  verified: { label: "Verified", tone: "bg-emerald-50 text-emerald-800" },
+  unverified: { label: "Unverified", tone: "bg-fill text-label" },
+  partially_verified: { label: "Partly verified", tone: "bg-warning-tint text-warning" },
+  verified: { label: "Verified", tone: "bg-success-tint text-success" },
 };
 
 export function VerificationBadge({ status }: { status: VerificationStatus }) {
@@ -48,9 +48,9 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function OffersTable({ rows, actions }: { rows: Row[]; actions?: (offer: Offer) => React.ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+    <div className="overflow-x-auto rounded-[14px] border border-separator/60 bg-surface shadow-card">
       <table className="w-full min-w-[64rem] text-left text-sm">
-        <thead className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+        <thead className="border-b border-separator text-xs uppercase tracking-wide text-label-2">
           <tr>
             <th className="px-3 py-2 font-medium">Rank</th>
             <th className="px-3 py-2 font-medium">Supplier</th>
@@ -66,7 +66,7 @@ function OffersTable({ rows, actions }: { rows: Row[]; actions?: (offer: Offer) 
             {actions && <th className="px-3 py-2 font-medium">Action</th>}
           </tr>
         </thead>
-        <tbody className="divide-y divide-stone-100">
+        <tbody className="divide-y divide-separator">
           {rows.map(({ offer: o, compared: c }) => (
             <tr key={o.id} className="align-top">
               <td className="px-3 py-3 font-semibold tabular-nums">{c.rank ? `#${c.rank}` : "—"}</td>
@@ -75,7 +75,7 @@ function OffersTable({ rows, actions }: { rows: Row[]; actions?: (offer: Offer) 
                 <span className="mt-1 flex flex-wrap gap-1">
                   <VerificationBadge status={o.supplier.verification_status} />
                   {o.is_preferred && (
-                    <span className="inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-800">
+                    <span className="inline-flex rounded-full bg-accent-tint px-2 py-0.5 text-xs font-medium text-accent">
                       Preferred
                     </span>
                   )}
@@ -83,7 +83,7 @@ function OffersTable({ rows, actions }: { rows: Row[]; actions?: (offer: Offer) 
               </td>
               <td className="max-w-[12rem] px-3 py-3 [overflow-wrap:anywhere]">
                 {o.product_match}
-                <span className="block text-xs text-stone-500">
+                <span className="block text-xs text-label-2">
                   Returns: {o.return_policy ?? "Unknown"}
                 </span>
               </td>
@@ -96,19 +96,19 @@ function OffersTable({ rows, actions }: { rows: Row[]; actions?: (offer: Offer) 
               <td className="px-3 py-3">
                 {delivery(o)}
                 {o.shipping_destination && (
-                  <span className="block text-xs text-stone-500">Ships to {o.shipping_destination}</span>
+                  <span className="block text-xs text-label-2">Ships to {o.shipping_destination}</span>
                 )}
               </td>
               <td className="px-3 py-3">{rating(o)}</td>
               <td className="max-w-[14rem] px-3 py-3">
                 <span className="font-medium">{capitalize(c.confidence)}</span>
-                <span className="block text-xs text-stone-500">
+                <span className="block text-xs text-label-2">
                   {c.missing.length
                     ? `Missing: ${c.missing.map((m) => MISSING_LABELS[m] ?? m).join(", ")}`
                     : "Nothing missing"}
                 </span>
                 {c.reasons.length > 0 && (
-                  <ul className="mt-1 list-disc pl-4 text-xs text-stone-600">
+                  <ul className="mt-1 list-disc pl-4 text-xs text-label-2">
                     {c.reasons.map((r) => (
                       <li key={r}>{r}</li>
                     ))}
@@ -117,11 +117,11 @@ function OffersTable({ rows, actions }: { rows: Row[]; actions?: (offer: Offer) 
               </td>
               <td className="px-3 py-3">
                 {o.source_url ? <ExternalLink href={o.source_url}>Source</ExternalLink> : "No link"}
-                <span className="block text-xs text-stone-500">
+                <span className="block text-xs text-label-2">
                   Quoted {o.quoted_at ? <Time iso={o.quoted_at} /> : "Unknown"}
                 </span>
                 {o.expires_at && (
-                  <span className="block text-xs text-stone-500">
+                  <span className="block text-xs text-label-2">
                     Valid until <Time iso={o.expires_at} />
                   </span>
                 )}
@@ -157,7 +157,7 @@ export function ComparisonTable({
   actions?: (offer: Offer) => React.ReactNode;
 }) {
   if (comparison.offers.length === 0) {
-    return <p className={`${CARD} text-sm text-stone-600`}>No supplier offers yet. Add one or import a CSV.</p>;
+    return <p className={`${CARD} text-sm text-label-2`}>No supplier offers yet. Add one or import a CSV.</p>;
   }
   const ranked = comparison.offers.filter((r) => r.compared.rank !== null);
   const unranked = comparison.offers.filter((r) => r.compared.rank === null);
@@ -165,7 +165,7 @@ export function ComparisonTable({
 
   return (
     <div className="flex flex-col gap-6">
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-label-2">
         Landed cost = unit price + shipping. Offers in different currencies are never converted
         or compared with each other. &quot;Unknown&quot; means the supplier has not told us.
       </p>

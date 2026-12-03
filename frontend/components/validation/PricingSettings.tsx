@@ -107,23 +107,23 @@ export function PricingSettings({ isAdmin }: { isAdmin: boolean }) {
   }
 
   if (!isAdmin) {
-    if (loading) return <p className="text-sm text-stone-500">Loading settings…</p>;
+    if (loading) return <p className="text-sm text-label-2">Loading settings…</p>;
     if (!current) {
-      return <p className={`${CARD} text-sm text-stone-600`}>No pricing settings yet. An admin needs to set them.</p>;
+      return <p className={`${CARD} text-sm text-label-2`}>No pricing settings yet. An admin needs to set them.</p>;
     }
     return (
       <dl className={`${CARD} grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]`}>
-        <dt className="text-stone-500">Currency</dt>
+        <dt className="text-label-2">Currency</dt>
         <dd>{current.currency}</dd>
-        <dt className="text-stone-500">Selling price includes tax</dt>
+        <dt className="text-label-2">Selling price includes tax</dt>
         <dd>{current.price_includes_tax ? "Yes" : "No"}</dd>
         {FIELDS.map((f) => (
           <div key={f.name} className="contents">
-            <dt className="text-stone-500">{f.label.replace(" %", "")}</dt>
+            <dt className="text-label-2">{f.label.replace(" %", "")}</dt>
             <dd>{shown(current, f)}</dd>
           </div>
         ))}
-        <dt className="text-stone-500">Saved</dt>
+        <dt className="text-label-2">Saved</dt>
         <dd>
           <Time iso={current.created_at} />
         </dd>
@@ -131,19 +131,19 @@ export function PricingSettings({ isAdmin }: { isAdmin: boolean }) {
     );
   }
 
-  if (loading) return <p className="text-sm text-stone-500">Loading settings…</p>;
+  if (loading) return <p className="text-sm text-label-2">Loading settings…</p>;
   return (
     <form key={current?.id ?? "new"} onSubmit={onSubmit} noValidate className={`${CARD} flex flex-col gap-4`}>
       {!current && (
-        <p className="text-sm text-stone-600">No pricing settings yet. Fill these in once; you can change them any time.</p>
+        <p className="text-sm text-label-2">No pricing settings yet. Fill these in once; you can change them any time.</p>
       )}
       {problem && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {problem}
         </p>
       )}
       {saved && (
-        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+        <p role="status" className="rounded-[10px] bg-success-tint px-3 py-2 text-sm text-success">
           Saved. New calculations use these settings; earlier ones keep theirs.
         </p>
       )}
@@ -173,7 +173,7 @@ export function PricingSettings({ isAdmin }: { isAdmin: boolean }) {
                 aria-describedby={`${id}-hint`}
                 className={INPUT}
               />
-              <span id={`${id}-hint`} className="text-xs text-stone-500">
+              <span id={`${id}-hint`} className="text-xs text-label-2">
                 {f.hint}
               </span>
             </div>
@@ -181,7 +181,7 @@ export function PricingSettings({ isAdmin }: { isAdmin: boolean }) {
         })}
       </div>
       {current && (
-        <p className="text-xs text-stone-500">
+        <p className="text-xs text-label-2">
           Current version saved <Time iso={current.created_at} />.
         </p>
       )}

@@ -33,7 +33,7 @@ export function CandidateDetail({ id, canAct }: { id: string; canAct: boolean })
   const inFlight = useRef(false); // a double click must send one request, not two
 
   if (error) return <ErrorPanel message={error.message} onRetry={retry} />;
-  if (!data) return <p className="text-sm text-stone-500">Loading candidate…</p>;
+  if (!data) return <p className="text-sm text-label-2">Loading candidate…</p>;
   const candidate: Detail = updated ? { ...data, ...updated, evidence: data.evidence } : data;
 
   async function confirm() {
@@ -57,28 +57,28 @@ export function CandidateDetail({ id, canAct }: { id: string; canAct: boolean })
     <div className="flex flex-col gap-6">
       <Link
         href={`/research/runs/${candidate.run_id}`}
-        className="text-sm text-stone-600 hover:text-stone-900"
+        className="text-sm text-label-2 hover:text-label"
       >
         ← Back to the run
       </Link>
 
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="min-w-0 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+          <h1 className="min-w-0 text-title1 [overflow-wrap:anywhere]">
             {candidate.name}
           </h1>
           <StatusBadge status={candidate.status} />
         </div>
-        <p className="text-sm text-stone-600">
-          Score <span className="font-semibold text-stone-900">{candidate.score}</span>/100 (
+        <p className="text-sm text-label-2">
+          Score <span className="font-semibold text-label">{candidate.score}</span>/100 (
           {breakdownText(candidate.score_breakdown)}) · {capitalize(candidate.confidence)} confidence ·{" "}
           {candidate.origin === "trend" ? "From Google Trends" : "Typed in by a user"}
         </p>
-        <p className="text-sm text-stone-600">A trend is not proof of sales. Check the sources below.</p>
+        <p className="text-sm text-label-2">A trend is not proof of sales. Check the sources below.</p>
       </header>
 
       {actionError && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {actionError}
         </p>
       )}
@@ -105,9 +105,9 @@ export function CandidateDetail({ id, canAct }: { id: string; canAct: boolean })
       )}
 
       {candidate.warnings.length > 0 && (
-        <section className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-4">
-          <h2 className="font-semibold text-amber-950">Warnings</h2>
-          <ul className="list-disc pl-5 text-sm text-amber-950">
+        <section className="flex flex-col gap-2 rounded-[14px] border border-warning/40 bg-warning-tint p-4">
+          <h2 className="font-semibold text-warning">Warnings</h2>
+          <ul className="list-disc pl-5 text-sm text-warning">
             {candidate.warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
@@ -116,7 +116,7 @@ export function CandidateDetail({ id, canAct }: { id: string; canAct: boolean })
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Evidence ({candidate.evidence.length})</h2>
+        <h2 className="text-headline">Evidence ({candidate.evidence.length})</h2>
         <EvidenceList items={candidate.evidence} />
       </section>
 

@@ -60,43 +60,43 @@ function Result({ v, productStatus }: { v: Validation; productStatus: string }) 
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-sm font-medium">Recommendation:</span>
         <StatusBadge status={v.recommendation} />
-        <span className="text-sm text-stone-600">
+        <span className="text-sm text-label-2">
           at {formatMoney(v.selling_price, currency)} · calculated <Time iso={v.created_at} />
         </span>
       </div>
       {v.override_kept && (
-        <p className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+        <p className="rounded-[10px] bg-accent-tint px-3 py-2 text-sm text-accent">
           An admin decision ({statusLabel(productStatus)}) stands: this calculation did not change the
           product status.
         </p>
       )}
       {v.reasons.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-amber-900">
+        <ul className="list-disc pl-5 text-sm text-warning">
           {v.reasons.map((r) => (
             <li key={r}>{r}</li>
           ))}
         </ul>
       )}
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-label-2">
         Preferred offer from {v.offer.supplier_name} ({v.offer.product_match}) · Pricing settings
         saved at the time of this calculation · {v.pricing_version}, {v.risk_version}
       </p>
       {v.missing.length > 0 && (
-        <p className="text-sm text-stone-700">
+        <p className="text-sm text-label-2">
           Unknown inputs: {v.missing.map((m) => INPUT_LABELS[m] ?? m).join(", ")}. Values that need them show
           &quot;Unknown&quot;.
         </p>
       )}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[32rem] text-left text-sm">
-          <tbody className="divide-y divide-stone-100">
+          <tbody className="divide-y divide-separator">
             {ROWS.map((row) => (
               <tr key={row.key} className="align-top">
                 <td className="py-2 pr-4 font-medium">{row.label}</td>
                 <td className="py-2 pr-4 tabular-nums">
                   {show(v.results[row.key], row.kind, currency, (v.unreachable ?? []).includes(row.key))}
                 </td>
-                <td className="py-2 text-xs text-stone-500">{v.formulas[row.key] ?? ""}</td>
+                <td className="py-2 text-xs text-label-2">{v.formulas[row.key] ?? ""}</td>
               </tr>
             ))}
           </tbody>
@@ -160,7 +160,7 @@ export function ValidationPanel({
   return (
     <section className="flex flex-col gap-3" aria-labelledby="validation-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="validation-heading" className="text-lg font-semibold">
+        <h2 id="validation-heading" className="text-headline">
           Costs and margin
         </h2>
         {isAdmin && shown && (
@@ -169,7 +169,7 @@ export function ValidationPanel({
           </button>
         )}
       </div>
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-label-2">
         Uses the preferred supplier offer and your pricing settings. Unknown tax, duty, returns or
         shipping always means &quot;needs review&quot;.
       </p>
@@ -187,19 +187,19 @@ export function ValidationPanel({
         </form>
       )}
       {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}
       {notice && (
-        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+        <p role="status" className="rounded-[10px] bg-success-tint px-3 py-2 text-sm text-success">
           {notice}
         </p>
       )}
       {shown && <Result v={shown} productStatus={productStatus} />}
       {older.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-stone-600">Earlier calculations ({older.length})</summary>
+          <summary className="cursor-pointer text-label-2">Earlier calculations ({older.length})</summary>
           <ul className="mt-2 flex flex-col gap-1">
             {older.map((h) => (
               <li key={h.id} className="flex flex-wrap gap-x-3">

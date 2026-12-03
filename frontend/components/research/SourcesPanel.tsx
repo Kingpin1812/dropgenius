@@ -14,11 +14,11 @@ export function SourcesPanel() {
 
   return (
     <section aria-labelledby="sources-heading" className={`${CARD} flex flex-col gap-3`}>
-      <h2 id="sources-heading" className="text-lg font-semibold">
+      <h2 id="sources-heading" className="text-headline">
         Data sources
       </h2>
       {error && <ErrorPanel message={error.message} onRetry={retry} />}
-      {!error && !data && <p className="text-sm text-stone-500">Checking sources…</p>}
+      {!error && !data && <p className="text-sm text-label-2">Checking sources…</p>}
       {data && (
         <ul className="flex flex-col gap-2">
           {data.map((c) => (
@@ -26,12 +26,12 @@ export function SourcesPanel() {
               <span className="flex items-center gap-2">
                 <span
                   aria-hidden
-                  className={`size-2 rounded-full ${READY.has(c.status) ? "bg-emerald-500" : "bg-amber-500"}`}
+                  className={`size-2 rounded-full ${READY.has(c.status) ? "bg-success" : "bg-warning"}`}
                 />
                 <span className="font-medium">{connectorLabel(c.name)}</span>
-                <span className="text-stone-600">{connectorStatusLabel(c.status)}</span>
+                <span className="text-label-2">{connectorStatusLabel(c.status)}</span>
               </span>
-              <span className="pl-4 text-xs text-stone-500">{c.detail}</span>
+              <span className="pl-4 text-xs text-label-2">{c.detail}</span>
             </li>
           ))}
         </ul>

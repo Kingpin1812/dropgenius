@@ -61,9 +61,9 @@ export function StartRunForm() {
 
   return (
     <form onSubmit={onSubmit} className={`${CARD} flex flex-col gap-4`} noValidate>
-      <h2 className="text-lg font-semibold">Start research</h2>
+      <h2 className="text-headline">Start research</h2>
       {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -85,7 +85,7 @@ export function StartRunForm() {
           ))}
         </select>
       </label>
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-label-2">
         Runs take a few minutes on this computer. Only one run can be active at a time.
       </p>
       <div>

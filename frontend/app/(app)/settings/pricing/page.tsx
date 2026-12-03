@@ -8,8 +8,8 @@ export default async function PricingSettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Pricing settings</h1>
-        <p className="text-sm text-stone-600">
+        <h1 className="text-title1 text-label">Pricing settings</h1>
+        <p className="mt-1 text-callout text-label-2">
           Used to work out each product&apos;s costs and margin. Plain calculation, no AI.
           {user.role !== "admin" && " Only an admin can change these."}
         </p>

@@ -11,8 +11,8 @@ export function ResearchHome({ canRun, isAdmin = false }: { canRun: boolean; isA
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Product research</h1>
-        <p className="text-sm text-stone-600">
+        <h1 className="text-title1">Product research</h1>
+        <p className="text-sm text-label-2">
           Candidates come from public trend and search data. A trend is not proof of sales.
         </p>
       </div>

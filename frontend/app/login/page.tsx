@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { LoginForm } from "@/components/LoginForm";
 import { getCurrentUser } from "@/lib/server/session";
+import { CARD } from "@/lib/ui";
 
 export const metadata = { title: "Log in · DropGenius" };
 
@@ -17,11 +18,13 @@ export default async function LoginPage({
 
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-6 px-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">DropGenius</h1>
-        <p className="text-sm text-stone-600">Log in to review product research.</p>
+      <div className="text-center">
+        <h1 className="text-title1 text-label">DropGenius</h1>
+        <p className="mt-1 text-callout text-label-2">Log in to review product research.</p>
       </div>
-      <LoginForm expired={expired === "1"} />
+      <div className={CARD}>
+        <LoginForm expired={expired === "1"} />
+      </div>
     </main>
   );
 }

@@ -66,7 +66,7 @@ export function CsvImport({ productId, onImported }: { productId: string; onImpo
       <h3 id="csv-heading" className="font-semibold">
         Import offers from a CSV file
       </h3>
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-label-2">
         Up to 200 rows and 200 KB. Start from the{" "}
         <a href="/supplier-offers-template.csv" download className="underline underline-offset-2">
           template
@@ -78,12 +78,12 @@ export function CsvImport({ productId, onImported }: { productId: string; onImpo
         <input type="file" accept=".csv,text/csv" onChange={onFile} className="text-sm font-normal" />
       </label>
       {message?.kind === "error" && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {message.text}
         </p>
       )}
       {message?.kind === "done" && (
-        <p role="status" className="rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+        <p role="status" className="rounded-[10px] bg-success-tint px-3 py-2 text-sm text-success">
           {message.text}
         </p>
       )}
@@ -95,7 +95,7 @@ export function CsvImport({ productId, onImported }: { productId: string; onImpo
 
       {result && result.errors.length > 0 && (
         <table aria-label="Problems in the file" className="w-full text-left text-sm">
-          <thead className="text-xs uppercase text-stone-500">
+          <thead className="text-xs uppercase text-label-2">
             <tr>
               <th className="py-1 pr-4 font-medium">Row</th>
               <th className="py-1 pr-4 font-medium">Column</th>
@@ -117,7 +117,7 @@ export function CsvImport({ productId, onImported }: { productId: string; onImpo
       {clean && (
         <>
           <table aria-label="Rows to import" className="w-full text-left text-sm">
-            <thead className="text-xs uppercase text-stone-500">
+            <thead className="text-xs uppercase text-label-2">
               <tr>
                 <th className="py-1 pr-4 font-medium">Supplier</th>
                 <th className="py-1 pr-4 font-medium">Product</th>

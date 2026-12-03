@@ -39,7 +39,7 @@ export function ProductDetail({
   const inFlight = useRef(false);
 
   if (product.error) return <ErrorPanel message={product.error.message} onRetry={product.retry} />;
-  if (!product.data) return <p className="text-sm text-stone-500">Loading product…</p>;
+  if (!product.data) return <p className="text-sm text-label-2">Loading product…</p>;
 
   async function prefer() {
     if (!preferring || inFlight.current) return;
@@ -67,16 +67,16 @@ export function ProductDetail({
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/products" className="text-sm text-stone-600 hover:text-stone-900">
+      <Link href="/products" className="text-sm text-label-2 hover:text-label">
         ← All products
       </Link>
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="min-w-0 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
+        <h1 className="min-w-0 text-title1 [overflow-wrap:anywhere]">
           {product.data.name}
         </h1>
         <StatusBadge status={product.data.status} />
         {product.data.ready_for_listing_at && (
-          <span className="text-sm text-emerald-800">
+          <span className="text-sm text-success">
             Ready for listing (approved by an admin, <Time iso={product.data.ready_for_listing_at} />)
           </span>
         )}
@@ -84,7 +84,7 @@ export function ProductDetail({
 
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold">Supplier offers</h2>
+          <h2 className="text-headline">Supplier offers</h2>
           {canAct && !adding && (
             <button type="button" className={BUTTON_PRIMARY} onClick={() => setAdding(true)}>
               Add an offer
@@ -92,7 +92,7 @@ export function ProductDetail({
           )}
         </div>
         {actionError && (
-          <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
             {actionError}
           </p>
         )}
@@ -107,7 +107,7 @@ export function ProductDetail({
           />
         )}
         {comparison.error && <ErrorPanel message={comparison.error.message} onRetry={comparison.retry} />}
-        {!comparison.error && !comparison.data && <p className="text-sm text-stone-500">Loading offers…</p>}
+        {!comparison.error && !comparison.data && <p className="text-sm text-label-2">Loading offers…</p>}
         {comparison.data && (
           <ComparisonTable comparison={comparison.data} actions={canAct ? preferButton : undefined} />
         )}

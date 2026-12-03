@@ -42,7 +42,7 @@ function StartEvalForm({ onStarted }: { onStarted: (run: EvalRun) => void }) {
   return (
     <form onSubmit={onSubmit} className={`${CARD} flex flex-col gap-3`} aria-labelledby="start-eval-heading">
       <h2 id="start-eval-heading" className="font-semibold">Run an evaluation</h2>
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
       <div className="flex flex-wrap gap-4">
         <label className="flex flex-col gap-1 text-sm font-medium">
           Agent
@@ -60,7 +60,7 @@ function StartEvalForm({ onStarted }: { onStarted: (run: EvalRun) => void }) {
           </select>
         </label>
       </div>
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-label-2">
         {mode === "live"
           ? "Uses your local AI model and takes several minutes. Nothing is published or saved to products."
           : "Checks the saved model answers against the release gate. Instant and free."}
@@ -83,8 +83,8 @@ export function EvalsHome({ isAdmin }: { isAdmin: boolean }) {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Evaluations</h1>
-        <p className="text-sm text-stone-600">
+        <h1 className="text-title1">Evaluations</h1>
+        <p className="text-sm text-label-2">
           Fixed test cases for each AI agent, scored by fixed rules. A drop on a critical case blocks release.
         </p>
       </div>
@@ -97,7 +97,7 @@ export function EvalsHome({ isAdmin }: { isAdmin: boolean }) {
         />
       )}
       {started && (
-        <p role="status" className={`${CARD} text-sm text-stone-700`}>
+        <p role="status" className={`${CARD} text-sm text-label-2`}>
           Evaluation {started.status === "running" ? "started" : "finished"}:{" "}
           <Link href={`/evaluations/${started.id}`} className="font-medium underline underline-offset-2">
             open it
@@ -106,26 +106,26 @@ export function EvalsHome({ isAdmin }: { isAdmin: boolean }) {
         </p>
       )}
       <section aria-labelledby="eval-runs-heading" className="flex flex-col gap-3">
-        <h2 id="eval-runs-heading" className="text-lg font-semibold">Recent runs</h2>
+        <h2 id="eval-runs-heading" className="text-headline">Recent runs</h2>
         {error && <ErrorPanel message={error.message} onRetry={retry} />}
-        {!error && loading && !data && <p className="text-sm text-stone-500">Loading runs…</p>}
+        {!error && loading && !data && <p className="text-sm text-label-2">Loading runs…</p>}
         {!error && data && data.length === 0 && (
-          <p className={`${CARD} text-sm text-stone-600`}>No evaluations yet.</p>
+          <p className={`${CARD} text-sm text-label-2`}>No evaluations yet.</p>
         )}
         {!error && data && data.length > 0 && (
-          <ul className="flex flex-col divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
+          <ul className="flex flex-col divide-y divide-separator rounded-[14px] border border-separator/60 bg-surface shadow-card">
             {data.map((run) => (
               <li key={run.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
                 <Link
                   href={`/evaluations/${run.id}`}
-                  className="min-w-0 flex-1 truncate font-medium text-stone-900 underline-offset-2 hover:underline"
+                  className="min-w-0 flex-1 truncate font-medium text-label underline-offset-2 hover:underline"
                 >
                   {AGENT_LABEL[run.agent]}
                 </Link>
-                <span className="text-sm text-stone-600">{MODE_LABEL[run.mode]}</span>
+                <span className="text-sm text-label-2">{MODE_LABEL[run.mode]}</span>
                 <StatusBadge status={run.status} />
                 <GateBadge run={run} />
-                <span className="text-sm text-stone-500">
+                <span className="text-sm text-label-2">
                   <Time iso={run.started_at} />
                 </span>
               </li>

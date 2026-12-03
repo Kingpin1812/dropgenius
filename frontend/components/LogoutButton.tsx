@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { LINK } from "@/lib/ui";
+
 export function LogoutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -20,7 +22,7 @@ export function LogoutButton() {
       type="button"
       onClick={logout}
       disabled={busy}
-      className="rounded-md px-3 py-1.5 text-sm text-stone-700 transition-colors hover:bg-stone-200 disabled:opacity-60"
+      className={`${LINK} px-1 py-0.5 text-footnote disabled:opacity-50`}
     >
       {busy ? "Logging out…" : "Log out"}
     </button>

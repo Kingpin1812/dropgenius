@@ -70,7 +70,7 @@ function Field({
         className={INPUT}
       />
       {hint && (
-        <span id={`${id}-hint`} className="text-xs text-stone-500">
+        <span id={`${id}-hint`} className="text-xs text-label-2">
           {hint}
         </span>
       )}
@@ -136,11 +136,11 @@ export function AddOfferForm({ productId, onSaved, onCancel }: { productId: stri
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4 rounded-lg border border-stone-200 bg-white p-4">
+    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4 rounded-[14px] border border-separator/60 bg-surface shadow-card p-4">
       <h3 className="font-semibold">Add an offer</h3>
-      <p className="text-xs text-stone-500">Leave anything you don&apos;t know empty. It is saved as &quot;Unknown&quot;, never guessed.</p>
+      <p className="text-xs text-label-2">Leave anything you don&apos;t know empty. It is saved as &quot;Unknown&quot;, never guessed.</p>
       {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}

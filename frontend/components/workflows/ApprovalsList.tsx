@@ -78,24 +78,24 @@ function DecisionDialog({
         event.preventDefault();
         if (!busy) onCancel();
       }}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg bg-white p-6 shadow-xl backdrop:bg-stone-950/40"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-[18px] bg-surface p-6 text-label shadow-2xl backdrop:bg-[rgb(0_0_0/0.4)]"
     >
-      <h2 id={titleId} className="text-lg font-semibold">
+      <h2 id={titleId} className="text-headline">
         {decision === "approve" ? "Approve this action?" : "Reject this action?"}
       </h2>
-      <p className="mt-2 text-sm text-stone-700">
+      <p className="mt-2 text-sm text-label-2">
         You decide exactly what is shown (version {approval.payload_hash.slice(0, 12)}). If anything
         changes before it runs, it stops and asks again.
       </p>
       {error && (
-        <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="mt-3 rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}
       <label className="mt-4 flex flex-col gap-1 text-sm font-medium">
         Reason (kept in the audit log)
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} className={`${INPUT} font-normal`} />
-        <span className="text-xs font-normal text-stone-500">{trimmed.length}/500 · at least 5 characters</span>
+        <span className="text-xs font-normal text-label-2">{trimmed.length}/500 · at least 5 characters</span>
       </label>
       <div className="mt-6 flex justify-end gap-3">
         <button type="button" onClick={onCancel} disabled={busy} className={BUTTON_SECONDARY}>
@@ -114,8 +114,8 @@ export function ApprovalsList({ isAdmin }: { isAdmin: boolean }) {
   const [deciding, setDeciding] = useState<{ approval: ApprovalRow; decision: Decision } | null>(null);
 
   if (error) return <ErrorPanel message={error.message} onRetry={retry} />;
-  if (!data) return <p className="text-sm text-stone-500">Loading approvals…</p>;
-  if (data.length === 0) return <p className={`${CARD} text-sm text-stone-600`}>No approvals waiting.</p>;
+  if (!data) return <p className="text-sm text-label-2">Loading approvals…</p>;
+  if (data.length === 0) return <p className={`${CARD} text-sm text-label-2`}>No approvals waiting.</p>;
 
   return (
     <div className="flex flex-col gap-4">
@@ -126,31 +126,31 @@ export function ApprovalsList({ isAdmin }: { isAdmin: boolean }) {
         return (
           <article key={a.id} className={`${CARD} flex flex-col gap-3`}>
             <header className="flex flex-wrap items-center gap-3">
-              <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{text(p.product_name)}</h2>
-              <span className="text-sm text-stone-600">
+              <h2 className="text-headline [overflow-wrap:anywhere]">{text(p.product_name)}</h2>
+              <span className="text-sm text-label-2">
                 {a.action_type === "publish_listing" ? "Send listing to DropShop" : "Mark ready for listing"}
               </span>
             </header>
             {a.action_type === "publish_listing" ? (
               <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-                <dt className="text-stone-500">Title</dt>
+                <dt className="text-label-2">Title</dt>
                 <dd className="[overflow-wrap:anywhere]">{text(p.title)}</dd>
-                <dt className="text-stone-500">SKU</dt>
+                <dt className="text-label-2">SKU</dt>
                 <dd className="font-mono">{text(p.sku)}</dd>
-                <dt className="text-stone-500">Price</dt>
+                <dt className="text-label-2">Price</dt>
                 <dd>
                   {formatMoney(p.price as string | null, currency)}
                   {typeof p.validated_price === "string" && p.validated_price !== p.price && (
-                    <span className="block text-amber-900">
+                    <span className="block text-warning">
                       This differs from the calculated price ({formatMoney(p.validated_price, currency)}).
                     </span>
                   )}
                 </dd>
-                <dt className="text-stone-500">Stock</dt>
+                <dt className="text-label-2">Stock</dt>
                 <dd>{text(p.stock)}</dd>
-                <dt className="text-stone-500">Description</dt>
+                <dt className="text-label-2">Description</dt>
                 <dd className="whitespace-pre-line [overflow-wrap:anywhere]">{text(p.description)}</dd>
-                <dt className="text-stone-500">Image</dt>
+                <dt className="text-label-2">Image</dt>
                 <dd className="[overflow-wrap:anywhere]">
                   {typeof p.image_url === "string" && /^https?:\/\//i.test(p.image_url) ? (
                     <a href={p.image_url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
@@ -160,46 +160,46 @@ export function ApprovalsList({ isAdmin }: { isAdmin: boolean }) {
                     "None"
                   )}
                 </dd>
-                <dt className="text-stone-500">What happens</dt>
+                <dt className="text-label-2">What happens</dt>
                 <dd>
                   {p.writes === "live"
                     ? "Live: creates a draft in DropShop"
                     : "Dry run: DropShop is not called"}
                 </dd>
-                <dt className="text-stone-500">Version</dt>
+                <dt className="text-label-2">Version</dt>
                 <dd className="font-mono text-xs">{a.payload_hash.slice(0, 12)}</dd>
               </dl>
             ) : (
             <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-              <dt className="text-stone-500">Supplier</dt>
+              <dt className="text-label-2">Supplier</dt>
               <dd>
                 {text(p.supplier_name)} · {VERIFICATION[String(p.supplier_verification)] ?? "Unknown"}
               </dd>
-              <dt className="text-stone-500">Selling price</dt>
+              <dt className="text-label-2">Selling price</dt>
               <dd>{formatMoney(p.selling_price as string | null, currency)}</dd>
-              <dt className="text-stone-500">Landed cost</dt>
+              <dt className="text-label-2">Landed cost</dt>
               <dd>{formatMoney(p.landed_cost as string | null, currency)}</dd>
-              <dt className="text-stone-500">Contribution per order</dt>
+              <dt className="text-label-2">Contribution per order</dt>
               <dd>
                 {formatMoney(p.contribution as string | null, currency)}
                 {typeof p.contribution_rate === "string" && ` (${rateToPercent(p.contribution_rate)}%)`}
               </dd>
-              <dt className="text-stone-500">Break-even price</dt>
+              <dt className="text-label-2">Break-even price</dt>
               <dd>{formatMoney(p.break_even_price as string | null, currency)}</dd>
-              <dt className="text-stone-500">Calculation says</dt>
+              <dt className="text-label-2">Calculation says</dt>
               <dd>
                 <StatusBadge status={String(p.recommendation)} />
               </dd>
-              <dt className="text-stone-500">Requested</dt>
+              <dt className="text-label-2">Requested</dt>
               <dd>
                 <Time iso={a.created_at} />
               </dd>
-              <dt className="text-stone-500">Version</dt>
+              <dt className="text-label-2">Version</dt>
               <dd className="font-mono text-xs">{a.payload_hash.slice(0, 12)}</dd>
             </dl>
             )}
             {reasons.length > 0 && (
-              <ul className="list-disc pl-5 text-sm text-amber-900">
+              <ul className="list-disc pl-5 text-sm text-warning">
                 {reasons.map((r, i) => (
                   <li key={`${i}-${r}`}>{r}</li>
                 ))}
