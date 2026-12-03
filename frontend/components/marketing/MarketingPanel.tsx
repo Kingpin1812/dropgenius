@@ -75,10 +75,10 @@ export function MarketingPanel({
   return (
     <section className={`${CARD} flex flex-col gap-4`} aria-labelledby="marketing-heading">
       <div>
-        <h2 id="marketing-heading" className="text-lg font-semibold">Marketing drafts</h2>
-        <p className="text-sm text-stone-600">Drafts only: nothing is posted anywhere.</p>
+        <h2 id="marketing-heading" className="text-headline">Marketing drafts</h2>
+        <p className="text-sm text-label-2">Drafts only: nothing is posted anywhere.</p>
       </div>
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
       {canAct && (
         <form onSubmit={onGenerate} className="flex flex-col gap-3">
           <fieldset className="flex flex-wrap gap-4 text-sm">
@@ -112,12 +112,12 @@ export function MarketingPanel({
         </form>
       )}
       {Object.entries(failed).map(([channel, message]) => (
-        <p key={channel} className="text-sm text-amber-900">
+        <p key={channel} className="text-sm text-warning">
           Could not write: {CHANNEL_LABEL[channel as MarketingChannel] ?? channel}. {message}
         </p>
       ))}
       {view.error && <ErrorPanel message={view.error.message} onRetry={view.retry} />}
-      {view.data && drafts.length === 0 && <p className="text-sm text-stone-600">No drafts yet.</p>}
+      {view.data && drafts.length === 0 && <p className="text-sm text-label-2">No drafts yet.</p>}
       {drafts.map((d) => (
         <DraftCard key={d.id} draft={d} canAct={canAct} isAdmin={isAdmin} onChanged={view.retry} />
       ))}

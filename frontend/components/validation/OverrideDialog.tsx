@@ -58,16 +58,16 @@ export function OverrideDialog({
         event.preventDefault();
         if (!busy) onCancel();
       }}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg bg-white p-6 shadow-xl backdrop:bg-stone-950/40"
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-[18px] bg-surface p-6 text-label shadow-2xl backdrop:bg-[rgb(0_0_0/0.4)]"
     >
-      <h2 id={titleId} className="text-lg font-semibold">
+      <h2 id={titleId} className="text-headline">
         Override the decision
       </h2>
-      <p className="mt-2 text-sm text-stone-700">
+      <p className="mt-2 text-sm text-label-2">
         This replaces the calculated recommendation. Say why: it is kept in the audit log.
       </p>
       {error && (
-        <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="mt-3 rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -91,7 +91,7 @@ export function OverrideDialog({
             rows={3}
             className={`${INPUT} font-normal`}
           />
-          <span className="text-xs font-normal text-stone-500">
+          <span className="text-xs font-normal text-label-2">
             {trimmed.length}/{MAX_REASON} · at least {MIN_REASON} characters
           </span>
         </label>

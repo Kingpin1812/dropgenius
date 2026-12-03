@@ -44,7 +44,7 @@ function show(value: string | string[] | undefined): string {
 
 function KeyFacts({ facts }: { facts: string[] }) {
   if (facts.length === 0) return null;
-  return <p className="text-sm text-stone-700 [overflow-wrap:anywhere]">Key facts you gave: {facts.join("; ")}</p>;
+  return <p className="text-sm text-label-2 [overflow-wrap:anywhere]">Key facts you gave: {facts.join("; ")}</p>;
 }
 
 /** A version's text and its rule findings (used on the card, in history and when reviewing). */
@@ -55,19 +55,19 @@ function DraftBody({ draft, findings = true }: { draft: MarketingDraft; findings
     <>
       {FIELDS[draft.channel].map((f) => (
         <div key={f.key} className="text-sm">
-          <p className="text-xs text-stone-500">{f.label}</p>
+          <p className="text-xs text-label-2">{f.label}</p>
           <p className="whitespace-pre-line [overflow-wrap:anywhere]">{show(draft.content[f.key])}</p>
         </div>
       ))}
       {findings && blocks.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-red-800">
+        <ul className="list-disc pl-5 text-sm text-danger">
           {blocks.map((f, i) => (
             <li key={`b${i}`}>Must fix: {f.message} — “{f.excerpt}”</li>
           ))}
         </ul>
       )}
       {findings && warns.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-amber-900">
+        <ul className="list-disc pl-5 text-sm text-warning">
           {warns.map((f, i) => (
             <li key={`w${i}`}>Check: {f.message} — “{f.excerpt}”</li>
           ))}
@@ -106,17 +106,17 @@ function ReviewDialog({
         e.preventDefault();
         if (!busy) onCancel();
       }}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg bg-white p-6 shadow-xl backdrop:bg-stone-950/40"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-[18px] bg-surface p-6 text-label shadow-2xl backdrop:bg-[rgb(0_0_0/0.4)]"
     >
-      <h3 id={titleId} className="text-lg font-semibold">
+      <h3 id={titleId} className="text-headline">
         {decision === "approve" ? "Approve this version for use?" : "Reject this version?"}
       </h3>
-      <p className="mt-2 text-sm text-stone-700">Nothing is posted: this only records your review.</p>
-      <div className="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto rounded-md bg-stone-50 p-3">
+      <p className="mt-2 text-sm text-label-2">Nothing is posted: this only records your review.</p>
+      <div className="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto rounded-[10px] bg-surface-2 p-3">
         <DraftBody draft={draft} findings={false} />
         <KeyFacts facts={draft.key_facts} />
       </div>
-      {error && <p role="alert" className="mt-3 rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="mt-3 rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
       <label className="mt-4 flex flex-col gap-1 text-sm font-medium">
         Reason (kept in the audit log)
         <textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} className={`${INPUT} font-normal`} />
@@ -218,12 +218,12 @@ export function DraftCard({
     <article aria-labelledby={headingId} className={`${CARD} flex flex-col gap-3`}>
       <header className="flex flex-wrap items-center gap-3">
         <h3 id={headingId} className="font-semibold">{CHANNEL_LABEL[draft.channel]}</h3>
-        <span className="rounded bg-stone-100 px-2 py-0.5 text-xs">{STATUS[draft.status]}</span>
-        <span className="text-xs text-stone-500">
+        <span className="rounded bg-fill px-2 py-0.5 text-xs">{STATUS[draft.status]}</span>
+        <span className="text-xs text-label-2">
           Version {draft.version} · {draft.source === "ai" ? `AI-written${draft.model ? ` (${draft.model})` : ""}` : "Typed"}
         </span>
       </header>
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
       {!editing && <DraftBody draft={draft} />}
       <KeyFacts facts={draft.key_facts} />
       {editing && (
@@ -274,15 +274,15 @@ export function DraftCard({
         )}
       </div>
       {isAdmin && draft.status === "draft" && draft.blocked && (
-        <p className="text-sm text-stone-600">Fix the blocked findings first.</p>
+        <p className="text-sm text-label-2">Fix the blocked findings first.</p>
       )}
       {history && (
-        <ul className="flex flex-col gap-2 text-sm text-stone-700">
+        <ul className="flex flex-col gap-2 text-sm text-label-2">
           {history.map((h) => (
             <li key={h.id}>
               <details>
                 <summary className="cursor-pointer">v{h.version} · {STATUS[h.status]}</summary>
-                <div className="mt-2 flex flex-col gap-2 border-l-2 border-stone-200 pl-3">
+                <div className="mt-2 flex flex-col gap-2 border-l-2 border-separator pl-3">
                   <DraftBody draft={h} />
                   <KeyFacts facts={h.key_facts} />
                 </div>

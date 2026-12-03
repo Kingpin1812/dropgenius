@@ -21,6 +21,9 @@ export const MIGRATED: string[] = [
   "components/research",
   "components/products",
   "components/listings",
+  "components/validation",
+  "components/workflows",
+  "components/marketing",
 ];
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));

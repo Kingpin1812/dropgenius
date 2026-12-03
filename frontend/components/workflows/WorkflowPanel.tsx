@@ -86,15 +86,15 @@ export function WorkflowPanel({
 
   return (
     <section className={`${CARD} flex flex-col gap-3`} aria-labelledby="workflow-heading">
-      <h2 id="workflow-heading" className="text-lg font-semibold">
+      <h2 id="workflow-heading" className="text-headline">
         Workflow
       </h2>
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-label-2">
         Runs the steps for you and stops for a human approval before marking the product ready.
       </p>
       {runs.error && <ErrorPanel message={runs.error.message} onRetry={runs.retry} />}
       {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -106,7 +106,7 @@ export function WorkflowPanel({
             <Time iso={latest.created_at} />
             {latest.selling_price && ` · price ${latest.selling_price}`}
           </p>
-          {latest.message && <p className="text-stone-700">{latest.message}</p>}
+          {latest.message && <p className="text-label-2">{latest.message}</p>}
           {latest.status === "waiting_input" && canAct && (
             <div>
               <button type="button" disabled={busy} className={BUTTON_SECONDARY} onClick={() => act(() => apiPost(`workflows/${latest.id}/resume`))}>
@@ -122,7 +122,7 @@ export function WorkflowPanel({
             </p>
           )}
           {latest.outcome && <p className="font-medium">{OUTCOMES[latest.outcome] ?? latest.outcome}</p>}
-          {latest.error && <p className="text-red-800">{latest.error}</p>}
+          {latest.error && <p className="text-danger">{latest.error}</p>}
         </div>
       )}
       {canAct && !active && (
