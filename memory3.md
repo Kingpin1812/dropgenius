@@ -5,7 +5,28 @@
 
 ---
 
-## 000000. LATEST — 2026-12-03: Phase 12 (Apple-style dashboard) merged (read this first)
+## 0000000. LATEST — 2026-12-03 evening: Phase 12b (DropShop same look) merged (read this first)
+
+**Request and merge.** The owner said "ok continue with same look". The continuous-phases pre-approval covers going ahead without asking. Merge: `phase-12b-shop-ui` → main (`d5d998d`).
+
+**Gates**
+- shop website: **92 tests** (56 before), lint, typecheck and build pass;
+- dashboard: **284** (+1 from the shared-stylesheet fix), build passes.
+
+**Fresh opus review:** "With fixes", 2 important + 1 re-graded, all fixed with failing tests first:
+1. **Dark `--card-shadow: none`:** it voided focus rings on card links. Now `0 0 #0000` in BOTH apps, with a guard test in both.
+2. **Shop admin login:** it was a card inside a card.
+3. **The screenshot tool's closing message:** it names the product again (new or reused).
+
+5 minors are deferred (see the report).
+
+**State at the end**
+- **Test records:** 2 `ui-shot-…` shop admins and 1 draft `UICHECK-LONG` product in the `dropshop` dev DB.
+- **Untracked `AGENTS.md` files:** `next dev` writes them in `frontend/` and `shop/web/`. Left uncommitted.
+- **Still running for the owner:** the dashboard (3000) and its backend (8010) as background tasks. DropShop is not running.
+- **Login:** the owner still needs `create-admin` for a personal DropGenius login; never pick their password.
+
+## 000000. 2026-12-03: Phase 12 (Apple-style dashboard) merged
 
 **Merge.** `phase-12-apple-ui` merged `--no-ff` into main (`18bc1e1`). Executed inline from `docs/superpowers/plans/2026-12-03-apple-ui.md`, 8 tasks.
 

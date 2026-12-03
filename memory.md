@@ -5,7 +5,7 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-12-03 (all phases 0–11 done; Phase 12, the Apple-style dashboard redesign, merged to `main`)_
+_Last updated: 2026-12-03 (all phases 0–11 done; Phase 12 (dashboard) and 12b (DropShop website) Apple-style redesigns merged to `main`)_
 
 > **Latest session log: `memory3.md`, top section (2026-12-03).** It covers Phase 12, the dashboard redesign, and the open items. Read it right after this file.
 
@@ -29,7 +29,8 @@ The PRD has **12 phases (0–11)**, and **all are done** and merged. Phase 7 was
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ✅ **Done**, merged to `main` (`0475cee`). Report `docs/phase-reports/phase-9.md`; README §15 |
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ✅ **Done**, merged to `main`. Research cache (Redis, research answers only), `/cache` status and clear, retention with `python -m app.cli prune [--apply]`, `scripts/bench.py`; no pgvector or vLLM (decisions 85–86). Report `docs/phase-reports/phase-10.md`; README §16 |
 | 11 | Sales analytics, backups, security hardening, deployment | ✅ **Done.** 11a (`57f55fe`, report `phase-11a.md`, README §17) and **11b merged** (`0d65fed`, report `docs/phase-reports/phase-11b.md`, README §17b). 11b added backup/restore-check, security scan, production settings checks, auth matrix tests, `docs/deployment.md` + Caddy template + runbooks, `scripts/e2e-check.ps1` (18/18 PASS) and `bench.py --target shop`. **Nothing deployed.** Backend must stay ONE process (no `--workers`). |
-| 12 | Owner extra: Apple-style redesign of the dashboard (tokens, dark mode, sidebar/phone tabs, accessibility) | ✅ **Done**, merged to `main` (`18bc1e1`). Report `docs/phase-reports/phase-12.md`; README §17c. Dashboard tests 283. DropShop's website keeps its old look |
+| 12 | Owner extra: Apple-style redesign of the dashboard (tokens, dark mode, sidebar/phone tabs, accessibility) | ✅ **Done**, merged to `main` (`18bc1e1`). Report `docs/phase-reports/phase-12.md`; README §17c. Dashboard tests 284 |
+| 12b | Owner extra: the same look for DropShop's website (`shop/web`: storefront + shop admin) | ✅ **Done**, merged to `main` (`d5d998d`). Report `docs/phase-reports/phase-12b.md`; README §17c. Shop website tests 92. `shop/web` has its own copies of `globals.css`/`lib/ui.ts`/guard: keep them in step with `frontend/` |
 
 **Tests at the last full run (merged `main`, 2026-11-24):** backend 362 passed, dashboard 125 passed (`scripts\check.ps1` runs both), 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
@@ -225,12 +226,21 @@ The PRD has **12 phases (0–11)**, and **all are done** and merged. Phase 7 was
 - Report: `docs/phase-reports/phase-7c.md`; README §14; decisions 66–68; T39–T40.
 - **Rule learned:** never run two full backend test suites on the shared Postgres at once (it restarted mid-run once).
 
-### ▶ NEXT (as of 2026-12-03): everything planned is merged, including Phase 12. Nothing is scheduled.
+### ▶ NEXT (as of 2026-12-03): everything planned is merged, including Phases 12 and 12b. Nothing is scheduled.
 
 Options to offer the owner (none started):
-- give DropShop's shop website the same look;
-- the Phase 12 deferred minors (`docs/phase-reports/phase-12.md`, "Final review");
+- the deferred minors of Phases 12 and 12b (`docs/phase-reports/phase-12.md` and `phase-12b.md`, "Final review");
 - the owner's optional actions (keys, backups schedule, going live per `docs/deployment.md`).
+
+### ✅ DONE (2026-12-03): Phase 12b, DropShop website gets the same look, merged to `main` (`d5d998d`)
+
+- **Where it is described:** plan `docs/superpowers/plans/2026-12-03-shop-ui.md`, report `docs/phase-reports/phase-12b.md`.
+- **What changed:**
+  - `shop/web` copies the dashboard's tokens, `lib/ui.ts` and guard;
+  - storefront: a sticky `.material` header, and the test-mode footer pinned by a test;
+  - shop admin: `components/admin/AdminNav.tsx` (sidebar + phone tabs; "View shop" is never current).
+- **Screenshot tool:** `scripts/ui-screenshots.py --target shop` (ports 8020 + 3100). The draft test product with SKU `UICHECK-LONG` is reused across runs.
+- **Review fix that also touched the dashboard:** the dark `--card-shadow` must never be `none` (it voids focus rings on card links). Both guards now test this.
 
 ### ✅ DONE (2026-12-03): Phase 12, Apple-style UI redesign of the dashboard, merged to `main` (`18bc1e1`)
 
