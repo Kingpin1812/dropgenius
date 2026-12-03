@@ -10,6 +10,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // The dev-only "N" badge sits bottom-left by default, on top of the sidebar's Log out link.
+  devIndicators: { position: "bottom-right" },
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
