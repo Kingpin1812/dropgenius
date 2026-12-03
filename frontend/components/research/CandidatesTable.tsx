@@ -30,15 +30,15 @@ export function CandidatesTable({ runId }: { runId: string }) {
   );
 
   if (error) return <ErrorPanel message={error.message} onRetry={retry} />;
-  if (!data) return <p className="text-sm text-stone-500">Loading candidates…</p>;
+  if (!data) return <p className="text-sm text-label-2">Loading candidates…</p>;
   if (data.length === 0) {
-    return <p className={`${CARD} text-sm text-stone-600`}>No product candidates found in this run.</p>;
+    return <p className={`${CARD} text-sm text-label-2`}>No product candidates found in this run.</p>;
   }
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+    <div className="overflow-x-auto rounded-[14px] border border-separator/60 bg-surface shadow-card">
       <table className="w-full min-w-[40rem] text-left text-sm">
-        <thead className="border-b border-stone-200 text-xs uppercase tracking-wide text-stone-500">
+        <thead className="border-b border-separator text-xs uppercase tracking-wide text-label-2">
           <tr>
             <th className="px-4 py-2 font-medium">Candidate</th>
             <th className="px-4 py-2 font-medium">Score (0–100)</th>
@@ -48,20 +48,20 @@ export function CandidatesTable({ runId }: { runId: string }) {
             <th className="px-4 py-2 font-medium">Status</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-stone-100">
+        <tbody className="divide-y divide-separator">
           {data.map((c) => (
             <tr key={c.id} className="align-top">
               <td className="max-w-[16rem] px-4 py-3">
                 <Link
                   href={`/research/candidates/${c.id}`}
-                  className="break-words font-medium text-stone-900 underline-offset-2 hover:underline"
+                  className="break-words font-medium text-label underline-offset-2 hover:underline"
                 >
                   {c.name}
                 </Link>
               </td>
               <td className="px-4 py-3">
                 <span className="font-semibold tabular-nums">{c.score}</span>
-                <span className="block text-xs text-stone-500">{breakdownText(c.score_breakdown)}</span>
+                <span className="block text-xs text-label-2">{breakdownText(c.score_breakdown)}</span>
               </td>
               <td className="px-4 py-3">{capitalize(c.confidence)}</td>
               <td className="px-4 py-3">{c.origin === "trend" ? "Trend" : "Typed in"}</td>

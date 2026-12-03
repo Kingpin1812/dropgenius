@@ -18,6 +18,7 @@ export const MIGRATED: string[] = [
   "components/LogoutButton.tsx",
   "components/LoginForm.tsx",
   "components/BackendDown.tsx",
+  "components/research",
 ];
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));

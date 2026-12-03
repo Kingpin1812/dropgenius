@@ -44,10 +44,10 @@ export function CachePanel() {
     <section aria-labelledby="cache-heading" className={`${CARD} flex flex-col gap-2 text-sm`}>
       <h2 id="cache-heading" className="font-semibold">Cached research answers</h2>
       {error && <ErrorPanel message={error.message} onRetry={retry} />}
-      {data && !data.enabled && <p className="text-stone-600">The cache is turned off.</p>}
+      {data && !data.enabled && <p className="text-label-2">The cache is turned off.</p>}
       {data && data.enabled && (
         <>
-          <p className="text-stone-600">
+          <p className="text-label-2">
             Kept for a while so repeated runs don&apos;t ask the sources again: Google Trends for{" "}
             {duration(data.ttl_seconds.trends)}, searches for {duration(data.ttl_seconds.searxng)}, YouTube for{" "}
             {duration(data.ttl_seconds.youtube)}. Each item
@@ -62,7 +62,7 @@ export function CachePanel() {
         </>
       )}
       {message && <p role="status">{message}</p>}
-      {failure && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-red-800">{failure}</p>}
+      {failure && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-danger">{failure}</p>}
       <ConfirmDialog
         open={confirming}
         title="Clear cached research answers?"
