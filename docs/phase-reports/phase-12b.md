@@ -53,25 +53,52 @@ All key pages were checked in light and dark, desktop and phone.
 - the dark-mode placeholder is grey, not white;
 - the 120-character name wraps in the admin title, and the input scrolls inside itself;
 - order cards and filters fit at 375 px;
-- the focus ring is visible on product tiles;
+- the focus ring is visible on product tiles in both themes, after the review fix below;
 - the API-keys page shows only key prefixes.
 
 **Two things to know:**
 - **The admin products table on a phone:** it scrolls sideways inside its own box. This is unchanged from before and by design (at least 36rem wide), so the screenshot cuts off the right-hand columns.
 - **The "N" badge:** it is the Next.js dev indicator, absent from real builds.
 
-**Nothing needed fixing.**
+**What the first review of the screenshots missed:** two problems, both caught by the final review below. I found nothing else to fix.
 
-## Tests and gates (`shop/web`)
+## Final review (fresh reviewer, whole branch)
+
+**Verdict:** "With fixes". No critical issues, 2 important, 7 minor.
+
+The reviewer confirmed:
+- the copies match the dashboard's files;
+- no raw colours are left;
+- every field name in the screenshot tool matches the real DropShop API;
+- the password stays in the admin-creation step only;
+- the test product is always a draft.
+
+**Fixed (each with a test that failed first):**
+1. **The keyboard focus ring vanished on cards in dark mode** (product tiles, admin order cards).
+   - **Cause:** the dark theme set the card shadow to `none`. Inside a shadow list, `none` voids the whole `box-shadow`, focus ring included.
+   - **Fix:** a transparent zero shadow, in **both** stylesheets (the dashboard had the same hidden flaw, not yet visible there).
+   - **Tests:** a new guard test in both apps.
+   - **Re-run:** the screenshot re-run shows the ring on a tile in dark mode.
+2. **The admin login form was a card inside a card.** The form no longer carries its own card. Test: `components/admin/LoginForm.test.tsx`. The re-run shows one card.
+3. **The closing message no longer said which test product was used** (re-graded from minor: it undid a Phase 12 review fix and a README promise). It now says "new" or "reused" plus the name, or "no test product touched" if the run failed earlier. Checked with a one-off assertion against the new `product_note` helper. The re-run printed "reused test product 'UiCheck2026…'" and made no second product.
+
+**Deferred (minor):**
+- a reused `UICHECK-LONG` product isn't re-checked to still be a draft (only a manual publish could change it);
+- the shop target doesn't create or upgrade the shop database, so on a never-started DropShop the error says "is PostgreSQL running?". Start DropShop once first;
+- storefront long-name wrapping is protected by classes but not screenshot-checked, because the test product is a draft;
+- the tool's admin sessions are not logged out (valid 12 h, held by nobody);
+- admin order cards change their hover border without the 120 ms fade that tiles have.
+
+## Tests and gates
 
 | Gate | Result |
 |---|---|
-| `npm run lint` | pass |
-| `npm run typecheck` | pass |
-| `npm test` | **90 passed** (13 files). Was 56. 34 new: shared styles 16, palette/contrast/tokens guard 3, next config 2, store layout 3, AdminNav 10 |
-| `npm run build` | pass. Only warning: the stray `package-lock.json` in your user folder |
+| `shop/web`: lint, typecheck | pass |
+| `shop/web`: `npm test` | **92 passed**. Was 56. 36 new: shared styles 16, palette/contrast/tokens guard 4, next config 2, store layout 3, AdminNav 10, LoginForm 1 |
+| `shop/web`: `npm run build` | pass. Only warning: the stray `package-lock.json` in your user folder |
+| `frontend` (dashboard: shared stylesheet fix) | lint, typecheck and build pass; **284 passed** (was 283, plus the new shadow guard) |
 | `ruff` on `scripts/ui-screenshots.py`, plus a one-off helper check | pass |
-| Dashboard, backend, DropShop API | not changed |
+| Backend, DropShop API | not changed |
 
 ## How to use it
 

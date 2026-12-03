@@ -42,7 +42,7 @@
     --warning-tint: #33230a;
     --danger: #ff6961;
     --danger-tint: #3a1214;
-    --card-shadow: none;
+    --card-shadow: 0 0 #0000; /* not "none": that would void focus rings on cards */
   }
 }
 

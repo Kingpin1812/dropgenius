@@ -69,7 +69,8 @@ class Target:
     web_login_path: str
     after_login_path: str
     focus_path: str
-    pages: Callable[[str, str], dict[str, str]]  # (api, token) -> {picture name: path}
+    # (api, token) -> ({picture name: path}, which test product was used)
+    pages: Callable[[str, str], tuple[dict[str, str], str]]
 
     @property
     def api(self) -> str:
@@ -142,11 +143,21 @@ def long_name(stamp: str) -> str:
     return (f"{UI_PREFIX}{stamp}" + LONG_TAIL)[:120]
 
 
-def dashboard_pages(api: str, token: str) -> dict[str, str]:
+NO_PRODUCT_NOTE = "no test product touched"
+
+
+def product_note(product: dict, *, created: bool) -> str:
+    """One line for the closing message: which test product this run used."""
+    return f"{'new' if created else 'reused'} test product '{product['name'][:30]}...'"
+
+
+def dashboard_pages(api: str, token: str) -> tuple[dict[str, str], str]:
     product = find_ui_product(call_json(f"{api}/api/v1/products?limit=100", token=token))
+    created = product is None
     if product is None:
         new = {"name": long_name(datetime.now().strftime("%Y%m%d%H%M%S")), "category": UI_CATEGORY}
         product = call_json(f"{api}/api/v1/products", new, token)
+    note = product_note(product, created=created)
     return {
         "research": "/research",
         "products": "/products",
@@ -156,12 +167,13 @@ def dashboard_pages(api: str, token: str) -> dict[str, str]:
         "approvals": "/approvals",
         "analytics": "/analytics",
         "evaluations": "/evaluations",
-    }
+    }, note
 
 
-def shop_pages(api: str, token: str) -> dict[str, str]:
+def shop_pages(api: str, token: str) -> tuple[dict[str, str], str]:
     admin = f"{api}/api/v1/admin/products"
     product = find_shop_ui_product(call_json(f"{admin}?q={UI_PREFIX}&limit=200", token=token))
+    created = product is None
     if product is None:
         new = {
             "sku": UI_SKU,
@@ -182,7 +194,7 @@ def shop_pages(api: str, token: str) -> dict[str, str]:
         "admin-orders": "/admin/orders",
         "admin-api-keys": "/admin/api-keys",
     }
-    return pages
+    return pages, product_note(product, created=created)
 
 
 TARGETS = {
@@ -301,6 +313,7 @@ def main(argv: list[str] | None = None) -> int:
 
     logs = [open(out / name, "w", encoding="utf-8") for name in ("api.log", "web.log")]  # noqa: SIM115
     api = web = None
+    note = NO_PRODUCT_NOTE
     try:
         uvicorn = [str(t.python), "-m", "uvicorn", *t.uvicorn_app, "--host", "127.0.0.1"]
         uvicorn += ["--port", str(t.api_port)]
@@ -317,7 +330,7 @@ def main(argv: list[str] | None = None) -> int:
 
         login = {"email": email, "password": password}
         token = call_json(f"{t.api}{LOGIN_API[target_key]}", login)[TOKEN_FIELD[target_key]]
-        pages = t.pages(t.api, token)
+        pages, note = t.pages(t.api, token)
         take_pictures(t, email, password, pages, out)
     finally:
         stop(web)
@@ -326,9 +339,7 @@ def main(argv: list[str] | None = None) -> int:
             log.close()
         password = ""
         # Printed on failures too: the admin exists from here on, whatever happened next.
-        print(
-            f"Test records in the {t.name} dev database: admin {email}; test product {UI_PREFIX}..."
-        )
+        print(f"Test records in the {t.name} dev database: admin {email}; {note}")
 
     shots = sorted(out.glob("*.png"))
     print(f"{len(shots)} screenshots in {out}")
