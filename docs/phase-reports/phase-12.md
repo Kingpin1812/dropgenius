@@ -20,7 +20,7 @@
 - **Dark mode** follows the operating system (`prefers-color-scheme`). There is no switch inside the app.
 - **Type:** the system font stack and a type scale: `text-title1`, `title2`, `headline`, `body`, `callout`, `footnote`, `caption`.
 - **Materials:** a `.material` class for translucent surfaces. It becomes solid when "reduce transparency" is on.
-- **Motion:** dialogs fade and scale in with `@starting-style`. There is no motion under "reduce motion".
+- **Motion:** dialogs fade and scale in with `@starting-style`. Under "reduce motion" buttons don't shrink and dialogs only fade in (150 ms), without the zoom.
 - **Contrast:** "increase contrast" makes separators darker.
 - **Browser bar:** `theme-color` for light and dark.
 
@@ -64,7 +64,7 @@
   - calm system colours in light and dark;
   - 14 px card corners and 10 px input corners;
   - press feedback;
-  - a focus ring on every control;
+  - a blue focus ring on the shared buttons, fields, sidebar rows and evidence links (other links, checkboxes and selects keep the browser outline). It stays visible in Windows contrast themes;
   - long product names wrap inside cards on a phone.
 
 **Screenshot review**
@@ -89,12 +89,42 @@
 |---|---|
 | `npm run lint` | pass |
 | `npm run typecheck` | pass |
-| `npm test` | **274 passed** (30 files). Was 254 on main. 20 new: palette and tokens guard 2, shared control styles (`lib/ui`) 10, AppNav 6, next config 2 |
+| `npm test` | **283 passed** (30 files). Was 254 on main. 29 new: palette, contrast and tokens guard 3, shared control styles (`lib/ui`) 16, AppNav 8, next config 2 |
 | `npm run build` | pass. Only warning: a stray `package-lock.json` in your user folder, outside this repo |
 | `ruff` on `scripts/ui-screenshots.py` | pass |
 | Backend, DropShop | not changed in this phase |
 
 **Flaky timing.** Twice a full run had 5 s timeouts in files that the change did not touch: once right after edits (a cold cache), and once while other apps were busy. Warm runs of the same tests on this branch take about the same time as on main (250–650 ms). Re-runs passed 272/272. No global timeout was raised.
+
+## Final review (fresh reviewer, whole branch)
+
+**Verdict:** "With fixes". No critical issues, 4 important, 9 minor.
+
+The reviewer checked contrast for every colour pair in use: nearly all meet AA in both themes. It also confirmed:
+- no palette leftovers;
+- wrapping kept everywhere (28 long-text guards before and after);
+- all dialog backdrops fixed.
+
+**Fixed (each with a test that failed first):**
+1. **Keyboard focus in Windows contrast themes.** `outline-none` removed every focus indicator there, because those themes drop box-shadow rings. Now `outline-hidden`, and AppNav shares the same `FOCUS` style. Tests: `lib/ui.test.ts` (6) and `AppNav.test.tsx` (1).
+2. **The "Unverified" pill on the supplier comparison was 4.15:1** (below AA). It now uses primary text. A new guard fails on any `bg-fill` + `text-label-2` pair.
+3. **Phones lost who is logged in and the role.** The phone top bar now shows `email · role`, truncated, with the full text on hover. Test in `AppNav.test.tsx`.
+4. **Screenshot tool records.** The report wrongly said test records could be deleted from the products page. Now:
+   - the docs are corrected;
+   - the tool reuses one test product instead of adding one per run;
+   - it prints the records it used even when a run fails.
+   - Checked with a one-off assertion against the new `find_ui_product` helper (scripts have no test suite). A full re-run waits until ports 3000 and 8010 are free.
+5. **Docs that overclaimed** (re-graded from minor): under reduce motion dialogs still fade, and some links and checkboxes use the browser's outline rather than the blue ring. README and this report now say so.
+
+**Deferred (minor, listed for later):**
+- `global-error` sets `colorScheme` on `<body>` instead of `<html>`.
+- The palette guard does not cover the other Tailwind palettes or hex values.
+- Dialog bodies use secondary grey (AA).
+- Primary button hover is about 4:1 while hovered.
+- The analytics select is hand-styled.
+- Table headers are inconsistent.
+- The screenshot tool leaves an empty temp folder on a port clash.
+- One existing test got a 15 s timeout, which is a plan deviation with the same assertions.
 
 ## How to use it
 
@@ -105,7 +135,7 @@ Nothing to install for the app itself. Start the dashboard as usual (README §3)
 - DropShop's shop website still has its old look.
 - There is no in-app light/dark switch, by design.
 - The screenshot tool needs Microsoft Edge, Docker's Postgres, and free ports 3000 and 8010.
-- It leaves one `ui-shot-…` user and one `UiCheck…` product per run in your dev database. Delete them from the products page or leave them; they are clearly named.
+- It leaves one `ui-shot-…` admin per run in your dev database, and one `UiCheck…` product that later runs reuse. The dashboard has no delete action for either. They are clearly named and harmless, because nobody knows the admins' passwords. Three runs during this phase each made their own product, before reuse was added, so there are three `UiCheck…` products.
 - The translucent sidebar's blur costs a little GPU on very old PCs. "Reduce transparency" turns it off.
 
 ## Security and cost

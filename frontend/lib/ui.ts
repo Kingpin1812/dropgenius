@@ -1,8 +1,10 @@
 // Shared class names (Phase 12: Apple-style tokens from app/globals.css). Buttons press in
 // (scale 0.97, 120 ms ease-out) and do nothing else: this dashboard is used many times a
 // day. Reduced-motion users get no scale. Every control shows a focus ring for keyboards.
-const FOCUS =
-  "outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg";
+// `outline-hidden` (not `outline-none`): Windows contrast themes drop the box-shadow ring but
+// paint this transparent outline, so keyboard focus stays visible there too.
+export const FOCUS =
+  "outline-hidden focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg";
 
 const PRESS = `transition-[transform,background-color,color,filter] duration-[120ms] ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`;
 

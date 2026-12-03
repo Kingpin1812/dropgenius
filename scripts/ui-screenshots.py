@@ -14,8 +14,11 @@ installed Microsoft Edge, so no browser is downloaded). pip needs the full path 
 What it does:
 - starts the backend on 8010 and the dashboard (`npm run dev`) on 3000, and stops both at the end;
 - makes a temporary admin "ui-shot-<time>@example.org" with a random password that lives only in
-  this process (never printed or written to disk), and one product with a 120-character unbroken
-  name, in your LOCAL dev database (clearly named test records, like scripts/e2e-check.ps1);
+  this process (never printed or written to disk), in your LOCAL dev database (clearly named test
+  records, like scripts/e2e-check.ps1). The dashboard has no delete button, so each run adds one
+  such admin, which nobody can log in as afterwards;
+- uses one test product with a 120-character unbroken name (category "UI check"): made on the
+  first run, reused on later runs, so your Products list gets only one;
 - saves PNGs of every main page, light and dark, at 1280x800 and 375x812, plus a keyboard-focus
   picture, to %TEMP%\\dropgenius-ui-<time>\\. Nothing leaves this PC.
 """
@@ -45,6 +48,8 @@ API = "http://127.0.0.1:8010"
 WEB = "http://127.0.0.1:3000"
 SIZES = {"desktop": (1280, 800), "phone": (375, 812)}
 SCHEMES = ("light", "dark")
+UI_PREFIX = "UiCheck"
+UI_CATEGORY = "UI check"
 CREATE_ADMIN = (
     "import os; from app.cli import run_create_admin; from app.core.config import get_settings; "
     "from app.db.session import make_engine, make_session_factory; "
@@ -71,13 +76,25 @@ def wait_http(url: str, seconds: int) -> bool:
     return False
 
 
-def post_json(url: str, body: dict, token: str | None = None) -> dict:
+def call_json(url: str, body: dict | None = None, token: str | None = None) -> object:
+    """GET (no body) or POST (body) to the local API and return the parsed JSON."""
     headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, json.dumps(body).encode(), headers, method="POST")  # noqa: S310
+    data = None if body is None else json.dumps(body).encode()
+    method = "GET" if body is None else "POST"
+    request = urllib.request.Request(url, data, headers, method=method)  # noqa: S310
     with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 - fixed local URL
         return json.loads(response.read())
+
+
+def find_ui_product(products: list[dict]) -> dict | None:
+    """The first (newest) earlier test product, so runs reuse one instead of adding more."""
+    for item in products:
+        name = item.get("name") or ""
+        if item.get("category") == UI_CATEGORY and name.startswith(UI_PREFIX):
+            return item
+    return None
 
 
 def stop(proc: subprocess.Popen | None) -> None:
@@ -118,6 +135,7 @@ def main() -> int:
 
     logs = [open(out / name, "w", encoding="utf-8") for name in ("backend.log", "dashboard.log")]  # noqa: SIM115
     api = web = None
+    product_note = "no test product touched"
     try:
         uvicorn = [str(BACKEND_PY), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1"]
         uvicorn += ["--port", "8010"]
@@ -130,13 +148,16 @@ def main() -> int:
             print(f"The servers did not start. Logs: {out}")
             return 1
 
-        token = post_json(f"{API}/api/v1/auth/login", {"email": email, "password": password})[
-            "access_token"
-        ]
-        long_name = (f"UiCheck{stamp}" + "Supercalifragilisticexpialidocious" * 4)[:120]
-        product = post_json(
-            f"{API}/api/v1/products", {"name": long_name, "category": "UI check"}, token
-        )
+        login = {"email": email, "password": password}
+        token = call_json(f"{API}/api/v1/auth/login", login)["access_token"]
+        product = find_ui_product(call_json(f"{API}/api/v1/products?limit=100", token=token))
+        if product:
+            product_note = f"reused product '{product['name'][:30]}...'"
+        else:
+            long_name = (f"{UI_PREFIX}{stamp}" + "Supercalifragilisticexpialidocious" * 4)[:120]
+            new = {"name": long_name, "category": UI_CATEGORY}
+            product = call_json(f"{API}/api/v1/products", new, token)
+            product_note = f"new product '{long_name[:30]}...'"
         pages = {
             "research": "/research",
             "products": "/products",
@@ -187,10 +208,11 @@ def main() -> int:
         for log in logs:
             log.close()
         password = ""
+        # Printed on failures too: the admin exists from here on, whatever happened next.
+        print(f"Test records in the dev database: user {email}; {product_note}")
 
     shots = sorted(out.glob("*.png"))
     print(f"{len(shots)} screenshots in {out}")
-    print(f"Test records left in the dev database: user {email}, product '{long_name[:30]}...'")
     return 0
 
 

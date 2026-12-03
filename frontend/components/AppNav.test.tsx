@@ -63,6 +63,23 @@ describe("AppNav", () => {
     expect(screen.getAllByText("admin").length).toBeGreaterThan(0);
   });
 
+  it("phones also show who is logged in and the role, in the top bar", () => {
+    render(<AppNav email="someone-with-a-long-address@example.org" role="viewer" />);
+    const bar = screen.getByRole("banner");
+    const who = within(bar).getByText(/someone-with-a-long-address@example\.org/);
+    expect(who).toHaveTextContent("viewer");
+    expect(who).toHaveClass("truncate");
+    expect(who).toHaveAttribute("title", "someone-with-a-long-address@example.org · viewer");
+  });
+
+  it("nav rows and tabs keep a focus outline in Windows contrast themes", () => {
+    render(<AppNav email="a@b.co" role="admin" />);
+    for (const link of screen.getAllByRole("link")) {
+      expect(link).toHaveClass("outline-hidden");
+      expect(link).not.toHaveClass("outline-none");
+    }
+  });
+
   it("the phone tab list scrolls by itself instead of widening the page", () => {
     render(<AppNav email="a@b.co" role="admin" />);
     expect(screen.getByTestId("mobile-tabs")).toHaveClass("overflow-x-auto");

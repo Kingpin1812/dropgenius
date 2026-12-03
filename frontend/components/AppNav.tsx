@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { LogoutButton } from "@/components/LogoutButton";
+import { FOCUS } from "@/lib/ui";
 
 export const NAV_ITEMS: { href: string; label: string }[] = [
   { href: "/research", label: "Research" },
@@ -18,9 +19,6 @@ export const NAV_ITEMS: { href: string; label: string }[] = [
 function isCurrent(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
-
-const FOCUS =
-  "outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-bg";
 
 /** Translucent sidebar on wide screens; a top bar with scrollable tabs on phones.
  * The current section is highlighted and announced (aria-current="page"). */
@@ -77,6 +75,10 @@ export function AppNav({ email, role }: { email: string; role: string }) {
           <span className="text-headline text-label">DropGenius</span>
           <LogoutButton />
         </div>
+        {/* The role explains why some actions are missing (viewer vs admin), so phones show it too. */}
+        <p className="truncate px-4 text-footnote text-label-2" title={`${email} · ${role}`}>
+          {email} · {role}
+        </p>
         <nav aria-label="Sections">
           <ul data-testid="mobile-tabs" className="flex gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none]">
             {NAV_ITEMS.map((item) => {

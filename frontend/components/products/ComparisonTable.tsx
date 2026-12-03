@@ -17,7 +17,7 @@ const MISSING_LABELS: Record<string, string> = {
 };
 
 const VERIFICATION: Record<VerificationStatus, { label: string; tone: string }> = {
-  unverified: { label: "Unverified", tone: "bg-fill text-label-2" },
+  unverified: { label: "Unverified", tone: "bg-fill text-label" },
   partially_verified: { label: "Partly verified", tone: "bg-warning-tint text-warning" },
   verified: { label: "Verified", tone: "bg-success-tint text-success" },
 };

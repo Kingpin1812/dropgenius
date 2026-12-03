@@ -1172,16 +1172,16 @@ What it leaves and changes:
 The dashboard was restyled in an Apple-like way. Nothing about what it does changed: same pages, buttons, approvals and safety rules.
 
 **What changed**
-- **Layout:** a translucent sidebar on the left on a computer. On a phone, a sticky bar of tabs at the top that you can swipe sideways.
+- **Layout:** a translucent sidebar on the left on a computer. On a phone, a sticky bar of tabs at the top that you can swipe sideways, with your email and role under the name.
 - **Colours and type:** calmer colours, the system font (San Francisco on a Mac, Segoe UI on Windows), and one set of text sizes (title, headline, body, footnote).
 - **Shapes:** rounded cards and inputs.
 - **Feedback:** buttons shrink slightly when you press them. Dialogs fade in.
 - **Dark mode follows your computer.** Windows: Settings → Personalization → Colors → "Choose your mode". macOS: System Settings → Appearance. There is no switch inside the app.
 - **Accessibility:**
-  - If you turn on "reduce motion" (Windows: Settings → Accessibility → Visual effects → Animation effects off), the press and fade animations stop.
+  - If you turn on "reduce motion" (Windows: Settings → Accessibility → Visual effects → Animation effects off), buttons no longer shrink and dialogs no longer zoom in. They only fade in quickly.
   - With "reduce transparency" on, the sidebar becomes solid.
   - With "increase contrast" on, borders get darker.
-  - Every button and link shows a blue ring when you reach it with the Tab key.
+  - With the Tab key you always see where you are. Buttons, fields, sidebar rows and evidence links show a blue ring. A few other links, checkboxes and drop-downs show the browser's own outline. With a Windows contrast theme on, the outline shows in that theme's colours.
 
 **For developers.** Colours live in one place, `frontend/app/globals.css`, as named tokens with a light value and a dark value: `bg-surface`, `text-label-2`, `bg-accent-fill`, and so on. Shared button, card and input styles are in `frontend/lib/ui.ts`. A test (`frontend/lib/palette-guard.test.ts`) fails if anyone writes a raw Tailwind colour such as `bg-stone-100` or `text-red-700`. Use a token instead, so dark mode keeps working.
 
@@ -1201,10 +1201,10 @@ The dashboard was restyled in an Apple-like way. Nothing about what it does chan
 The tool does the following:
 - It starts the backend and the dashboard, then stops both at the end.
 - It logs in as a new temporary admin, `ui-shot-<time>@example.org`. The password is random and is never shown or saved.
-- It adds one test product with a 120-character name, to prove long names don't break the layout.
+- It uses one test product with a 120-character name, to prove long names don't break the layout. It makes the product on the first run and reuses it after that.
 - It prints the folder with the pictures: `%TEMP%\dropgenius-ui-<time>\`.
 
-The test user and product stay in your local dev database, clearly named, like the other check scripts. Nothing leaves your PC.
+The test product and the test users stay in your local dev database. Each run adds one user. They are clearly named, like the other check scripts' records. The dashboard has no delete button for them; they are harmless, because nobody knows their passwords. The tool prints which records it used, even when a run fails. Nothing leaves your PC.
 
 ## 18. Running the checks
 

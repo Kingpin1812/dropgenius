@@ -12,6 +12,9 @@ export const MIGRATED: string[] = ["app", "components", "lib/ui.ts"];
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RAW =
   /\b(?:bg|text|border|ring|divide|from|to|via|fill|stroke|outline|placeholder|decoration|accent|shadow)-(?:stone|gray|zinc|neutral|slate|red|emerald|green|amber|yellow|sky|blue|orange)-\d{2,3}\b|\b(?:bg|text)-(?:white|black)\b/;
+// Base classes only: `hover:bg-fill` next to `text-label-2` is a hover state, not a pill.
+const LOW_CONTRAST =
+  /(?<![\w:-])bg-fill\b[^"`]*(?<![\w:-])text-label-2\b|(?<![\w:-])text-label-2\b[^"`]*(?<![\w:-])bg-fill\b/;
 
 function sourceFiles(path: string): string[] {
   const full = join(ROOT, path);
@@ -24,16 +27,24 @@ function sourceFiles(path: string): string[] {
   });
 }
 
+function linesMatching(pattern: RegExp): string[] {
+  return MIGRATED.flatMap(sourceFiles).flatMap((file) =>
+    readFileSync(file, "utf8")
+      .split("\n")
+      .flatMap((line, i) =>
+        pattern.test(line) ? [`${relative(ROOT, file)}:${i + 1}: ${line.trim()}`] : [],
+      ),
+  );
+}
+
 describe("palette guard", () => {
   it("migrated files use design tokens, never raw palette colours", () => {
-    const hits = MIGRATED.flatMap(sourceFiles).flatMap((file) =>
-      readFileSync(file, "utf8")
-        .split("\n")
-        .flatMap((line, i) =>
-          RAW.test(line) ? [`${relative(ROOT, file)}:${i + 1}: ${line.trim()}`] : [],
-        ),
-    );
-    expect(hits).toEqual([]);
+    expect(linesMatching(RAW)).toEqual([]);
+  });
+
+  // Secondary text on the fill colour is 4.15:1 in light mode: below AA for small text.
+  it("never puts secondary text on the fill colour (bg-fill + text-label-2)", () => {
+    expect(linesMatching(LOW_CONTRAST)).toEqual([]);
   });
 
   it("globals.css defines the tokens and the type scale", () => {

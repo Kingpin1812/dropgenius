@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, INPUT } from "./ui";
+import { BUTTON_DANGER, BUTTON_PRIMARY, BUTTON_SECONDARY, CARD, FOCUS, INPUT, LINK } from "./ui";
 
 const BUTTONS = { BUTTON_PRIMARY, BUTTON_SECONDARY, BUTTON_DANGER };
 
@@ -14,6 +14,16 @@ describe("shared control styles (Phase 12)", () => {
     expect(cls).toContain("active:scale-[0.97]");
     expect(cls).toContain("motion-reduce:active:scale-100");
   });
+
+  // Windows contrast themes drop box-shadow rings. `outline-hidden` keeps a transparent outline
+  // that those themes paint visible; `outline-none` would leave no focus indicator at all.
+  it.each(Object.entries({ ...BUTTONS, INPUT, LINK, FOCUS }))(
+    "%s keeps a focus outline in Windows contrast themes",
+    (_, cls) => {
+      expect(cls).toContain("outline-hidden");
+      expect(cls).not.toContain("outline-none");
+    },
+  );
 
   it("the primary button uses the accent fill", () => {
     expect(BUTTON_PRIMARY).toContain("bg-accent-fill");
