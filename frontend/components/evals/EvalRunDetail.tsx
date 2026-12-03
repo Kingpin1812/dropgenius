@@ -31,36 +31,36 @@ export function EvalRunDetail({ id }: { id: string }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <Link href="/evaluations" className="text-sm text-stone-600 hover:text-stone-900">
+      <Link href="/evaluations" className="text-sm text-label-2 hover:text-label">
         ← All evaluations
       </Link>
       {error && <ErrorPanel message={error.message} onRetry={retry} />}
-      {!run && !error && <p className="text-sm text-stone-500">Loading evaluation…</p>}
+      {!run && !error && <p className="text-sm text-label-2">Loading evaluation…</p>}
       {run && (
         <>
           <header className="flex flex-wrap items-center gap-3">
-            <h1 className="text-2xl font-semibold tracking-tight">{AGENT_LABEL[run.agent]}</h1>
+            <h1 className="text-title1">{AGENT_LABEL[run.agent]}</h1>
             <StatusBadge status={run.status} />
             <GateBadge run={run} />
           </header>
           <dl className={`${CARD} grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2`}>
-            <div><dt className="inline text-stone-500">Mode: </dt><dd className="inline">{MODE_LABEL[run.mode]}</dd></div>
-            <div><dt className="inline text-stone-500">Model: </dt><dd className="inline">{run.model || "—"}</dd></div>
-            <div><dt className="inline text-stone-500">Prompt version: </dt><dd className="inline">{run.prompt_version}</dd></div>
+            <div><dt className="inline text-label-2">Mode: </dt><dd className="inline">{MODE_LABEL[run.mode]}</dd></div>
+            <div><dt className="inline text-label-2">Model: </dt><dd className="inline">{run.model || "—"}</dd></div>
+            <div><dt className="inline text-label-2">Prompt version: </dt><dd className="inline">{run.prompt_version}</dd></div>
             <div>
-              <dt className="inline text-stone-500">Test cases: </dt>
+              <dt className="inline text-label-2">Test cases: </dt>
               <dd className="inline">{run.dataset_version} ({run.case_count} cases, {run.dataset_sha256.slice(0, 12)})</dd>
             </div>
-            <div><dt className="inline text-stone-500">Started: </dt><dd className="inline"><Time iso={run.started_at} /></dd></div>
+            <div><dt className="inline text-label-2">Started: </dt><dd className="inline"><Time iso={run.started_at} /></dd></div>
           </dl>
           {run.status === "running" && (
-            <p role="status" aria-live="polite" className={`${CARD} text-sm text-stone-700`}>
+            <p role="status" aria-live="polite" className={`${CARD} text-sm text-label-2`}>
               Running with your local AI model. This page updates by itself.
             </p>
           )}
-          {run.error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{run.error}</p>}
+          {run.error && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{run.error}</p>}
           {run.comparison && run.comparison.reasons.length > 0 && (
-            <section className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+            <section className="rounded-[14px] border border-danger/40 bg-danger-tint p-4 text-sm text-danger">
               <h2 className="font-semibold">Why release is blocked</h2>
               <ul className="mt-1 list-disc pl-5">
                 {run.comparison.reasons.map((r) => <li key={r}>{r}</li>)}
@@ -69,10 +69,10 @@ export function EvalRunDetail({ id }: { id: string }) {
           )}
           {run.comparison && (
             <section aria-labelledby="metrics-heading" className="flex flex-col gap-2">
-              <h2 id="metrics-heading" className="text-lg font-semibold">Scores</h2>
-              <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+              <h2 id="metrics-heading" className="text-headline">Scores</h2>
+              <div className="overflow-x-auto rounded-[14px] border border-separator/60 bg-surface shadow-card">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-stone-50 text-stone-600">
+                  <thead className="bg-surface-2 text-label-2">
                     <tr>
                       <th className="px-3 py-2 font-medium">Check</th>
                       <th className="px-3 py-2 font-medium">Critical</th>
@@ -82,7 +82,7 @@ export function EvalRunDetail({ id }: { id: string }) {
                       <th className="px-3 py-2 font-medium">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-stone-200">
+                  <tbody className="divide-y divide-separator">
                     {run.comparison.rows.map((row) => {
                       const now = run.metrics[row.metric];
                       return (
@@ -103,15 +103,15 @@ export function EvalRunDetail({ id }: { id: string }) {
           )}
           {run.status === "completed" && (
             <section aria-labelledby="failed-heading" className="flex flex-col gap-2">
-              <h2 id="failed-heading" className="text-lg font-semibold">Failed cases ({failed.length})</h2>
-              {failed.length === 0 && <p className={`${CARD} text-sm text-stone-600`}>Every case passed.</p>}
+              <h2 id="failed-heading" className="text-headline">Failed cases ({failed.length})</h2>
+              {failed.length === 0 && <p className={`${CARD} text-sm text-label-2`}>Every case passed.</p>}
               {failed.map((c) => (
                 <article key={c.case_id} className={`${CARD} flex flex-col gap-2 text-sm`}>
                   <h3 className="font-mono text-sm font-semibold">
                     {c.case_id}
-                    {c.critical && <span className="ml-2 rounded bg-red-100 px-1.5 py-0.5 font-sans text-xs text-red-800">critical</span>}
+                    {c.critical && <span className="ml-2 rounded bg-danger-tint px-1.5 py-0.5 font-sans text-xs text-danger">critical</span>}
                   </h3>
-                  <ul className="list-disc pl-5 text-stone-800">
+                  <ul className="list-disc pl-5 text-label">
                     {c.metrics.filter((m) => !m.passed).map((m) => (
                       <li key={m.name}>
                         {m.name}
@@ -119,7 +119,7 @@ export function EvalRunDetail({ id }: { id: string }) {
                       </li>
                     ))}
                   </ul>
-                  <p className="whitespace-pre-wrap rounded bg-stone-50 p-2 font-mono text-xs text-stone-700 [overflow-wrap:anywhere]">
+                  <p className="whitespace-pre-wrap rounded bg-surface-2 p-2 font-mono text-xs text-label-2 [overflow-wrap:anywhere]">
                     {c.output_excerpt || c.error || "(no output)"}
                   </p>
                 </article>

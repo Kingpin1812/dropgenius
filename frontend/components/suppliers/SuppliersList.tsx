@@ -17,10 +17,10 @@ export function SuppliersList({ isAdmin }: { isAdmin: boolean }) {
   const [editing, setEditing] = useState<Supplier | null>(null);
 
   if (error) return <ErrorPanel message={error.message} onRetry={retry} />;
-  if (!data) return <p className="text-sm text-stone-500">Loading suppliers…</p>;
+  if (!data) return <p className="text-sm text-label-2">Loading suppliers…</p>;
   if (data.length === 0) {
     return (
-      <p className={`${CARD} text-sm text-stone-600`}>
+      <p className={`${CARD} text-sm text-label-2`}>
         No suppliers yet. They are added with offers on a product page.
       </p>
     );
@@ -28,12 +28,12 @@ export function SuppliersList({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <>
-      <ul className="flex flex-col divide-y divide-stone-200 rounded-lg border border-stone-200 bg-white">
+      <ul className="flex flex-col divide-y divide-separator rounded-[14px] border border-separator/60 bg-surface shadow-card">
         {data.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
             <span className="min-w-0 flex-1">
               <span className="block font-medium [overflow-wrap:anywhere]">{s.name}</span>
-              <span className="flex flex-wrap gap-x-3 text-sm text-stone-500">
+              <span className="flex flex-wrap gap-x-3 text-sm text-label-2">
                 {s.website && <ExternalLink href={s.website}>{s.website}</ExternalLink>}
                 {s.country && <span>{s.country}</span>}
               </span>

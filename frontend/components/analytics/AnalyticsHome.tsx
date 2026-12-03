@@ -58,8 +58,8 @@ function SyncButton({ onSynced }: { onSynced: () => void }) {
       <button type="button" className={BUTTON_PRIMARY} disabled={busy} onClick={() => void sync()}>
         {busy ? "Syncing…" : "Sync orders from DropShop"}
       </button>
-      {message && <p role="status" className="text-sm text-stone-700">{message}</p>}
-      {failure && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{failure}</p>}
+      {message && <p role="status" className="text-sm text-label-2">{message}</p>}
+      {failure && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{failure}</p>}
     </div>
   );
 }
@@ -72,15 +72,15 @@ export function AnalyticsHome({ canSync }: { canSync: boolean }) {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Sales analytics</h1>
-          <p className="text-sm text-stone-600">From your DropShop orders.</p>
+          <h1 className="text-title1">Sales analytics</h1>
+          <p className="text-sm text-label-2">From your DropShop orders.</p>
         </div>
         <label className="flex flex-col gap-1 text-sm font-medium">
           Period
           <select
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
-            className="rounded-md border border-stone-300 bg-white px-3 py-2 text-base"
+            className="rounded-[10px] border border-separator bg-surface px-3 py-2 text-base"
           >
             {PERIODS.map((d) => (
               <option key={d} value={d}>Last {d} days</option>
@@ -99,7 +99,7 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
   const data = view.data;
   return (
     <>
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-label-2">
         {data?.last_synced_at ? (
           <>Last synced <Time iso={data.last_synced_at} />.</>
         ) : data ? (
@@ -108,37 +108,37 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
       </p>
       {canSync && <SyncButton onSynced={view.retry} />}
       {view.error && <ErrorPanel message={view.error.message} onRetry={view.retry} />}
-      {!data && !view.error && <p className="text-sm text-stone-500">Loading…</p>}
+      {!data && !view.error && <p className="text-sm text-label-2">Loading…</p>}
       {data && (
         <>
-          <p className="text-xs text-stone-500">{data.revenue_basis}</p>
+          <p className="text-xs text-label-2">{data.revenue_basis}</p>
           {data.summary.currencies.length === 0 && (
-            <p className={`${CARD} text-sm text-stone-600`}>No orders in this period.</p>
+            <p className={`${CARD} text-sm text-label-2`}>No orders in this period.</p>
           )}
           {data.summary.currencies.map((c) => (
             <section key={c.currency} aria-label={`Sales in ${c.currency}`} className="grid gap-3 sm:grid-cols-4">
               <div className={CARD}>
-                <p className="text-xs text-stone-500">Revenue</p>
-                <p className="text-xl font-semibold">{formatMoney(c.revenue, c.currency)}</p>
-                <p className="text-xs text-stone-500">
+                <p className="text-xs text-label-2">Revenue</p>
+                <p className="text-title2">{formatMoney(c.revenue, c.currency)}</p>
+                <p className="text-xs text-label-2">
                   Previous {days} days: {formatMoney(c.previous_revenue, c.currency)}
                   {c.revenue_change_pct !== null && ` (${Number(c.revenue_change_pct) >= 0 ? "+" : ""}${Number(c.revenue_change_pct).toFixed(1)}%)`}
                 </p>
               </div>
               <div className={CARD}>
-                <p className="text-xs text-stone-500">Paid orders</p>
-                <p className="text-xl font-semibold">{c.paid_orders}</p>
-                <p className="text-xs text-stone-500">{c.pending} pending (not revenue)</p>
+                <p className="text-xs text-label-2">Paid orders</p>
+                <p className="text-title2">{c.paid_orders}</p>
+                <p className="text-xs text-label-2">{c.pending} pending (not revenue)</p>
               </div>
               <div className={CARD}>
-                <p className="text-xs text-stone-500">Average order</p>
-                <p className="text-xl font-semibold">{formatMoney(c.average_order_value, c.currency)}</p>
-                <p className="text-xs text-stone-500">{c.units} units sold</p>
+                <p className="text-xs text-label-2">Average order</p>
+                <p className="text-title2">{formatMoney(c.average_order_value, c.currency)}</p>
+                <p className="text-xs text-label-2">{c.units} units sold</p>
               </div>
               <div className={CARD}>
-                <p className="text-xs text-stone-500">Cancelled</p>
-                <p className="text-xl font-semibold">{c.cancelled}</p>
-                <p className="text-xs text-stone-500">
+                <p className="text-xs text-label-2">Cancelled</p>
+                <p className="text-title2">{c.cancelled}</p>
+                <p className="text-xs text-label-2">
                   After payment: {shownRate(c.cancel_rate)} of paid orders · {c.unpaid_expired} unpaid checkouts expired
                 </p>
               </div>
@@ -150,7 +150,7 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
               <ul className="flex flex-col gap-1">
                 {data.summary.notes.map((n, i) => (
                   <li key={i}>
-                    <span className={`mr-2 rounded px-1.5 py-0.5 text-xs ${n.kind === "fact" ? "bg-stone-100" : "bg-amber-100 text-amber-900"}`}>
+                    <span className={`mr-2 rounded px-1.5 py-0.5 text-xs ${n.kind === "fact" ? "bg-fill" : "bg-warning-tint text-warning"}`}>
                       {n.kind === "fact" ? "Fact" : "To check"}
                     </span>
                     {n.text}
@@ -161,10 +161,10 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
           )}
           {data.summary.products.length > 0 && (
             <section aria-labelledby="products-heading" className="flex flex-col gap-2">
-              <h2 id="products-heading" className="text-lg font-semibold">Products</h2>
-              <div className="overflow-x-auto rounded-lg border border-stone-200 bg-white">
+              <h2 id="products-heading" className="text-headline">Products</h2>
+              <div className="overflow-x-auto rounded-[14px] border border-separator/60 bg-surface shadow-card">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-stone-50 text-stone-600">
+                  <thead className="bg-surface-2 text-label-2">
                     <tr>
                       <th className="px-3 py-2 font-medium">Product</th>
                       <th className="px-3 py-2 font-medium">Units</th>
@@ -172,11 +172,11 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
                       <th className="px-3 py-2 font-medium">Gross margin (estimate, before fees)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-stone-200">
+                  <tbody className="divide-y divide-separator">
                     {data.summary.products.map((p) => (
                       <tr key={`${p.currency}-${p.sku}`}>
                         <td className="px-3 py-2">
-                          {p.name} <span className="text-xs text-stone-500">{p.sku}</span>
+                          {p.name} <span className="text-xs text-label-2">{p.sku}</span>
                         </td>
                         <td className="px-3 py-2">{p.units}</td>
                         <td className="px-3 py-2">{formatMoney(p.revenue, p.currency)}</td>
@@ -187,7 +187,7 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
                             <>
                               {formatMoney(p.gross_margin, p.currency)} ({shownRate(p.margin_rate)})
                               {p.landed_cost !== null && p.cost_from !== null && (
-                                <span className="block text-xs text-stone-500">
+                                <span className="block text-xs text-label-2">
                                   Landed cost {formatMoney(p.landed_cost, p.currency)} from the validation of{" "}
                                   <Time iso={p.cost_from} />
                                 </span>
@@ -205,7 +205,7 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
           <section aria-labelledby="marketing-heading" className={`${CARD} flex flex-col gap-2 text-sm`}>
             <h2 id="marketing-heading" className="font-semibold">Marketing activity</h2>
             {Object.keys(data.marketing).length === 0 ? (
-              <p className="text-stone-600">No marketing drafts yet.</p>
+              <p className="text-label-2">No marketing drafts yet.</p>
             ) : (
               <ul>
                 {Object.entries(data.marketing).map(([channel, counts]) => (
@@ -216,7 +216,7 @@ function AnalyticsReport({ days, canSync }: { days: number; canSync: boolean }) 
               </ul>
             )}
             {!data.ads_connected && (
-              <p className="text-stone-500">No ad platform is connected, so there is no ad spend or click data.</p>
+              <p className="text-label-2">No ad platform is connected, so there is no ad spend or click data.</p>
             )}
           </section>
           {data.summary.countries.length > 0 && (
