@@ -34,7 +34,7 @@ function StoreLine({ store }: { store: StoreStatus }) {
         ? "DropShop connected · Live: an approved listing is created as a draft in DropShop."
         : "DropShop connected · Dry run: approved listings are not sent (to send them, set EXTERNAL_WRITES_ENABLED=true and DRY_RUN=false).";
   }
-  return <p className="text-sm text-stone-600">{text}</p>;
+  return <p className="text-sm text-label-2">{text}</p>;
 }
 
 function StatusLine({ listing }: { listing: Listing }) {
@@ -62,7 +62,7 @@ function StatusLine({ listing }: { listing: Listing }) {
     case "failed":
       // "DropShop did not answer…" may have been created: never call that "not sent".
       return (
-        <p className="text-sm text-red-800">
+        <p className="text-sm text-danger">
           {listing.error?.startsWith("DropShop did not answer")
             ? listing.error
             : `Not sent: ${listing.error ?? "unknown error"}`}
@@ -75,12 +75,12 @@ function StatusLine({ listing }: { listing: Listing }) {
 
 function Preview({ fields, currency }: { fields: ListingFields; currency: string }) {
   return (
-    <section aria-label="Preview" className="flex flex-col gap-1 rounded-md border border-dashed border-stone-300 p-3">
-      <p className="text-xs uppercase tracking-wide text-stone-500">Preview · Draft in DropShop</p>
+    <section aria-label="Preview" className="flex flex-col gap-1 rounded-[10px] border border-dashed border-separator p-3">
+      <p className="text-xs uppercase tracking-wide text-label-2">Preview · Draft in DropShop</p>
       <p className="font-medium [overflow-wrap:anywhere]">{fields.title || "Untitled"}</p>
       <p>{fields.price ? formatMoney(fields.price, currency) : "No price yet"}</p>
-      {fields.description && <p className="whitespace-pre-line text-sm text-stone-700 [overflow-wrap:anywhere]">{fields.description}</p>}
-      <p className="text-sm text-stone-600">Stock: {fields.stock}</p>
+      {fields.description && <p className="whitespace-pre-line text-sm text-label-2 [overflow-wrap:anywhere]">{fields.description}</p>}
+      <p className="text-sm text-label-2">Stock: {fields.stock}</p>
     </section>
   );
 }
@@ -107,7 +107,7 @@ export function ListingPanel({
   const inFlight = useRef(false);
 
   if (view.error) return <ErrorPanel message={view.error.message} onRetry={view.retry} />;
-  if (!view.data) return <p className="text-sm text-stone-500">Loading the listing…</p>;
+  if (!view.data) return <p className="text-sm text-label-2">Loading the listing…</p>;
   const listing = view.data.listing;
   const fields: ListingFields | null = listing ?? view.data.suggestion;
   const currency = store.data?.currency ?? "INR";
@@ -158,7 +158,7 @@ export function ListingPanel({
       <label htmlFor={`listing-${name}`} className="font-medium">{label}</label>
       {input}
       {name !== "description" && errors[name] && (
-        <span id={`listing-${name}-error`} className="text-red-700">{errors[name]}</span>
+        <span id={`listing-${name}-error`} className="text-danger">{errors[name]}</span>
       )}
     </div>
   );
@@ -169,9 +169,9 @@ export function ListingPanel({
 
   return (
     <section className={`${CARD} flex flex-col gap-4`} aria-labelledby="listing-heading">
-      <h2 id="listing-heading" className="text-lg font-semibold">Listing in DropShop</h2>
+      <h2 id="listing-heading" className="text-headline">Listing in DropShop</h2>
       {store.data && <StoreLine store={store.data} />}
-      {failure && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{failure}</p>}
+      {failure && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{failure}</p>}
       {listing && <StatusLine listing={listing} />}
       {fields && editable && (
         <form key={listing?.updated_at ?? "new"} onSubmit={onSave} noValidate className="grid gap-4 sm:grid-cols-2">
@@ -210,8 +210,8 @@ export function ListingPanel({
               Request approval to publish
             </button>
           </div>
-          {!ready && <p className="text-sm text-stone-600">Approve the product for listing first (Workflow above).</p>}
-          {ready && !listing && <p className="text-sm text-stone-600">Save the listing first.</p>}
+          {!ready && <p className="text-sm text-label-2">Approve the product for listing first (Workflow above).</p>}
+          {ready && !listing && <p className="text-sm text-label-2">Save the listing first.</p>}
         </div>
       )}
     </section>

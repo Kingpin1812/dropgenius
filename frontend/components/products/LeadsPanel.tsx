@@ -31,7 +31,7 @@ export function LeadsPanel({ productId }: { productId: string }) {
       <h3 id="leads-heading" className="font-semibold">
         Supplier leads
       </h3>
-      <p className="text-xs text-stone-500">
+      <p className="text-xs text-label-2">
         Search results to check, not offers. Add an offer only after you confirm the details with the supplier.
       </p>
       <div>
@@ -40,7 +40,7 @@ export function LeadsPanel({ productId }: { productId: string }) {
         </button>
       </div>
       {error && (
-        <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">
+        <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">
           {error}
         </p>
       )}
@@ -50,14 +50,14 @@ export function LeadsPanel({ productId }: { productId: string }) {
             Web search: <span className="font-medium">{connectorStatusLabel(leads.status)}</span>
           </p>
           {leads.warnings.length > 0 && (
-            <ul className="list-disc pl-5 text-sm text-amber-900">
+            <ul className="list-disc pl-5 text-sm text-warning">
               {leads.warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
             </ul>
           )}
           {leads.leads.length === 0 ? (
-            <p className="text-sm text-stone-600">No leads found.</p>
+            <p className="text-sm text-label-2">No leads found.</p>
           ) : (
             <EvidenceList items={leads.leads} />
           )}
