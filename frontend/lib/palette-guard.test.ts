@@ -7,7 +7,13 @@ import { describe, expect, it } from "vitest";
 // Phase 12: the dashboard uses design tokens (app/globals.css), never raw palette colours,
 // so every screen follows dark mode. Each migrated folder or file is added here; at the end
 // this covers all of app/ and components/.
-export const MIGRATED: string[] = ["app/layout.tsx", "app/globals.css"];
+export const MIGRATED: string[] = [
+  "app/layout.tsx",
+  "app/globals.css",
+  "lib/ui.ts",
+  "components/ui",
+  "components/evals/GateBadge.tsx",
+];
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const RAW =

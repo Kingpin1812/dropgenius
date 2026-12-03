@@ -1,3 +1,5 @@
+import { LINK } from "@/lib/ui";
+
 function isWebUrl(href: string): boolean {
   try {
     const { protocol } = new URL(href);
@@ -16,7 +18,7 @@ export function ExternalLink({ href, children }: { href: string; children: React
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="font-medium text-stone-900 underline decoration-stone-300 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-stone-900"
+      className={`${LINK} font-medium [overflow-wrap:anywhere]`}
     >
       {children}
     </a>
