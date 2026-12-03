@@ -14,15 +14,15 @@ export default async function AdminProductsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">Products</h1>
+        <h1 className="text-title1">Products</h1>
         <Link href="/admin/products/new" className={BUTTON_PRIMARY}>Add a product</Link>
       </div>
-      {!loaded.ok && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{loaded.message}</p>}
+      {!loaded.ok && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{loaded.message}</p>}
       {loaded.ok && loaded.data.length === 0 && <p className={CARD}>No products yet.</p>}
       {loaded.ok && loaded.data.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[36rem] text-left text-sm">
-            <thead className="text-stone-500">
+            <thead className="text-label-2">
               <tr>
                 <th className="py-2 pr-4 font-medium">Name</th>
                 <th className="py-2 pr-4 font-medium">SKU</th>
@@ -34,7 +34,7 @@ export default async function AdminProductsPage() {
             </thead>
             <tbody>
               {loaded.data.map((p) => (
-                <tr key={p.id} className="border-t border-stone-200">
+                <tr key={p.id} className="border-t border-separator">
                   <td className="py-2 pr-4">
                     <Link href={`/admin/products/${p.id}`} className="font-medium underline underline-offset-2 [overflow-wrap:anywhere]">{p.name}</Link>
                   </td>

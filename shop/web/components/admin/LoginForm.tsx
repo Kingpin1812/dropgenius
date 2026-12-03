@@ -38,7 +38,7 @@ export function LoginForm({ expired }: { expired: boolean }) {
 
   return (
     <form onSubmit={onSubmit} className={`${CARD} flex flex-col gap-4`}>
-      {error && <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && <p role="alert" className="rounded-[10px] bg-danger-tint px-3 py-2 text-sm text-danger">{error}</p>}
       <label className="flex flex-col gap-1 text-sm font-medium">
         Email
         <input name="email" type="email" autoComplete="username" required className={INPUT} />
