@@ -8,7 +8,8 @@ First run only (creates the git-ignored tools folder and installs Playwright 1.6
 installed Microsoft Edge, so no browser is downloaded). pip needs the full path after --python:
 
     .\\backend\\.venv\\Scripts\\python.exe -m venv .tools-venv
-    .\\backend\\.venv\\Scripts\\python.exe -m pip --python "$PWD\\.tools-venv\\Scripts\\python.exe" install "playwright==1.65.3"
+    $tools = "$PWD\\.tools-venv\\Scripts\\python.exe"
+    .\\backend\\.venv\\Scripts\\python.exe -m pip --python $tools install "playwright==1.65.3"
 
 What it does:
 - starts the backend on 8010 and the dashboard (`npm run dev`) on 3000, and stops both at the end;
@@ -24,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import shutil
 import socket
 import subprocess
 import sys
@@ -81,7 +83,8 @@ def post_json(url: str, body: dict, token: str | None = None) -> dict:
 def stop(proc: subprocess.Popen | None) -> None:
     if proc and proc.poll() is None:
         # /T stops the whole tree (npm starts node children).
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, check=False)  # noqa: S607
+        kill = [shutil.which("taskkill") or "taskkill", "/PID", str(proc.pid), "/T", "/F"]
+        subprocess.run(kill, capture_output=True, check=False)  # noqa: S603
 
 
 def shoot(page: Page, url: str, path: Path) -> None:
@@ -106,8 +109,8 @@ def main() -> int:
     email = f"ui-shot-{stamp}@example.org"
     password = secrets.token_urlsafe(24)
     admin_env = {**os.environ, "UI_SHOT_EMAIL": email, "UI_SHOT_PW": password}
-    made = subprocess.run([str(BACKEND_PY), "-c", CREATE_ADMIN], cwd=BACKEND, env=admin_env,  # noqa: S603
-                          capture_output=True, text=True, check=False)
+    create = [str(BACKEND_PY), "-c", CREATE_ADMIN]
+    made = subprocess.run(create, cwd=BACKEND, env=admin_env, capture_output=True, text=True)  # noqa: S603
     if made.returncode != 0:
         detail = (made.stdout + made.stderr).strip().splitlines()[-1:] or ["no output"]
         print(f"Could not create the temporary admin (is PostgreSQL running?): {detail[0]}")
@@ -116,17 +119,24 @@ def main() -> int:
     logs = [open(out / name, "w", encoding="utf-8") for name in ("backend.log", "dashboard.log")]  # noqa: SIM115
     api = web = None
     try:
-        api = subprocess.Popen([str(BACKEND_PY), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1",  # noqa: S603
-                                "--port", "8010"], cwd=BACKEND, stdout=logs[0], stderr=subprocess.STDOUT)
-        web = subprocess.Popen(["npm.cmd", "run", "dev"], cwd=FRONTEND, stdout=logs[1],  # noqa: S603, S607
-                               stderr=subprocess.STDOUT, env={**os.environ, "DROPGENIUS_API_URL": API})
+        uvicorn = [str(BACKEND_PY), "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1"]
+        uvicorn += ["--port", "8010"]
+        api = subprocess.Popen(uvicorn, cwd=BACKEND, stdout=logs[0], stderr=subprocess.STDOUT)  # noqa: S603
+        npm = [shutil.which("npm.cmd") or "npm.cmd", "run", "dev"]
+        web_env = {**os.environ, "DROPGENIUS_API_URL": API}
+        web_out = {"stdout": logs[1], "stderr": subprocess.STDOUT}
+        web = subprocess.Popen(npm, cwd=FRONTEND, env=web_env, **web_out)  # noqa: S603
         if not wait_http(f"{API}/health", 120) or not wait_http(f"{WEB}/login", 180):
             print(f"The servers did not start. Logs: {out}")
             return 1
 
-        token = post_json(f"{API}/api/v1/auth/login", {"email": email, "password": password})["access_token"]
+        token = post_json(f"{API}/api/v1/auth/login", {"email": email, "password": password})[
+            "access_token"
+        ]
         long_name = (f"UiCheck{stamp}" + "Supercalifragilisticexpialidocious" * 4)[:120]
-        product = post_json(f"{API}/api/v1/products", {"name": long_name, "category": "UI check"}, token)
+        product = post_json(
+            f"{API}/api/v1/products", {"name": long_name, "category": "UI check"}, token
+        )
         pages = {
             "research": "/research",
             "products": "/products",
@@ -157,7 +167,9 @@ def main() -> int:
                     anon = browser.new_context(color_scheme=scheme, viewport=viewport)
                     shoot(anon.new_page(), f"{WEB}/login", out / f"{scheme}-{size}-login.png")
                     anon.close()
-                    ctx = browser.new_context(color_scheme=scheme, viewport=viewport, storage_state=session)
+                    ctx = browser.new_context(
+                        color_scheme=scheme, viewport=viewport, storage_state=session
+                    )
                     page = ctx.new_page()
                     for name, path in pages.items():
                         shoot(page, f"{WEB}{path}", out / f"{scheme}-{size}-{name}.png")
