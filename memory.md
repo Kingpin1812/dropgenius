@@ -5,15 +5,15 @@
 > Update it at the end of every phase, and whenever a task finishes or a decision is made.
 > The specs are in `PRD.md`, `CLAUDE.md` and `FREE_APIS_AND_AGENT_TOOLS.md`. Each phase's details are in `docs/phase-reports/`.
 
-_Last updated: 2026-12-01 (Phase 7c merged; Phase 8 built, in review fixes; Phase 9 started in its own worktree)_
+_Last updated: 2026-12-03 (all phases 0–11 done; Phase 12, the Apple-style dashboard redesign, merged to `main`)_
 
-> **Latest session log: `memory3.md` (2026-11-30).** It covers 7c being fixed after its review, Phase 8 built and in review, the Phase 9 plan, and the pending list. Read it right after this file.
+> **Latest session log: `memory3.md`, top section (2026-12-03).** It covers Phase 12, the dashboard redesign, and the open items. Read it right after this file.
 
 ---
 
 ## 1. Where the project stands
 
-The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows and approvals was merged 2026-11-26. Phase 7 is next, split into 7a/7b/7c (owner decision: our own shop, **DropShop**, instead of a paid WooCommerce store; see `memory2.md`); phases 8–11 are pending.
+The PRD has **12 phases (0–11)**, and **all are done** and merged. Phase 7 was split into 7a/7b/7c (owner decision: our own shop, **DropShop**, instead of a paid WooCommerce store; see `memory2.md`). The owner's extra **Phase 12** (Apple-style dashboard redesign) is also merged (2026-12-03).
 
 | Phase | What it builds | Status |
 |---|---|---|
@@ -29,6 +29,7 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 | 9 | Evaluation agent: datasets, Langfuse scores, CI regression gates | ✅ **Done**, merged to `main` (`0475cee`). Report `docs/phase-reports/phase-9.md`; README §15 |
 | 10 | Redis caching, pgvector, durable checkpoints, vLLM profile if a GPU ever exists | ✅ **Done**, merged to `main`. Research cache (Redis, research answers only), `/cache` status and clear, retention with `python -m app.cli prune [--apply]`, `scripts/bench.py`; no pgvector or vLLM (decisions 85–86). Report `docs/phase-reports/phase-10.md`; README §16 |
 | 11 | Sales analytics, backups, security hardening, deployment | ✅ **Done.** 11a (`57f55fe`, report `phase-11a.md`, README §17) and **11b merged** (`0d65fed`, report `docs/phase-reports/phase-11b.md`, README §17b). 11b added backup/restore-check, security scan, production settings checks, auth matrix tests, `docs/deployment.md` + Caddy template + runbooks, `scripts/e2e-check.ps1` (18/18 PASS) and `bench.py --target shop`. **Nothing deployed.** Backend must stay ONE process (no `--workers`). |
+| 12 | Owner extra: Apple-style redesign of the dashboard (tokens, dark mode, sidebar/phone tabs, accessibility) | ✅ **Done**, merged to `main` (`18bc1e1`). Report `docs/phase-reports/phase-12.md`; README §17c. Dashboard tests 283. DropShop's website keeps its old look |
 
 **Tests at the last full run (merged `main`, 2026-11-24):** backend 362 passed, dashboard 125 passed (`scripts\check.ps1` runs both), 0 failed. They need Docker up; the live Ollama test needs Ollama running and is SKIPPED otherwise.
 
@@ -224,9 +225,23 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 - Report: `docs/phase-reports/phase-7c.md`; README §14; decisions 66–68; T39–T40.
 - **Rule learned:** never run two full backend test suites on the shared Postgres at once (it restarted mid-run once).
 
-### ▶ NEXT (as of 2026-12-02): all phases 0–11 are merged. Next is the Apple-style redesign below (plan it first, as its own phase)
+### ▶ NEXT (as of 2026-12-03): everything planned is merged, including Phase 12. Nothing is scheduled.
 
-### ⏳ AFTER ALL PHASES (owner request, 2026-11-23): Apple-style UI redesign
+Options to offer the owner (none started):
+- give DropShop's shop website the same look;
+- the Phase 12 deferred minors (`docs/phase-reports/phase-12.md`, "Final review");
+- the owner's optional actions (keys, backups schedule, going live per `docs/deployment.md`).
+
+### ✅ DONE (2026-12-03): Phase 12, Apple-style UI redesign of the dashboard, merged to `main` (`18bc1e1`)
+
+- **Where it is described:** report `docs/phase-reports/phase-12.md`, README §17c, spec `docs/superpowers/specs/2026-12-03-apple-ui-design.md`, plan `docs/superpowers/plans/2026-12-03-apple-ui.md`.
+- **Tokens:** semantic colour tokens with light/dark values in `frontend/app/globals.css`. Dark mode follows the OS. Use `bg-surface`, `text-label-2`, `bg-accent-fill`, never raw Tailwind palette colours: `lib/palette-guard.test.ts` fails on them, and on `bg-fill` + `text-label-2` (below AA).
+- **Shared styles:** `frontend/lib/ui.ts` (`FOCUS`, `BUTTON_*`, `CARD`, `INPUT`, `LINK`, `PAGE_TITLE`…).
+- **Shell:** the sidebar and phone tabs live in `components/AppNav.tsx`.
+- **Screenshot tool:** `scripts/ui-screenshots.py` (Playwright 1.65.3 in `.tools-venv`, Edge channel). It needs free ports 3000 and 8010, and leaves one `ui-shot-…` admin per run.
+- **Dashboard tests:** 283.
+
+The original request (kept for history):
 
 - The owner asked for the "best Apple-app-style UI" once **all phases (0–11) are finished**. Not before; the functional phases come first.
 - Use the installed design skills in `.claude/skills/`:
@@ -356,6 +371,9 @@ The PRD has **12 phases (0–11)**. **7 are done (0–6)**: Phase 6 workflows an
 | **Port 8000 is used by the owner's other project `supoclip-backend` (Docker)** | Run DropGenius on `--port 8010` while it runs. Don't stop the owner's containers. The README should mention choosing another port |
 | Serena MCP (code-navigation tools) not connecting | Probably needs `uv`/`uvx` (not installed). The owner was told how to install it and reconnect with `/mcp`; until then, use lean targeted reads |
 | Architecture diagram `docs/architecture.svg` (hand-written SVG) + `docs/architecture.png` | Update the SVG at the end of each phase, then re-export: `"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --headless=new --disable-gpu --hide-scrollbars --window-size=1640,1120 --screenshot="<repo>\docs\architecture.png" "file:///<repo path, spaces as %20>/docs/architecture.svg"` |
+| Tailwind 4: `outline-none` is plain `outline-style: none` | Use `outline-hidden` for focus styles: Windows contrast themes drop box-shadow rings and need the transparent outline it keeps (Phase 12 review) |
+| `next dev` writes an untracked `frontend/AGENTS.md` (Next's own agent notes) | Leave it uncommitted unless the owner wants it; Next re-creates it if deleted |
+| Escapes written through a Python heredoc get mangled again (`\b` lost, `\n` became a real newline, which broke a test file in Phase 12) | Write regexes and `\n` with the Edit or Write tool only |
 | Starlette prefers `httpx2` for TestClient | The deprecation warning is filtered in `pyproject.toml`; switching TestClient to httpx2 is possible later |
 
 ---

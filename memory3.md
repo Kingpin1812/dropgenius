@@ -1,11 +1,49 @@
-# memory3.md: session log for 2026-11-30 and 2026-12-01
+# memory3.md: session logs for 2026-11-30 to 2026-12-03
 
 > Read `memory.md` first (the main project memory: phases, rules, environment fixes), then this file.
 > `memory2.md` holds the logs from 2026-11-25 to 2026-11-27. This file continues from there.
 
 ---
 
-## 00000. LATEST — 2026-12-02: Phase 11b merged, ALL PHASES 0–11 DONE (read this first)
+## 000000. LATEST — 2026-12-03: Phase 12 (Apple-style dashboard) merged (read this first)
+
+**Merge.** `phase-12-apple-ui` merged `--no-ff` into main (`18bc1e1`). Executed inline from `docs/superpowers/plans/2026-12-03-apple-ui.md`, 8 tasks.
+
+**What changed in the dashboard**
+- Tokens and dark mode (OS-driven).
+- Shared styles in `lib/ui.ts`.
+- `AppNav` sidebar and phone tabs (the phone bar shows email · role).
+- Every page migrated.
+- The palette and contrast guard covers all of `app/` + `components/`.
+- `next.config` dev indicator moved bottom-right (it covered Log out).
+
+**Gates:** lint, typecheck, **283 tests** (254 before) and `next build` all pass. Backend and DropShop untouched.
+
+**Fresh opus review:** "With fixes", 0 critical, 4 important, all fixed with failing tests first:
+1. `outline-none` → `outline-hidden` (focus in Windows contrast themes);
+2. the Unverified pill at 4.15:1 → `text-label`;
+3. the phone user/role line;
+4. screenshot-tool records (reuses one `UiCheck…` product; prints leftovers on failure; docs no longer claim records can be deleted).
+
+Doc overclaims were also corrected. 8 minors are deferred: see `docs/phase-reports/phase-12.md`, "Final review".
+
+**Screenshot tool:** `scripts/ui-screenshots.py` (Playwright 1.65.3 in `.tools-venv`, which was created this session). Run 3 times: 3 `ui-shot-…` admins and 3 `UiCheck…` products are in the dev DB. It was not re-run after the reuse fix, because the owner's app held the ports.
+
+**Rulings made:**
+- a 15 s timeout on one slow existing test;
+- 5 s timeouts treated as load or cold-cache flakes (re-runs green, warm timings equal to main);
+- `bg-stone-50` → `surface-2`;
+- `global-error` keeps inline styles;
+- Docker Desktop started and left running.
+
+**State at the end of the session**
+- **No admin login yet.** The owner asked for "email and password". There is no personal admin in the dev DB (only 26 test accounts), so they were given `python -m app.cli create-admin --email …` to run themselves (12+ character password). **Never choose or print a password for them.**
+- **App running for the owner:** backend on **8010** (supoclip holds 8000) and `npm run dev` on 3000 with `DROPGENIUS_API_URL=http://127.0.0.1:8010`, both started as background tasks of this session. Stop them when the owner asks or at the session's end.
+- **Untracked `frontend/AGENTS.md`:** written by `next dev`, left uncommitted.
+
+**Next:** nothing scheduled. Options are in memory.md §2 ▶ NEXT.
+
+## 00000. 2026-12-02: Phase 11b merged, ALL PHASES 0–11 DONE
 
 - **11b merged to main** (`0d65fed`), and the 11a report is committed (`0f7ed50`).
   - The worktree `dropgenius-phase11b` is removed, along with its `.env` copy and its branch.
